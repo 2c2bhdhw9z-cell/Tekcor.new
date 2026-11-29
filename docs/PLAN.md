@@ -9,7 +9,7 @@ Give this whole file to the AI builder you use (Part 8 says how). Part 10 has th
 ## What changed since version 8
 
 - **The Canvas** (new): an endless board in every project where you put anything (files, .ipa, .apk, PDFs, pictures, notes, links). The AI can look inside all of it and use it, and it keeps the project's extra memory there (Part 3, Step 8).
-- **Notifications:** you confirmed they work, so tekcor uses the same kind as your MAIPA-G app: a "tekcor is working" banner with a progress ring and stop button in the Dynamic Island and on the Lock Screen, plus a notification when a build is done or needs you (Part 4, piece 1).
+- **Notifications:** built tekcor's own way, going further than MAIPA-G: real checklist progress in the Dynamic Island, answers and approvals straight from the notification, a check-in when iOS stops the banner early, and real push if you ever get an Apple push key (Part 4, piece 1).
 
 ## What changed in version 8
 
@@ -48,7 +48,7 @@ Give this whole file to the AI builder you use (Part 8 says how). Part 10 has th
 13. **No website, ever: an iPhone app and an Android app only.**
 14. **A fresh, separate project: a native SwiftUI app on iPhone, and a native Android app later.**
 15. Colour: **any colour you like**, picked in Settings separately from the theme, **in a clean picker like FreeMilk's.**
-16. Notifications: **they work.** Same kind as MAIPA-G's.
+16. Notifications: **they work on your phone.** Built tekcor's own way, not copied from MAIPA-G.
 17. **The Canvas is in:** an endless workspace per project for any file, which the AI can see and use, and which holds extra project memory.
 
 ---
@@ -272,8 +272,15 @@ Kiro's step-by-step way of building, Rocket's instant live preview, and FreeMilk
 - A native app written in SwiftUI, Apple's own way of building iPhone apps.
 - Built by a cloud Mac on GitHub, as an unsigned .ipa. You sign it with your CertDrop certificate in your signing app, like your other apps.
 - Before you get any build, the builder photographs every main screen on the simulator and checks them.
-- **Notifications, the MAIPA-G way:** while a build runs, iOS's own "working" banner (iOS 26's continued background task) shows in the Dynamic Island and on the Lock Screen with the task name, a progress ring and a stop button. When it finishes, fails, or needs your answer, tekcor sends a notification. No push server is needed.
-- If iOS ends the banner early, the build still carries on on your build computer, and tekcor shows the result when you next open it.
+- **Notifications, tekcor's own way:**
+  1. **Live progress while it builds.** iOS's "working" banner in the Dynamic Island and on the Lock Screen shows the milestone's name, "Step 3 of 7", the real progress from the checklist, and a stop button.
+  2. **Answer without opening the app.** When the AI needs you (Ask First), the notification has **Approve** and **Not now** buttons right on the Lock Screen.
+  3. **Done:** a notification with a picture of the finished screen and an **Open preview** button.
+  4. **Failed:** a plain reason and a **Go back to the last working version** button.
+  5. **Spending:** a notification at 80% of your monthly cap.
+  6. Notifications are grouped by project, so they don't pile up.
+- **If iOS stops the banner early,** the build carries on on your build computer anyway. tekcor checks in the background now and then and still sends the "done", "failed" or "needs you" notification. iOS decides when those check-ins happen, from minutes to hours.
+- **Real push, if you ever get an Apple push key.** Instant alerts and a Live Activity that keeps updating even when tekcor is fully closed need a push key from the Apple developer team that owns the signing certificate. CertDrop probably doesn't give you one; the builder checks. If you ever get one, you paste it into Settings and tekcor switches to real push by itself. Nothing else changes.
 
 ### 2. The Android app (after the iPhone app works)
 
@@ -635,14 +642,31 @@ ROADMAP (a copy of FreeMilk's)
     changes. Builder prompts label pictures "illustration only; the
     description wins".
 
-PHONE PROGRESS
-29. While a job runs, keep the app connected using iOS 26
-    BGContinuedProcessingTask (BGTaskSchedulerPermittedIdentifiers in
-    Info.plist): title = job name, subtitle = current step, progress =
-    tasks done / total, cancel stops the job. Post a local notification
-    (UNUserNotificationCenter) when a job finishes, fails or needs an
-    answer. No APNs or push server. If iOS ends the task, the job keeps
-    running on the build computer; the app catches up when reopened.
+PHONE PROGRESS AND NOTIFICATIONS (tekcor's own design; do not copy
+other apps' implementations)
+29. While a job runs, keep the app connected with iOS 26
+    BGContinuedProcessingTask: title = milestone title, subtitle =
+    "Step n of m: <task>", determinate progress from tasks done / total,
+    cancel stops the job on the build computer.
+    Local notifications (UNUserNotificationCenter), grouped per project
+    with threadIdentifier:
+    - needs_answer: category with background actions Approve and Not
+      now; the response is sent to the build computer without opening
+      the app.
+    - done: attach a screenshot of the finished preview (taken in the
+      preview sandbox), action Open preview.
+    - failed: plain reason, action Go back to the last working version.
+    - spend_80: at 80% of the monthly cap.
+    If iOS ends the task early, the job continues on the build
+    computer; a BGAppRefreshTask polls job state and posts the same
+    notifications (timing is up to iOS).
+    Optional real push: if the owner adds an APNs auth key (.p8, key
+    id, team id; Keychain, sent to the build computer in memory only)
+    and the signing profile has aps-environment, the build computer
+    sends APNs alerts and ActivityKit Live Activity updates (push
+    tokens, push-to-start) directly, and the app stops polling. Check
+    the owner's provisioning profile for aps-environment at build
+    step 1 and report.
 
 CANVAS (one per project)
 30. Items: id, kind (file | picture | pdf | ipa | apk | zip | video |
@@ -860,7 +884,7 @@ every main screen. Never commit the keystore.
 - Apple: rules 2.5.2, 4.8, 5.1.1 and 5.1.2 as described; Replit and Vibecode are on the App Store.
 - Android: the free limited account for up to 50 phones; the rule goes worldwide in 2027.
 - GitHub files: each attached file (release asset) must be under 2 GiB, with no limit on the total; files over 100 MiB can't go into the code itself. That's why Canvas files are attached, not saved with the code.
-- Notifications: your MAIPA-G app's code uses iOS 26's continued background task for its "working" banner and plain on-phone notifications, with no push server. You confirmed they work on your phone.
+- Notifications: you confirmed they work on your phone. iOS 26's continued background task gives the "working" banner without any push server. Real push from a server needs a push key made in the Developer account of the team that owns the certificate.
 
 **No longer relevant:** Netlify's credits and limits, and Supabase for tekcor itself.
 
