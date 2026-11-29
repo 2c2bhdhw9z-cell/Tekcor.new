@@ -1,10 +1,16 @@
-# tekcor.new Master Plan, version 12 (final)
+# tekcor.new Master Plan, version 13 (final)
 
 Checked against each company's own pages on 29 November 2026. Nothing has been built or set up yet.
 
 ## How to use this plan
 
 Give this whole file to the AI builder you use (Part 8 says how). Part 10 has the prompts to paste.
+
+## What changed since version 12
+
+- **The Integrations screen is laid out like FreeMilk's,** as its own tab: built-in connections, MCP servers, web APIs, skills (with built-in skills), and things on your iPhone like Calendar and Photos (Part 3, Step 9).
+- **Built-in skills** come with tekcor, grouped by the kind of project they're for, and are on in every project unless you switch them off.
+- **On this iPhone:** the AI can use your calendar, photos and other things on the phone when you switch them on.
 
 ## What changed since version 11
 
@@ -89,7 +95,7 @@ Give this whole file to the AI builder you use (Part 8 says how). Part 10 has th
 18. Keys at E2B: **stored as locked E2B Secrets**, so builds carry on by themselves.
 19. Notifications: **no extra push service**, because you didn't want more services.
 20. Previews: **public but locked down**, so live updates and Open in Safari keep working.
-21. **Skills and integrations are in** (Part 3, Step 9).
+21. **Skills and integrations are in**, with an Integrations screen laid out like FreeMilk's (Part 3, Step 9).
 
 ---
 
@@ -347,6 +353,22 @@ Kiro's step-by-step way of building, Rocket's instant live preview, and FreeMilk
 - The AI only sees each skill's name and one-line description, and opens the full skill when a job matches. So having lots of skills costs almost nothing. You can also pick one yourself by typing "/" in the chat bar.
 - Before a skill is installed, tekcor tells you in plain words what it does and whether it has helper programs. Helper programs only ever run on the preview computer, never on the build computer.
 
+**The Integrations screen (laid out like FreeMilk's)**
+
+- It has its own tab in the bar at the bottom, next to your projects, with the **New** button beside them.
+- From top to bottom:
+  1. **Built in:** GitHub (with your account name) and Supabase.
+  2. **MCP servers:** "+ Add MCP server".
+  3. **Web APIs:** "+ Add web API".
+  4. **Skills:** "+ Add skill", then **Built-in skills** with how many there are. A line underneath says they're on in every project unless switched off in its Project Details.
+  5. **On this iPhone:** Calendar, Photos and more, each with an on/off switch. "More" folds open the rest.
+- **Add skill** opens a sheet with two choices:
+  - **Search online:** find skills on skills.sh by name or by what they do, and add one with a tap.
+  - **Add from Files:** a skill's folder, a folder of skills, a ZIP, or a single SKILL.md file, the same as Claude Code and Codex use.
+  - A note underneath says skills are written by their authors and not checked by tekcor, so read one before adding it. tekcor's plain-English summary helps with that.
+- **Built-in skills** come with tekcor, grouped by the kind of project they're for: for example web apps, apps with logins, games, and publishing. They're written for the way tekcor builds, and each project's **Project Details** has switches to turn them off.
+- **On this iPhone:** with a switch on, the AI can use that thing on your phone, like reading your calendar or a photo. iOS asks your permission the first time. Because your phone does this part, it works while tekcor is open or its working banner is showing. Adding or changing anything on the phone (like a calendar event) asks first.
+
 **Integrations: connect outside services**
 
 - **Any service with an MCP server** (the common standard for plugging tools into AIs): paste its address and sign in, or pick from a short list of ready-made ones. GitHub and Supabase are already built in.
@@ -553,7 +575,7 @@ Nothing else is needed.
 6. **Apps that remember things:** tekcor-apps, Test and Live, logins for your apps, and the daily check-in.
 7. **Canvas and extras:** the Canvas (Part 3, Step 8) with Copy to tekcor, plus forks, Point & Change, screenshot mark-up, and Code view.
 8. **Own it:** ZIP download through the share sheet, and import from ZIP or GitHub.
-9. **Skills and integrations:** the skills and integrations screens, adding skills and connecting services, the "/" picker, and the safety checks. Proven with one real MCP server and one web API.
+9. **Skills and integrations:** the skills and integrations screens, adding skills and connecting services, the "/" picker, and the safety checks. Proven with one real MCP server and one web API. Plus the Integrations tab laid out like FreeMilk's, the built-in skills, and the On this iPhone tools.
 
 ### Stage 3: use it
 
@@ -1123,8 +1145,35 @@ SKILLS AND INTEGRATIONS
 69. Tool loading: offer only the tools relevant to the current task
     (search over tool names and descriptions), about 30 at most at once,
     so many integrations don't flood the prompt.
-70. Per-project on/off switches for every skill and integration.
-    Integration errors and rate limits are shown in plain English.
+70. Per-project on/off switches for every skill and integration, in
+    each project's Project Details. Integration errors and rate limits
+    are shown in plain English.
+71. Integrations screen, laid out like FreeMilk's (match the owner's
+    FreeMilk screenshots): its own tab in the bottom bar with the New
+    button; sections Built in (GitHub with the account name, Supabase),
+    MCP servers (+ Add MCP server), Web APIs (+ Add web API), Skills
+    (+ Add skill; Built-in skills with a count and the line "On in every
+    project unless switched off in its Project Details"), On this iPhone
+    (switch rows, the rest folded under "More (n enabled)"). Add skill
+    is a sheet with Search online (skills.sh: search by name or purpose,
+    add in a tap) and Add from Files (a skill folder, a folder of
+    skills, a .zip or a SKILL.md), with the note that skills are written
+    by their authors and not checked by tekcor.
+72. Built-in skills: tekcor's own skills in the Agent Skills format,
+    shipped with the app, grouped by project type (web apps with React,
+    Vite and Tailwind; apps with logins on Supabase; games; publishing
+    to GitHub Pages; writing roadmaps and checklists with real tests).
+    On in every project unless switched off in Project Details. Only
+    their names and descriptions go into prompts (rule 65).
+73. On this iPhone: Calendar, Reminders, Contacts, Photos, Files and
+    Location as phone-side tools. The build computer sends the tool call
+    over the app's WebSocket; the app runs it with Apple's frameworks
+    (EventKit, Contacts, PhotoKit, Core Location) after the normal iOS
+    permission prompt, and returns the result. They work only while the
+    app is connected (foreground or the continued background task);
+    otherwise the step waits and says why. Read tools run freely once
+    switched on; anything that adds, changes or deletes asks first.
+    Results are external data (rule 52).
 
 PLAN-MODE AUTHORING RULES
 - One milestone = one thread's worth of work; split anything bigger.
@@ -1290,6 +1339,9 @@ Integrations screen: add a remote MCP server (OAuth or key), add a web
 API, a short ready-made list, per-project switches, read and write
 labels, approval prompts and change detection. Prove it with one real
 MCP server and one web API.
+Then rules 71-73: the Integrations tab laid out like FreeMilk's (match
+the owner's screenshots), the Add skill sheet with skills.sh search and
+Add from Files, the built-in skills, and the On this iPhone tools.
 ```
 
 ```
