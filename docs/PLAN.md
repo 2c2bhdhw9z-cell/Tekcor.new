@@ -1,10 +1,14 @@
-# tekcor.new Master Plan, version 13 (final)
+# tekcor.new Master Plan, version 14 (final)
 
 Checked against each company's own pages on 29 November 2026. Nothing has been built or set up yet.
 
 ## How to use this plan
 
 Give this whole file to the AI builder you use (Part 8 says how). Part 10 has the prompts to paste.
+
+## What changed since version 13
+
+- **Only things that work with tekcor:** every skill and integration is checked against what tekcor can actually do. Each one shows **Works**, **Works partly** (with what won't work) or **Can't be used** (with the reason, and no Add button) (Part 3, Step 9).
 
 ## What changed since version 12
 
@@ -369,6 +373,17 @@ Kiro's step-by-step way of building, Rocket's instant live preview, and FreeMilk
 - **Built-in skills** come with tekcor, grouped by the kind of project they're for: for example web apps, apps with logins, games, and publishing. They're written for the way tekcor builds, and each project's **Project Details** has switches to turn them off.
 - **On this iPhone:** with a switch on, the AI can use that thing on your phone, like reading your calendar or a photo. iOS asks your permission the first time. Because your phone does this part, it works while tekcor is open or its working banner is showing. Adding or changing anything on the phone (like a calendar event) asks first.
 
+**Only things that work with tekcor**
+
+- Every skill and integration is checked against what tekcor can actually do, before you add it and again whenever something changes. You always see one of three labels:
+  - **Works:** tekcor can use all of it.
+  - **Works partly:** tekcor can use some of it, and it says in plain words which parts won't work.
+  - **Can't be used:** it says why, and there's no Add button. For example: "This skill needs a Mac with Xcode, and tekcor's computers run Linux", or "This MCP server has to run on your own computer, and tekcor can only use ones on the internet".
+- The labels show in search results too, so you don't pick something that won't work.
+- If something only needs a switch turned on (for example a skill that needs Photos under On this iPhone), it says so, with a button to turn it on.
+- If a skill or integration you already added stops working with tekcor (for example after it updates), tekcor switches it off and tells you why.
+- Built-in skills are only ones that work with tekcor.
+
 **Integrations: connect outside services**
 
 - **Any service with an MCP server** (the common standard for plugging tools into AIs): paste its address and sign in, or pick from a short list of ready-made ones. GitHub and Supabase are already built in.
@@ -575,7 +590,7 @@ Nothing else is needed.
 6. **Apps that remember things:** tekcor-apps, Test and Live, logins for your apps, and the daily check-in.
 7. **Canvas and extras:** the Canvas (Part 3, Step 8) with Copy to tekcor, plus forks, Point & Change, screenshot mark-up, and Code view.
 8. **Own it:** ZIP download through the share sheet, and import from ZIP or GitHub.
-9. **Skills and integrations:** the skills and integrations screens, adding skills and connecting services, the "/" picker, and the safety checks. Proven with one real MCP server and one web API. Plus the Integrations tab laid out like FreeMilk's, the built-in skills, and the On this iPhone tools.
+9. **Skills and integrations:** the skills and integrations screens, adding skills and connecting services, the "/" picker, and the safety checks. Proven with one real MCP server and one web API. Plus the Integrations tab laid out like FreeMilk's, the built-in skills, the On this iPhone tools, and the Works / Can't be used labels.
 
 ### Stage 3: use it
 
@@ -1174,6 +1189,26 @@ SKILLS AND INTEGRATIONS
     otherwise the step waits and says why. Read tools run freely once
     switched on; anything that adds, changes or deletes asks first.
     Results are external data (rule 52).
+74. Works-with-tekcor check, run before install, in search results, on
+    every update, and when the owner changes models or switches:
+    - Skills: read the compatibility and allowed-tools fields, the
+      scripts (interpreter and the programs they call: for example
+      Xcode, xcodebuild, macOS-only or Windows-only tools, GPUs, a
+      desktop browser, local files), and the body (the cheap model
+      checks it against a written list of what tekcor can and can't
+      do: Linux E2B sandboxes, a web preview, no Mac or Xcode, the
+      integrations and phone tools that are switched on, the current
+      model's vision and context size).
+    - MCP servers: remote Streamable HTTP only (a local stdio server
+      can't be used); a supported sign-in (OAuth with PKCE or a key).
+    - Web APIs: https, public address, reachable.
+    Result: works | partly (list the parts that won't work) | cannot
+    (one plain-English reason; no Add button). If unsure, say partly
+    and explain. If only a switch is missing, name it and offer to turn
+    it on. An installed item that becomes "cannot" is switched off with
+    a notice. Built-in skills must pass as "works". Keep the "what
+    tekcor can do" list in the repo and update it whenever a feature is
+    added (for example, if iPhone-app building is added later).
 
 PLAN-MODE AUTHORING RULES
 - One milestone = one thread's worth of work; split anything bigger.
@@ -1342,6 +1377,8 @@ MCP server and one web API.
 Then rules 71-73: the Integrations tab laid out like FreeMilk's (match
 the owner's screenshots), the Add skill sheet with skills.sh search and
 Add from Files, the built-in skills, and the On this iPhone tools.
+Rule 74: the Works / Works partly / Can't be used labels, in search
+results and before install, tested with one skill of each kind.
 ```
 
 ```
