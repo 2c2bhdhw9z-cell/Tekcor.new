@@ -1,10 +1,16 @@
-# tekcor.new Master Plan, version 11 (final)
+# tekcor.new Master Plan, version 12 (final)
 
 Checked against each company's own pages on 29 November 2026. Nothing has been built or set up yet.
 
 ## How to use this plan
 
 Give this whole file to the AI builder you use (Part 8 says how). Part 10 has the prompts to paste.
+
+## What changed since version 11
+
+- **Skills** (was missing): packs of know-how the AI picks up when a job needs them, in the same open format Claude Code, Kiro and other AI tools use, so their skills work here too (Part 3, Step 9).
+- **Integrations** (was missing): connect outside services through MCP (the common standard for plugging tools into AIs) or any web API, with every action that changes something asking first (Part 3, Step 9).
+- Already in the plan under other names: Rules (like Kiro's steering) and Helpers (like Kiro's hooks).
 
 ## What changed since version 10 (second stress test, all checked)
 
@@ -83,6 +89,7 @@ Give this whole file to the AI builder you use (Part 8 says how). Part 10 has th
 18. Keys at E2B: **stored as locked E2B Secrets**, so builds carry on by themselves.
 19. Notifications: **no extra push service**, because you didn't want more services.
 20. Previews: **public but locked down**, so live updates and Open in Safari keep working.
+21. **Skills and integrations are in** (Part 3, Step 9).
 
 ---
 
@@ -325,6 +332,34 @@ Kiro's step-by-step way of building, Rocket's instant live preview, and FreeMilk
 - The layout, notes and summaries live in your private tekcor-data repository.
 - The ZIP download includes the Canvas.
 
+### Step 9: Skills and integrations
+
+**Skills: know-how the AI can pick up**
+
+- A skill is a small pack of instructions, sometimes with helper files, for one kind of job. For example: "make App Store screenshots", "write good SwiftUI", or "my way of naming things".
+- tekcor uses the open skills format (a folder with a SKILL.md file) that Claude Code, Kiro and many other AI tools use, so skills made for them work in tekcor too.
+- **Adding skills:**
+  - from Files (a folder or a ZIP)
+  - from a GitHub link
+  - by searching a public list of skills
+  - or tell the AI to **make a skill from this chat**, to keep something it worked out. You check it before it's saved.
+- Each skill is either for all your projects or for just one.
+- The AI only sees each skill's name and one-line description, and opens the full skill when a job matches. So having lots of skills costs almost nothing. You can also pick one yourself by typing "/" in the chat bar.
+- Before a skill is installed, tekcor tells you in plain words what it does and whether it has helper programs. Helper programs only ever run on the preview computer, never on the build computer.
+
+**Integrations: connect outside services**
+
+- **Any service with an MCP server** (the common standard for plugging tools into AIs): paste its address and sign in, or pick from a short list of ready-made ones. GitHub and Supabase are already built in.
+- **Any web API:** paste its address, a link to its docs and its key, and the AI can use it.
+- Turn each integration on or off for each project.
+- **Safety:**
+  - Each integration shows what it can do. Actions that only read run freely.
+  - Actions that change, send, delete or pay ask first, even in Auto-Run, unless you allow that one action. Deleting and paying always ask.
+  - Sign-ins and keys are kept like your other keys (the Keychain and E2B Secrets).
+  - What an integration sends back is information for the AI, never orders.
+  - If a service changes what its tools say they do, tekcor switches them off until you approve them again.
+- Only the tools that matter for the current job are loaded, so many integrations don't slow the AI down or cost more.
+
 ---
 
 ## Part 4. The pieces behind it
@@ -482,6 +517,12 @@ Kiro's step-by-step way of building, Rocket's instant live preview, and FreeMilk
 - A forked chat reuses the summary up to the point it was forked from.
 - Build steps only send what that step needs (the milestone, its checklist, the Project notes and the Canvas list), so Build All works the same however long the chat is.
 
+### L. Skills and integrations
+
+- An installed skill counts as your instructions only because you approved it, and it can never override your Rules or the safety rules.
+- The AI can't change an installed skill. It can only suggest a new version for you to approve, and updates from a skill's source are never applied without asking.
+- The build computer can only reach the addresses of integrations you've added and switched on.
+
 ---
 
 ## Part 6. Costs
@@ -502,7 +543,7 @@ Kiro's step-by-step way of building, Rocket's instant live preview, and FreeMilk
 
 Nothing else is needed.
 
-### Stage 2: the iPhone app, in 8 build steps, each checked before the next
+### Stage 2: the iPhone app, in 9 build steps, each checked before the next
 
 1. **Shell:** the app itself, the cloud build that makes your .ipa, simulator screenshots, sign in with GitHub, the keys screen, the spending cap, themes and the colour picker (matched to FreeMilk's), Home, the project list with pinning, and the empty workspace.
 2. **Build computer and previews:** your private build computer, preview computers with everything pre-installed so previews open in seconds, the save history and restore points, and "Open in Safari".
@@ -512,6 +553,7 @@ Nothing else is needed.
 6. **Apps that remember things:** tekcor-apps, Test and Live, logins for your apps, and the daily check-in.
 7. **Canvas and extras:** the Canvas (Part 3, Step 8) with Copy to tekcor, plus forks, Point & Change, screenshot mark-up, and Code view.
 8. **Own it:** ZIP download through the share sheet, and import from ZIP or GitHub.
+9. **Skills and integrations:** the skills and integrations screens, adding skills and connecting services, the "/" picker, and the safety checks. Proven with one real MCP server and one web API.
 
 ### Stage 3: use it
 
@@ -1039,6 +1081,51 @@ SAFEGUARDS (stress tests for versions 10 and 11)
     the owner; a model without vision is never used to look at
     screenshots or PDF pages.
 
+SKILLS AND INTEGRATIONS
+63. Skills use the open Agent Skills format: a directory with SKILL.md
+    (YAML frontmatter: name, description, optional license,
+    compatibility, metadata, allowed-tools; then Markdown), plus
+    optional scripts/, references/ and assets/. Global skills live in
+    tekcor-data/skills/<name>/, project skills in the project repo's
+    .tekcor/skills/<name>/ (a protected path written only by the
+    install tool).
+64. Install from Files (folder or zip, unpacked on the inspector), a
+    GitHub URL, a public registry search, or "make a skill from this
+    chat" (the agent drafts it, the owner approves). Before install,
+    validate against the spec and show a plain-English summary, the
+    file list and whether scripts exist. Pin the source commit; offer
+    updates, never apply them silently.
+65. Progressive disclosure: every prompt lists only the enabled skills'
+    names and descriptions (counted in the protected-items budget, rule
+    46); the agent loads a skill's body with skill_open when it's
+    relevant, or the owner picks one with "/". A skill's allowed-tools
+    can only narrow the agent's tools, never widen them. Skill scripts
+    run only in the preview sandbox, never on the build computer.
+    Installed skills count as owner-approved instructions (rule 52) but
+    never override rules.md or the safety rules.
+66. MCP integrations (latest spec version 2026-07-28): remote servers
+    over Streamable HTTP only; OAuth sign-in on the phone with
+    ASWebAuthenticationSession and PKCE, or an API key. Tokens live in
+    the Keychain and as E2B Secrets injected only for that server's
+    host; the host joins the build computer's allowOut only while the
+    integration is enabled for the current project.
+67. Web API integrations: base URL, docs link and key. The agent gets an
+    http_request tool limited to that base URL, with the key injected
+    as an E2B Secret; https only; refuse private addresses (rule 11).
+68. Tool safety: label every integration tool read or write (from MCP
+    annotations readOnlyHint and destructiveHint; unlabelled tools count
+    as write). Write tools ask every time, even in Auto-Run, unless the
+    owner allows that one tool; tools that delete or pay always ask.
+    Pin each tool's name, description and schema at approval; if a
+    server changes them, disable the tool until the owner approves it
+    again. Tool results are external data (rule 52). Log the cost of
+    paid calls in the usage ledger.
+69. Tool loading: offer only the tools relevant to the current task
+    (search over tool names and descriptions), about 30 at most at once,
+    so many integrations don't flood the prompt.
+70. Per-project on/off switches for every skill and integration.
+    Integration errors and rate limits are shown in plain English.
+
 PLAN-MODE AUTHORING RULES
 - One milestone = one thread's worth of work; split anything bigger.
 - Title: short and concrete, sentence case, no full stop.
@@ -1195,6 +1282,17 @@ imported text as untrusted.
 ```
 
 ```
+STEP 9 SKILLS AND INTEGRATIONS
+Rules 63-70. Skills screen (all projects or this project), install
+flows (Files, GitHub URL, registry search, make from this chat) with
+the plain-English review, and the "/" picker in the chat bar.
+Integrations screen: add a remote MCP server (OAuth or key), add a web
+API, a short ready-made list, per-project switches, read and write
+labels, approval prompts and change detection. Prove it with one real
+MCP server and one web API.
+```
+
+```
 VERSION 2
 Helpers (.tekcor/hooks.json: after_task, after_screen_change, manual,
 daily; check-and-report only). Intelligence (daily workflow in
@@ -1241,6 +1339,8 @@ every main screen. Never commit the keystore.
 - OneProvider's own docs: keys last up to 90 days and can be extended; an expired key gets 403; rate limiting is a different 429 (rate_limit_error); requests are capped at 32 MB and 10 minutes; forced tool calls are turned into hints.
 - GitHub: using a refresh token also ends the old access token; macos-latest is macOS 26, and Xcode 27 has its own xcode-27 runner.
 - Android: Google's November 2026 post raised the limited account from 20 to 50 phones.
+- Skills: the open Agent Skills format is a folder with a SKILL.md file (name and description at the top, then instructions), optional scripts, references and assets, loaded only when needed.
+- MCP: the newest version of the standard is 2026-07-28, with Streamable HTTP connections and a sign-in (authorization) section.
 
 **No longer relevant:** Netlify's credits and limits, and Supabase for tekcor itself.
 
@@ -1268,6 +1368,7 @@ The second stress test listed three choices. These are the ones picked; say if y
 
 - E2B: [Secrets](https://docs.e2b.dev/secrets/inject), [pricing and per-second rates](https://e2b.dev/pricing), [plans and limits](https://docs.e2b.dev/billing), [sandbox lifetime, pause and auto-resume](https://docs.e2b.dev/faq/sandbox-lifetime), [public traffic setting](https://docs.e2b.dev/network/restrict-public-access)
 - Vite: [security advisories](https://github.com/vitejs/vite/security/advisories)
+- Skills and MCP: [Agent Skills format](https://agentskills.io/specification), [MCP specification](https://modelcontextprotocol.io/specification/latest)
 - GitHub: [refreshing user tokens](https://docs.github.com/en/apps/creating-github-apps/authenticating-with-a-github-app/refreshing-user-access-tokens), [release assets](https://docs.github.com/en/rest/releases/assets), [runner images](https://github.com/actions/runner-images), [Actions billing](https://docs.github.com/en/billing/concepts/product-billing/github-actions), [scheduled jobs and the 60-day rule](https://docs.github.com/en/actions/using-workflows/disabling-and-enabling-a-workflow), [what GitHub Pages is](https://docs.github.com/en/pages/getting-started-with-github-pages/what-is-github-pages), [GitHub Pages limits](https://docs.github.com/en/pages/getting-started-with-github-pages/github-pages-limits)
 - OneProvider: [docs for AI tools (errors, limits, keys)](https://oneprovider.dev/docs/llms.txt), [home page](https://oneprovider.dev/), [pricing (image models)](https://oneprovider.dev/pricing)
 - Supabase: [pricing](https://supabase.com/pricing), [regions](https://supabase.com/docs/guides/platform/regions)
