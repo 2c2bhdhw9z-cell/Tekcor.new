@@ -2,9 +2,14 @@
 
 Checked against each company's own pages on 29 November 2026. Nothing has been built or set up yet.
 
+## How to use this plan
+
+Give this whole file to the AI builder you use (Part 8 says how). Part 10 has the prompts to paste.
+
 ## What changed since version 7
 
 - **Colour:** you pick any colour you like in Settings, separately from the theme, in a clean picker like FreeMilk's (Part 2). There are no open questions left.
+- **Built by any AI builder,** one build step at a time (Part 8).
 
 ## What changed in version 7
 
@@ -89,7 +94,7 @@ Kiro's step-by-step way of building, Rocket's instant live preview, and FreeMilk
 - A small live preview at the top shows a Roadmap card, "Read more" and the Send button in that colour, so you see it before you leave.
 - The colour changes everywhere at once, with no restart.
 - tekcor makes the softer shade for the tinted card itself, and picks black or white text on top so it always stays readable.
-- At build step 1 I'll match the picker to screenshots of FreeMilk's theme picker. Send them then, in a new message after I've finished replying.
+- At build step 1, the builder matches the picker to your screenshots of FreeMilk's theme picker.
 
 ---
 
@@ -165,7 +170,7 @@ Kiro's step-by-step way of building, Rocket's instant live preview, and FreeMilk
 
 **Where it's kept:** in your private tekcor-data repository on GitHub, not inside the app's own code. The ZIP download includes a copy.
 
-**About FreeMilk's description:** the card fields, the three states, and the problems it found came from FreeMilk's own data. The sizes are guesses, and I'll match them to your FreeMilk screenshots at the Roadmap build step. Send those then, in a new message after I've finished replying.
+**About FreeMilk's description:** the card fields, the three states, and the problems it found came from FreeMilk's own data. The sizes are guesses: at the Roadmap build step, the builder matches them to your FreeMilk screenshots.
 
 ### Step 3: Guided Build, a 3-part plan for each milestone
 
@@ -215,7 +220,7 @@ Kiro's step-by-step way of building, Rocket's instant live preview, and FreeMilk
 
 - A native app written in SwiftUI, Apple's own way of building iPhone apps.
 - Built by a cloud Mac on GitHub, as an unsigned .ipa. You sign it with your CertDrop certificate in your signing app, like your other apps.
-- Before you get any build, I photograph every main screen on the simulator and check them myself.
+- Before you get any build, the builder photographs every main screen on the simulator and checks them.
 
 ### 2. The Android app (after the iPhone app works)
 
@@ -241,7 +246,7 @@ Kiro's step-by-step way of building, Rocket's instant live preview, and FreeMilk
 ### 5. The AI brain: any key, starting with OneProvider
 
 - tekcor supports both common connection styles (Anthropic-style and OpenAI-style), so it works with OneProvider, OpenRouter, Anthropic, OpenAI, Google and almost anything with a key and a web address.
-- Costs are estimates until I measure them at build step 3: a small change costs cents, and a big Build All with a top model might cost $1 to $10.
+- Costs are estimates until they're measured at build step 3: a small change costs cents, and a big Build All with a top model might cost $1 to $10.
 - OneProvider is prepaid, with no automatic charges, and its balance doesn't expire. When it's empty, tekcor says so in plain words.
 
 ### 6. Supabase: only for apps with logins
@@ -309,12 +314,12 @@ Kiro's step-by-step way of building, Rocket's instant live preview, and FreeMilk
 ### F. Checks
 
 - Each checklist item ends with automatic checks: the app builds and the preview opens.
-- tekcor's own builds must pass before you get them, and I check every main screen myself first.
+- tekcor's own builds must pass before you get them, and the builder checks every main screen first.
 
 ### G. Easy to fix later
 
 - tekcor's own plan and rules live in its repository, so any later session picks up where the last one stopped.
-- Problems go into an error list in tekcor-data that I can read and explain, so you never have to read logs.
+- Problems go into an error list in tekcor-data that the builder can read and explain, so you never have to read logs.
 
 ### H. Your apps' data (only when an app needs logins)
 
@@ -350,7 +355,7 @@ Kiro's step-by-step way of building, Rocket's instant live preview, and FreeMilk
 ### Stage 1: accounts
 
 1. E2B: done. You'll paste its key into tekcor on first launch.
-2. GitHub: done. On first launch you'll install tekcor's GitHub App with a few taps; I'll give tap-by-tap steps then.
+2. GitHub: done. On first launch you'll install tekcor's GitHub App with a few taps; the builder gives tap-by-tap steps then.
 3. OneProvider: you have a key. You'll paste it into tekcor on first launch.
 
 Nothing else is needed.
@@ -359,7 +364,7 @@ Nothing else is needed.
 
 1. **Shell:** the app itself, the cloud build that makes your .ipa, simulator screenshots, sign in with GitHub, the keys screen, the spending cap, themes and the colour picker (matched to FreeMilk's), Home, the project list with pinning, and the empty workspace.
 2. **Build computer and previews:** your private build computer, preview computers with everything pre-installed so previews open in seconds, the save history and restore points, and "Open in Safari".
-3. **Quick Build with AI:** AI connections and the harness, a chat that changes the app, Rules, the usage record, the fuel gauge, and the cap. I also measure the real cost of a build and a picture, and prove the 1-hour handover.
+3. **Quick Build with AI:** AI connections and the harness, a chat that changes the app, Rules, the usage record, the fuel gauge, and the cap. This step also measures the real cost of a build and a picture, and proves the 1-hour handover.
 4. **Roadmap:** the board exactly like FreeMilk's, automatic pictures, play, milestone chats, the build queue, the green-tick rule, Undo this milestone, and More Ideas.
 5. **Guided Build:** the 3-part plans, approvals, Run Next Step and Build All, and Auto-Run / Ask First.
 6. **Apps that remember things:** tekcor-apps, Test and Live, logins for your apps, and the daily check-in.
@@ -376,15 +381,21 @@ Nothing else is needed.
 
 ### Phase C: the Android app
 
-- The same screens as a native Android app, using the same build computer. A free GitHub Linux machine builds the .apk, and I check every screen on the Android emulator before you get it.
+- The same screens as a native Android app, using the same build computer. A free GitHub Linux machine builds the .apk, and every screen is checked on the Android emulator before you get it.
 - The Android signing key is kept in GitHub's secret settings with a backup, because losing it means installed copies can't be updated.
 
 ---
 
 ## Part 8. How it gets built
 
-- Here in Kiro: it's connected to your GitHub, saves straight to main, follows your saved rules, and works in planned steps like the build steps above.
-- Same habits as your other projects: one build per batch, [skip ci] on in-between saves, and a download link that works without signing in, plus easy numbered test steps, after each batch.
+- **Any AI builder that can work on GitHub can build it.** Give it this whole file, or its link, and tell it to follow it. "The builder" in this plan means that AI.
+- **Go one build step at a time** (Part 7). Paste the foundation brief (10.1) and then that step's prompt (10.2), and let it finish and check that step before starting the next.
+- **Tell the builder your habits** (they're also in the brief):
+  - Commit straight to main; no branches or pull requests.
+  - One build per batch, with [skip ci] on in-between saves.
+  - Photograph and check every main screen before you get a build.
+  - After each batch, a download link that works without signing in to GitHub, plus easy numbered test steps.
+  - Plain English. You use only an iPhone and never read code or logs.
 
 ---
 
@@ -418,7 +429,12 @@ NO website, NO Netlify, NO Supabase for tekcor itself (owner decision,
 permanent). Fresh code: copy nothing from the owner's other repos.
 Repo: github.com/2c2bhdhw9z-cell/Tekcor.new (PUBLIC: never commit
 secrets). Layout: ios/, android/ (later), worker/, docs/.
-Commit straight to main. Intermediate pushes carry [skip ci].
+Commit straight to main (no branches, no pull requests). Intermediate
+pushes carry [skip ci]; one CI build per batch. The owner is not a
+programmer and uses only an iPhone: reply in plain English, never ask
+him to read code or logs, look at simulator screenshots of every main
+screen before giving him a build, and give a download link that works
+signed out (nightly.link for this public repo) plus numbered test steps.
 "Milestone" and "roadmap" mean the in-app cards and board; the steps
 for building tekcor itself are "build steps".
 
