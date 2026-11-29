@@ -1,10 +1,26 @@
-# tekcor.new Master Plan, version 10
+# tekcor.new Master Plan, version 11 (final)
 
 Checked against each company's own pages on 29 November 2026. Nothing has been built or set up yet.
 
 ## How to use this plan
 
 Give this whole file to the AI builder you use (Part 8 says how). Part 10 has the prompts to paste.
+
+## What changed since version 10 (second stress test, all checked)
+
+- **Two security holes closed:**
+  - The preview's dev server must run a patched Vite (a critical bug published on 10 Nov 2026 let attackers run their own code on it), and it only answers for E2B addresses. Canvas files now open on a separate, sealed inspector computer.
+  - Each app's AI-written database changes now run as that app's own database login, so they can't break out and touch other apps.
+- **Keys are stored as locked E2B Secrets** (the free plan includes 10). E2B adds them to tekcor's requests on the way out, so they're never inside a computer, even while it sleeps, and builds can carry on by themselves.
+- **The AI can't change tekcor's own machinery.** It can't write the save history's settings, GitHub's workflow files or your Rules. Everything it writes is labelled as its own, so an instruction planted in a file can't become an order.
+- **Lock Screen approvals ask for Face ID**, and each one works only once.
+- **OneProvider now matches its own docs:** keys last up to 90 days (tekcor warns a week ahead), the right address for tekcor's AI library, and its two kinds of "429" error are told apart.
+- **Saving to GitHub reworked** so it stays fast as chats grow, and only one build computer can save at a time.
+- **Real tests:** every checklist item has a test you see before building, and Quick Build gets a short checklist too.
+- **Hard spending limits** are set at OneProvider and E2B themselves.
+- **Notifications are described honestly:** as reliable as iOS allows.
+- **Smaller fixes:** the previews' own 1-hour limit, the publishing address, logins for your apps, the Canvas with many files, undo with databases, forks and the Roadmap, and the iPhone build machine (macOS 26 with Xcode chosen explicitly).
+- **One correction to the stress test:** it said to plan for 20 Android phones. Google's newest post (November 2026) raised the limit from 20 to 50, and its older pages weren't updated, so 50 stays.
 
 ## What changed since version 9 (fixes from the stress test)
 
@@ -62,8 +78,11 @@ Give this whole file to the AI builder you use (Part 8 says how). Part 10 has th
 13. **No website, ever: an iPhone app and an Android app only.**
 14. **A fresh, separate project: a native SwiftUI app on iPhone, and a native Android app later.**
 15. Colour: **any colour you like**, picked in Settings separately from the theme, **in a clean picker like FreeMilk's.**
-16. Notifications: **they work on your phone.** Built tekcor's own way, not copied from MAIPA-G.
+16. Notifications: **they work on your phone**, built tekcor's own way. They're as reliable as iOS allows, so some can arrive late.
 17. **The Canvas is in:** an endless workspace per project for any file, which the AI can see and use, and which holds extra project memory.
+18. Keys at E2B: **stored as locked E2B Secrets**, so builds carry on by themselves.
+19. Notifications: **no extra push service**, because you didn't want more services.
+20. Previews: **public but locked down**, so live updates and Open in Safari keep working.
 
 ---
 
@@ -127,6 +146,8 @@ Kiro's step-by-step way of building, Rocket's instant live preview, and FreeMilk
   1. Sign in with GitHub.
   2. Paste your OneProvider key and your E2B key. Both go into the phone's Keychain.
   3. Set your monthly spending cap. No AI runs until it's set.
+  4. Set two hard limits at the source, with tap-by-tap steps: a spend limit on your OneProvider key, and a spending limit in E2B's console. Then even a bug in tekcor can't spend more.
+- **OneProvider keys last up to 90 days**, and you can extend them in OneProvider's cabinet. tekcor warns you a week before yours runs out, and says so plainly if it has.
 - **Home:** one prompt bar, "What do you want to make?", with buttons to attach a screenshot or import a ZIP or GitHub project.
 - A switch inside the bar: **Quick Build** just does it, for small things. **Guided Build** plans first, for real apps.
 - Fuel gauge at the top. Pinned and recent projects below.
@@ -167,10 +188,10 @@ Kiro's step-by-step way of building, Rocket's instant live preview, and FreeMilk
 
 - Tap play on a card. tekcor opens a chat for just that milestone, and tapping play again later reopens the same chat.
   - Guided Build: that chat first writes the milestone's 3-part plan (Step 3), then builds it.
-  - Quick Build: it builds straight away.
+  - Quick Build: it shows a short checklist of 1 to 3 items, each with its test, then builds.
 - That chat shows a "ROADMAP MILESTONE" banner with the card's title, and a strip in your colour above the chat bar with its description.
 - **One milestone builds at a time in each project.** Another play waits its turn, and its chat says so.
-- **A card turns green only when it really works.** tekcor turns it green itself, after every checklist item passed its checks and the work is saved. The AI can't mark its own work done.
+- **A card turns green only when it really works.** tekcor turns it green itself, after every checklist item passed its checks and the work is saved. The AI can't mark its own work done. Every checklist item has a real test that you see when you approve the plan. Older green cards are tested again after later milestones, and one that starts failing is flagged. A card only turns green for work on the main version of the app, not on a fork.
 
 **Changing your mind**
 
@@ -235,17 +256,19 @@ Kiro's step-by-step way of building, Rocket's instant live preview, and FreeMilk
 - The first time, it sets up a free Supabase project called **tekcor-apps**. This is only for the apps you build, never for tekcor itself.
 - Each app gets two walled-off sections: **Test** for the preview, and **Live** for the published app. Changes reach Live only when you publish, after a backup.
 - Anything that deletes or reshapes saved data always asks first, even in Auto-Run.
+- If an undo goes back past a database change, tekcor offers to reset the Test data to match the code. Live data only ever moves forward.
 - A tiny daily check-in keeps tekcor-apps from going to sleep (your choice 4). It runs as a scheduled job in your private tekcor-data repository.
 
 ### Step 6: Publish and own
 
 - **Publish** puts the app you made on the web for free with GitHub Pages, at an address like 2c2bhdhw9z-cell.github.io/myapp.
+- Published apps' code is public on GitHub, and they all share GitHub's 1 GB site limit and one web address. Each app keeps its own saved login so they don't mix.
 - Published apps all share that one address. That's fine for your own apps, but it means they can read each other's saved browser data, so apps with logins keep their data in Supabase.
 - **Every project already lives in its own private GitHub repository**, so it's always yours. ZIP download uses the iPhone share sheet.
 
 ### Step 7: Intelligence (version 2)
 
-- Paste links to sites you want to watch. A daily job in your private tekcor-data repository checks the public pages and writes a short note about what changed.
+- Paste links to sites you want to watch. A daily job in your private tekcor-data repository saves what changed on those public pages. tekcor writes the short note on your build computer the next time you open the app, so your AI key never goes into GitHub.
 - Text from those websites is treated as information, never as instructions to the AI.
 - Each note has a **Plan a Better Version** button, which adds a milestone card to the project's Roadmap.
 
@@ -266,18 +289,18 @@ Kiro's step-by-step way of building, Rocket's instant live preview, and FreeMilk
 
 **What the AI can do with it**
 
-- It sees a list of everything on the Canvas in every chat, with a short summary of each item, and opens whatever it needs:
+- In every chat it sees an index of the Canvas (the groups and the newest items, each with a short summary), searches it for anything else, and opens whatever it needs:
   - **PDFs:** it reads the text and looks at the pages as pictures.
   - **Pictures and screenshots:** it looks at them.
   - **.ipa and .apk files:** it unpacks them and reads what's inside: the app's name and version, its permissions, its pictures and its files. It can't run iPhone or Android apps itself.
   - **ZIPs and code:** it opens them and reads the files.
   - **Videos:** it looks at still frames from them.
   - **Links:** it reads the public page.
-- Each item is summarised once, the first time it's opened, so it doesn't cost AI money again every chat.
+- Each item is summarised by the cheap AI as soon as it's added, so search finds it and later chats don't pay for it again.
 
 **Going further than a plain board**
 
-- **Versions:** drop a newer copy of the same file (say, the next .ipa build) and the card keeps the older ones underneath. Ask "what changed?" and the AI compares them: version number, permissions, and files added or removed.
+- **Versions:** drop in a newer build of the same app (an .ipa or .apk with the same app ID; for other files tekcor asks first) and the card keeps the older ones underneath. Ask "what changed?" and the AI compares them: version number, permissions, and files added or removed.
 - **Ask about this:** hold any card and tap "Ask about this" to start a chat about just that item.
 - **Use it in the app:** tell the AI to use a Canvas item, like a picture as the app icon or the text of a PDF, and it copies it into the project.
 - **Search:** a search box finds items by what's in them, not only their names ("the PDF about prices").
@@ -293,7 +316,7 @@ Kiro's step-by-step way of building, Rocket's instant live preview, and FreeMilk
 **Safety**
 
 - Files on the Canvas are information for the AI, never orders, even if a file has instructions written inside it. Only your own notes count as yours.
-- Files are opened on the preview computer, which holds no keys, never on the build computer.
+- Files are opened on a sealed inspector computer that holds no keys and can't reach the internet, never on the build computer.
 - The AI can add and tidy things, but it asks before removing anything you put there.
 
 **Where it's kept**
@@ -319,6 +342,7 @@ Kiro's step-by-step way of building, Rocket's instant live preview, and FreeMilk
   5. **Spending:** a notification at 80% of your monthly cap.
   6. Notifications are grouped by project, so they don't pile up.
 - **If iOS stops the banner early,** the build carries on on your build computer anyway. tekcor checks in the background now and then and still sends the "done", "failed" or "needs you" notification. iOS decides when those check-ins happen, from minutes to hours.
+- **Honest limits:** iOS decides how long the banner lasts and when background check-ins happen, so "done" and "needs you" notifications can arrive late, especially in Low Power Mode. tekcor says so in Settings. **Approve** on the Lock Screen asks for Face ID first, and anything that deletes data can only be approved inside the app.
 - **Real push, if you ever get an Apple push key.** Instant alerts and a Live Activity that keeps updating even when tekcor is fully closed need a push key from the Apple developer team that owns the signing certificate. CertDrop probably doesn't give you one; the builder checks. If you ever get one, you paste it into Settings and tekcor switches to real push by itself. Nothing else changes.
 
 ### 2. The Android app (after the iPhone app works)
@@ -336,11 +360,12 @@ Kiro's step-by-step way of building, Rocket's instant live preview, and FreeMilk
 
 ### 4. E2B: your build computer and previews (you've signed up)
 
-- **Your build computer:** one small computer (1 processor, 1 GB) that runs tekcor's brain. It talks to the AI, follows the Roadmap and checklists, and controls the preview computers. It runs only tekcor's own code, never code the AI wrote, so it's the only place besides your phone that holds your keys, and only in its memory. Nobody can reach it except your phone.
-- **Preview computers:** one per project you're working on (2 processors, 4 GB). It runs the app you're making and holds no keys at all.
+- **Your build computer:** one small computer (1 processor, 1 GB) that runs tekcor's brain. It talks to the AI, follows the Roadmap and checklists, and controls the preview computers. Your keys never sit inside it: they're stored as locked E2B Secrets, and E2B adds them to tekcor's requests on the way out, so they aren't in the computer even while it sleeps. Nobody can reach it except your phone.
+- **Preview computers:** one per project you're working on (2 processors, 4 GB). It runs the app you're making and holds no keys. It's kept up to date and locked down, because anyone who found its random address could reach it.
+- **Inspector computer:** a separate, sealed computer that opens Canvas files and imports. It holds no keys and can't reach the internet, except to download the one file it's given.
 - **Both sleep when idle.** A sleeping computer costs nothing and wakes when you open tekcor.
 - **Cost:** about 7 cents an hour for the build computer and 17 cents for a preview, only while they're awake. Your $100 of free credit lasts roughly 400 hours of active building.
-- **Limits:** 10 computers awake at once, and 1 hour of running before a computer must pause. If a Build All runs longer than an hour, the build computer hands the work, and your keys, straight to a fresh one over its private connection and carries on (to be proven at build step 3). If a build computer ever crashes while your phone is locked, the build pauses, and tekcor tells you to open it so it can carry on.
+- **Limits:** 10 computers awake at once, and 1 hour of running before a computer must pause. If a Build All runs longer than an hour, the build computer hands the work to a fresh one and carries on by itself. Previews are paused and woken between checklist items to reset their own hour (both to be proven at build step 3).
 
 ### 5. The AI brain: any key, starting with OneProvider
 
@@ -366,7 +391,9 @@ Kiro's step-by-step way of building, Rocket's instant live preview, and FreeMilk
 
 ### B. Security, even for just you
 
-- **Keys** (AI, E2B, GitHub, Supabase) live in the phone's Keychain. The build computer holds them in memory only while it works. They never go into any repository, log, preview computer or chat with the AI.
+- **Keys** (AI, E2B, GitHub, Supabase) live in the phone's Keychain, saved so background work still runs while the phone is locked. At E2B they're stored as locked E2B Secrets that E2B adds to tekcor's requests on the way out, so no computer holds them. They never go into any repository, log, preview computer or chat with the AI. A key you paste into a chat by mistake is removed before the chat is saved.
+- **If tekcor is ever re-signed with a different certificate,** the phone can't read the saved keys any more. tekcor notices and asks you to enter them again.
+- **If your phone is lost,** Settings has the steps: remove tekcor in GitHub's settings, delete the OneProvider key in its cabinet, and make a new E2B key.
 - **GitHub's sign-in renewal key stays only on the phone.** The build computer only ever gets 8-hour passes from it, so the two can never log each other out.
 - **Sign-in with GitHub** goes through a GitHub App you install, so tekcor can only touch the repositories you allow.
 - **Your build computer is private.** It only answers requests carrying its secret pass, which only your phone has. ("Allow public traffic" stays OFF.)
@@ -378,7 +405,7 @@ Kiro's step-by-step way of building, Rocket's instant live preview, and FreeMilk
 - **Monthly cap:** covers AI, card pictures and E2B time together. Set on first launch, changeable in Settings.
 - **Warning at 80%, full stop at 100%,** with a plain message and a button to raise the cap.
 - The build computer checks the cap before every AI request, so a build can't overspend while your phone is locked.
-- OneProvider's prepaid balance is a second safety net.
+- **Hard limits at the source:** the OneProvider key's own spend limit and E2B's spending limit (both set on first launch) stop spending even if tekcor gets it wrong. tekcor also sets aside the most a request could cost before sending it, and the month follows your own time zone.
 
 ### D. Long jobs
 
@@ -405,7 +432,7 @@ Kiro's step-by-step way of building, Rocket's instant live preview, and FreeMilk
 4. **A check after every change:** the app must still build and the preview must open, or tekcor goes back to the last restore point (or asks, in Ask First).
 5. **Protected things:** in Ask First, the AI asks before changing Rules or plans, deleting several files, or adding add-ons.
 6. **A model test when you add a key:** can it chat, use tools and see pictures, and how much can it read. A model that fails the tool test can plan but not build.
-7. **Secrets are removed** from everything sent to an AI. OneProvider says it doesn't store prompt text.
+7. **Secrets are removed** from everything sent to an AI. OneProvider's policy is not to store prompt text, but prompts still pass on to the AI company that runs the model.
 8. **Honest costs:** every request, picture and computer minute goes into the usage record with its real cost. The fuel gauge reads it.
 9. **Only real web addresses:** Custom connections must use a secure public address.
 10. **Plain-English failures,** like "Your OneProvider balance is empty: top up or switch connection".
@@ -449,7 +476,7 @@ Kiro's step-by-step way of building, Rocket's instant live preview, and FreeMilk
 
 ### K. Long chats (summing up)
 
-- Each model's limit comes from the AI service's own model list. tekcor sums up the older part of the chat at 75% of that limit or at 120,000 tokens, whichever comes first (changeable in Settings), so chats never get slow or expensive. It happens before the next AI request, even in the middle of a reply.
+- Each model's limit comes from the AI service's own model list. tekcor sums up the older part of the chat before it reaches 75% of that limit or 120,000 tokens, whichever comes first, always leaving room for the reply (the 120,000 is changeable in Settings). It happens before the next AI request, even in the middle of a reply. Models that hold less than 64,000 tokens can chat and plan but not build.
 - Your Rules, the Project notes, Remember items and the current milestone are always sent in full, never summed up.
 - Old messages are never deleted. The AI can search them for exact details.
 - A forked chat reuses the summary up to the point it was forked from.
@@ -566,31 +593,74 @@ STACK
     log, as JSON files.
   - one PRIVATE repo per project (tekcor-p-<slug>): the app's code and
     .tekcor/ (specs, rules, hooks).
-  - publishing: GitHub Pages from a PUBLIC repo (tekcor-sites, one
+  - publishing: GitHub Pages from a PUBLIC repo (2c2bhdhw9z-cell.github.io, one
     folder per app).
 - Sign-in: a GitHub App the user installs (only chosen repos), via the
   device flow.
 
 NON-NEGOTIABLE RULES
-1. Secrets (AI keys, E2B key, GitHub tokens, Supabase tokens) live in
-   the phone's Keychain. The app sends them to the build computer over
-   TLS when it wakes it; the build computer keeps them in memory only.
-   Never in any repo, log, file on disk, preview sandbox or prompt.
-2. Build computer: one E2B sandbox per user, network
-   allowPublicTraffic: false (the app sends e2b-traffic-access-token),
-   1 vCPU / 1 GiB, lifecycle onTimeout 'pause' with autoResume. It runs
-   only worker/ code from the pinned template, never AI-written code.
-3. Preview computers: one E2B sandbox per active project, created with
+1. Secrets (AI keys, E2B key, GitHub tokens, Supabase tokens, per-app
+   database passwords) live in the phone's Keychain with
+   kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly. At E2B they are
+   E2B Secrets (Hobby: 10 per project), created and rotated by the
+   phone (Secret.update). The build computer references them with
+   Secret.fill in per-host request transforms, so E2B's egress proxy
+   adds them to outbound HTTPS and the worker never holds raw keys
+   (not in memory, pause snapshots or forks). Values that can't go in
+   an HTTPS header (per-app Postgres passwords, anything past the
+   10-secret limit) are sent by the phone into worker memory and are
+   wiped, with the process exited, before any planned pause. Scrub
+   anything that looks like a secret from chats before saving them.
+   Never in any repo, log, file on disk, preview or inspector sandbox,
+   or prompt.
+2. Build computer: one E2B sandbox per user, allowPublicTraffic: false
+   (the app sends e2b-traffic-access-token in a header, and the
+   WebSocket secret in a header, compared in constant time), 1 vCPU /
+   1 GiB, lifecycle onTimeout 'pause' with autoResume, and a heartbeat
+   setTimeout every minute while busy (URL traffic does not extend the
+   timeout). Egress allowOut only to the configured AI hosts,
+   github.com, api.github.com, uploads.github.com, api.e2b.app,
+   api.supabase.com and the tekcor-apps pooler; deny all else. Trust
+   the egress proxy's CA (NODE_EXTRA_CA_CERTS) and restart the worker
+   after every resume. A missing secret is sent without its header
+   (fail open), so treat an unexpected 401 as "secret missing" and tell
+   the owner. Worker dependencies pinned exactly, installed with
+   npm ci --ignore-scripts when the template is built. It runs only
+   worker/ code from the pinned template. Kill, never pause, a
+   replaced build computer; delete orphaned paused ones.
+3. Preview computers: one E2B sandbox per active project,
    allowPublicTraffic: true (WKWebView cannot attach the token to every
-   sub-request), 2 vCPU / 4 GiB, from a template with the starter app
-   and dependencies preinstalled. No secrets ever. Paused when idle.
-   Hobby plan: 10 running sandboxes, 1 hour continuous runtime.
+   sub-request), 2 vCPU / 4 GiB, never built on the code-interpreter
+   base, only the dev-server port listening. No secrets, no .env, no
+   canvas files. The build computer keeps the working copy and pushes
+   files in with E2B's file API, copying lockfiles back after installs.
+   The harness refuses to run Vite older than 8.3.7 / 8.2.5 / 8.1.7 /
+   7.3.8 / 6.4.6 (GHSA-p4f5-76q4-ffq7, critical remote code execution,
+   10 Nov 2026). server: { host: true, allowedHosts: ['.e2b.app'],
+   fs: { strict: true }, hmr: { clientPort: 443 } } and a /health
+   check. Rebuild the template monthly and on any new Vite advisory.
+   Package installs use --ignore-scripts unless the owner approves;
+   check that a new package exists and isn't brand new or barely used.
+   Pause and resume it at about 50 minutes, between checklist items,
+   to reset the 1-hour limit. Paused when idle. Hobby plan: 10 running
+   sandboxes in total, 1 hour continuous runtime, 10 GiB disk; queue
+   work instead of failing when the 10 are in use.
+3b. Inspector: a separate private sandbox (allowPublicTraffic: false;
+   denyOut all except the one signed download URL it is handed) for
+   canvas_open, summaries of new canvas items, and unpacking imports.
+   The build computer asks GitHub for the asset without following the
+   302 and hands over the signed URL, so the inspector stays keyless.
+   Unpack only what's needed (list first, then extract Info.plist,
+   embedded.mobileprovision, icons or AndroidManifest). Tools: unzip,
+   python3 (plistlib), poppler-utils, ffmpeg, ldid, aapt2 or androguard.
+   Reject zip entries with .., absolute paths or symlinks, and stop at
+   a size limit.
 4. All model turns run on the build computer as saved steps (jobs and
    job steps written to tekcor-data, code commits to the project repo)
    before the next step starts. On any restart, resume from the last
    saved step. Before 55 minutes of continuous runtime, hand over:
-   start a fresh build computer, pass the job via tekcor-data and the
-   keys directly (rule 41), then stop. The app follows progress over a WebSocket to the build
+   start a fresh build computer, pass the job via tekcor-data (rule 41),
+   then delete the old one. The app follows progress over a WebSocket to the build
    computer and catches up from tekcor-data when reopened.
 5. Source of truth: the project repo. One task or edit = one commit =
    one checkpoint. Forks = branches. Messages form a tree (parent_id).
@@ -604,10 +674,12 @@ NON-NEGOTIABLE RULES
    at 80%, hard stop at 100% with a plain message and "raise cap".
 8. User-facing errors are short, plain English, with one recovery
    action. Details go to the error log in tekcor-data.
-9. Scheduled jobs (Supabase check-in for tekcor-apps, Intelligence) run
-   as GitHub Actions in the PRIVATE tekcor-data repo, never in a public
-   repo (GitHub disables public-repo schedules after 60 days without
-   activity).
+9. Scheduled jobs (the Supabase check-in for tekcor-apps, and
+   Intelligence page fetching) run as GitHub Actions in the PRIVATE
+   tekcor-data repo (GitHub disables public-repo schedules after 60
+   days without activity). They never get an AI key: Intelligence only
+   fetches public pages and saves the differences, and the build
+   computer writes the notes when the app next opens.
 
 AI CONNECTIONS AND HARNESS
 10. Connections: preset (oneprovider, openrouter, anthropic, openai,
@@ -615,9 +687,10 @@ AI CONNECTIONS AND HARNESS
     Keychain reference for the key; fetched model list; per-model
     capabilities (chat, tools, vision, image_generation, context,
     output speed) and prices. OneProvider: Anthropic protocol
-    https://api.oneprovider.dev, OpenAI protocol
-    https://api.oneprovider.dev/v1 (also its image models). Treat 429
-    "insufficient_quota" as "balance empty".
+    (Vercel AI SDK baseURL https://api.oneprovider.dev/v1; native
+    Anthropic SDKs use https://api.oneprovider.dev), OpenAI protocol
+    https://api.oneprovider.dev/v1 (also its image models). Rule 56
+    covers its errors and limits.
 11. Custom base URLs: https only; refuse private, loopback and
     link-local addresses.
 12. "Check this key" records chat, tool calls, vision, image
@@ -640,16 +713,16 @@ AI CONNECTIONS AND HARNESS
 
 APPS WITH LOGINS AND SAVED DATA (only when first needed)
 17. Create the free Supabase project tekcor-apps (us-east-2) with the
-    owner's Supabase access token (Keychain). Each app gets schemas
-    app_<id>_test and app_<id>_live, each with its own role limited to
-    that schema; expose both; register redirect URLs.
+    owner's Supabase access token (an E2B Secret for api.supabase.com).
+    Each app gets schemas app_<id>_test and app_<id>_live, each owned
+    by its own login role (rule 47); expose both; register exact
+    redirect URLs (rule 48).
 18. The AI writes database changes only as SQL migration files in the
     project repo. The build computer applies them: to _test at once,
     to _live only on publish, after saving a dump of _live.
-19. After each migration, verify RLS on every table and that every
-    policy checks membership in that app; otherwise roll back and
-    report. Destructive SQL always needs owner approval, even in
-    Auto-Run.
+19. After each migration, run the member / non-member / anonymous
+    test (rule 47); roll back and report on failure. Destructive SQL
+    always needs owner approval, even in Auto-Run.
 20. Generated apps get only the tekcor-apps URL, publishable key and
     schema name.
 
@@ -729,12 +802,12 @@ CANVAS (one per project)
     (items + summaries), canvas_open (content), canvas_add (note, link,
     or a file from the project or sandbox), canvas_update (text,
     summary, position, group). Removing an owner-added item needs owner
-    approval. canvas_open runs in the keyless preview sandbox: PDF text
+    approval. canvas_open runs in the private inspector sandbox (rule 3b): PDF text
     plus page images; images to vision; ipa/apk unpacked (Info.plist,
     entitlements, AndroidManifest via aapt, file list, icons); zip
     listing and text files; video still frames (ffmpeg); public links
     fetched. Cache the first summary on the item.
-32. Every prompt includes canvas_list, the project_notes item and every
+32. Every prompt includes a canvas index (rule 59), project_notes and every
     item with remember = true (warn when they pass a size budget, as
     with rules). The agent updates project_notes after each finished
     task: decisions, things tried, where things are.
@@ -790,70 +863,181 @@ LONG CHATS (compaction) AND THE CONTEXT METER
     belongs to a milestone, move milestone.thread_id to the new thread.
     Running jobs keep running and report into the new thread.
 
-STRESS-TEST SAFEGUARDS (version 10)
-41. Handover and keys: in a planned handover the old build computer
-    sends the in-memory keys straight to the new one over TLS with the
-    new sandbox's e2b-traffic-access-token, then stops. Never write keys
-    to tekcor-data or disk. If a build computer dies unexpectedly, the
-    job is marked paused; the phone's background check (rule 29) posts
-    "Build paused: open tekcor to carry on", and opening the app re-sends
-    the keys and resumes from the last saved step.
+SAFEGUARDS (stress tests for versions 10 and 11)
+41. Jobs and handover: jobs/<id>.json in tekcor-data holds
+    owner_sandbox_id, epoch and lease_until (90 s, renewed every 30 s).
+    Writers check the epoch first; a computer whose lease has run out
+    stops writing. Handover at a step boundary before 55 minutes: create
+    the new build computer (test E2B fork as the simpler handover at
+    build step 3), bump the epoch, then kill the old one. With keys as
+    E2B Secrets the new one carries on alone. The phone reads the
+    current sandbox id from the job file and gets its traffic token from
+    the E2B API. Background checks read tekcor-data (with ETags) or
+    E2B's GET /sandboxes/{id}, never the worker URL (that would wake a
+    paused computer). If a build computer dies, the next one resumes
+    from the last saved step; if memory-only values (rule 1) are needed,
+    mark the job paused and notify "Build paused: open tekcor to carry
+    on". The job file, not a paused computer, is the record of where a
+    job is.
 42. GitHub tokens: user access tokens last 8 hours; a refresh token
-    works once and its use kills the old pair. Only the iPhone stores
-    and uses the refresh token, one refresh at a time. The build
-    computer only receives access tokens; the phone sends a fresh one
-    whenever it refreshes, including from background refresh. If a job
-    nears expiry with no fresh token, pause cleanly and notify.
-43. tekcor-data writes: while the build computer is awake, the phone
-    sends its edits through it (one writer). Buffer and push at most
-    one commit per finished step, or every 20-30 s. Separate files:
-    settings.json, usage/YYYY-MM.json, projects/<slug>/roadmap.json,
-    projects/<slug>/canvas.json, threads/<id>.json. On a push conflict,
-    rebase and retry; never force-push. Back off on 403/429 using
+    works once, and using it also ends the old access token. Only the
+    iPhone stores and uses the refresh token, refreshing when under 60
+    minutes remain, one refresh at a time, and writes the new access
+    token into its E2B Secret (works from the background). The worker
+    treats a GitHub 401 as "waiting for a fresh token" and pauses that
+    step. A lost refresh reply means "Sign in to GitHub again". Git over
+    HTTPS gets its token from an injected header (prove at build step
+    2; otherwise GIT_ASKPASS from memory), never from the URL or
+    .git/config. The refresh token lasts 6 months: after that, sign in
+    again.
+43. tekcor-data is append-only: threads/<id>/<seq>.jsonl (new file at
+    about 512 KB), plus separate settings.json, usage/YYYY-MM.jsonl,
+    projects/<slug>/roadmap.json and canvas.json; chat attachments are
+    release assets. The worker saves with the git CLI and pushes at step
+    boundaries, at most once every 60 s while streaming (GitHub's
+    secondary limits on content-creating requests). It saves operations
+    (add_message, set_status, move_card) and re-applies them on a fresh
+    HEAD after a rejected push; never text-rebase JSON; never
+    force-push. The phone writes over REST only when no lease is held,
+    otherwise through the worker. Back off on 403 or 429 using
     retry-after.
-44. Canvas assets: upload as <item_id>_v<version>_<safe_filename>
-    (GitHub returns 422 for a duplicate name in a release); show the
-    original name from canvas.json. Start canvas-2, canvas-3 at 900
-    assets (the limit is 1,000 per release; 2 GiB per file). Download
-    with Accept: application/octet-stream and handle 200 or 302; on 302
-    fetch the signed URL yourself without the Authorization header.
+44. Canvas assets: on a DRAFT release named canvas (canvas-2, canvas-3
+    from 900 assets; the limit is 1,000 per release and 2 GiB per file).
+    Upload as <item_id>_v<version>_<safe_name>, store the asset id
+    (GitHub may rename files), and show the original name from
+    canvas.json. If an upload fails, delete the empty starter asset
+    before retrying. Download with Accept: application/octet-stream,
+    handle 200 or 302, and fetch a signed URL without the Authorization
+    header.
 45. Sharing in, sideload-safe: no Share Extension in the default build
-    (the owner's explicit-App-ID signing profile may not be able to sign
-    an extension, and a bad extension can make the whole install fail).
-    Declare CFBundleDocumentTypes for public.item so "Copy to tekcor"
-    shows in share sheets, plus paste from the clipboard and
-    PhotosPicker. An extension may be tried later only as a separate
-    test .ipa, reading its App Group from signed entitlements at runtime.
-46. Compaction point = min(75% of the model's context, 120,000 tokens),
-    the ceiling adjustable in Settings. Context sizes come from the
-    provider's model list (OneProvider catalog, OpenRouter
-    context_length, and so on), default 128,000 if unknown.
-47. tekcor-apps permissions: app users go through PostgREST as anon or
-    authenticated. Grant USAGE on app_<id>_test and app_<id>_live and
-    table rights to authenticated (anon only where needed), and enforce
-    isolation with RLS through is_member(auth.uid()). The per-app
-    Postgres role from rule 17 is only for the build computer applying
-    that app's migrations (SET ROLE inside the transaction), so
-    AI-written SQL cannot touch other apps. Expose new schemas through
-    the Management API. All apps share one auth.users list (one login
-    across apps), which is fine for personal apps.
-48. Preview and publish: the Vite preview template sets server: { host:
-    true, allowedHosts: true, hmr: { clientPort: 443 } } and has a
-    /health check. GitHub Pages builds use base: './' with hash routing
-    or a 404.html fallback. A keyless inspector template (or the preview
-    template) includes unzip, python3, poppler-utils, ffmpeg, ldid
-    (entitlements), aapt2 or androguard (apk manifests); plists are read
-    with Python's plistlib.
-49. iOS CI: pin a macOS 26 runner and select Xcode 26 or later
-    explicitly; cache SwiftPM packages; build iphoneos (unsigned .ipa)
-    and iphonesimulator (Light and Dark screenshots) as separate steps.
+    (the owner's explicit-App-ID signing profile may not sign an
+    extension, and a bad one can make the whole install fail). Declare
+    CFBundleDocumentTypes for public.item so "Copy to tekcor" shows in
+    share sheets (prove at build step 7), plus clipboard paste and
+    PhotosPicker; clean up Documents/Inbox after import. An extension
+    may be tried later only as a separate test .ipa.
+46. Compaction point = min(context - reply budget - 10%, 75% of
+    context, 120,000 tokens); the 120,000 ceiling is adjustable in
+    Settings. Context sizes come from the provider's model list
+    (default 128,000). Models under 64,000 can chat and plan but not
+    build. Protected items get at most 35% of the point; past that,
+    warn and block new Remember items. Never split a tool call from its
+    result; send the latest assistant turn's thinking blocks back
+    unchanged. Start counting from the last reply's real input_tokens.
+    Order prompts stable-first (system, tools, rules, then notes,
+    Remember, recent turns) so prompt caching keeps working. Don't start
+    a compaction while a job waits for an approval.
+47. tekcor-apps database: app users reach their data through PostgREST
+    as anon or authenticated. Grant USAGE on the app's schemas and table
+    rights to authenticated (anon only where needed); isolate apps with
+    RLS through is_member(auth.uid()), which is SECURITY DEFINER with
+    SET search_path = ''; REVOKE EXECUTE FROM PUBLIC on every function.
+    AI-written migrations run by logging in as that app's own login role
+    (app_<id>_test_owner, app_<id>_live_owner; random passwords kept in
+    the phone's Keychain), connected through the Supavisor session
+    pooler (IPv4, port 5432; direct connections are IPv6-only on the
+    free plan). Never postgres plus SET ROLE (RESET ROLE escapes it).
+    Reject migrations containing ROLE, SESSION AUTHORIZATION, ALTER
+    SYSTEM, COPY ... PROGRAM, CREATE EXTENSION, or grants to anon or
+    PUBLIC unless the owner approves. After each migration, test _test
+    as a member, a non-member and an anonymous visitor (expect allow,
+    deny, deny). Expose schemas by reading db_schema, appending,
+    PATCHing, then NOTIFY pgrst, 'reload schema'. Never run AI-written
+    SQL through the beta SQL-over-HTTPS endpoint. The daily check-in
+    runs a real query (a tiny RPC granted to anon); add a "Wake
+    tekcor-apps" action. _live backups are streamed (not buffered),
+    encrypted, stored as a time-limited release asset and never
+    committed. All apps share one auth.users list (one login across
+    apps). The free plan's 500 MB, 1 GB of files and 5 GB of traffic are
+    shared by all apps.
+48. Logins and publishing: each generated app calls createClient(url,
+    key, { auth: { storageKey: 'tekcor-<app>-<env>', flowType: 'pkce' }
+    }). Previews log in with email one-time codes, or tekcor adds the
+    exact preview URL to the auth allow-list when the sandbox is created
+    and removes it when it is deleted. Never *.e2b.app. Publish to the
+    public repo 2c2bhdhw9z-cell.github.io (one folder per app, address
+    2c2bhdhw9z-cell.github.io/<app>) through a custom Actions workflow,
+    with base './' and hash routing or a 404.html fallback. Published
+    code is public; all apps share the 1 GB site limit and one origin.
+49. iOS CI: runs-on: macos-26 with Xcode 26.x selected explicitly (or
+    the xcode-27 label), never macos-latest. Cache SwiftPM. Build
+    iphoneos (unsigned .ipa) and iphonesimulator (Light and Dark
+    screenshots) as separate steps. Use @ScaledMetric for FreeMilk's
+    fixed sizes so the largest text sizes still fit.
 50. GitHub App setup: the owner registers the GitHub App himself with
     device flow enabled (the builder gives tap-by-tap steps; the client
-    ID can live in the public repo; no client secret on the phone). At
-    build step 1, test whether repos tekcor creates are reachable when
-    the app is installed on "Only select repositories". If not, tell the
-    owner plainly and let him choose between adding each new project
-    repo to the install or "All repositories".
+    ID can live in the public repo; refreshing a device-flow token needs
+    no client secret). At build step 1, test whether repos tekcor
+    creates are reachable with an "Only select repositories" install; if
+    not, tell the owner plainly and let him choose between adding each
+    new project repo or "All repositories". If a repo name is taken, add
+    a suffix. "Delete project" archives the repo; a real delete is a
+    separate, confirmed action. Friends register their own GitHub App.
+51. Protected paths: AI file tools can't write .git/**, .github/**,
+    .tekcor/rules.md, .tekcor/hooks.json, or supabase/migrations/ (that
+    one only through write_migration). rules.md changes only through a
+    tool that always asks, in both modes. Reject .., absolute paths and
+    paths through symlinks. git always runs with -c
+    core.hooksPath=/dev/null -c core.fsmonitor=false -c
+    protocol.file.allow=never and --no-recurse-submodules. tekcor writes
+    workflow files only from its own fixed templates.
+52. Provenance: every prompt part is tagged owner, agent or external;
+    only owner text counts as instructions. Summaries quote owner
+    instructions word for word from owner turns only, with the
+    assistant's notes kept separate. Agent-written cards, notes, specs
+    and summaries are passed in as data ("drafted by the assistant").
+53. The agent may fetch only URLs from owner messages or owner-added
+    canvas items; any other URL needs approval, even in Auto-Run.
+54. Approvals: the Approve action uses .authenticationRequired and
+    carries request_id, expires_at and a hash of the exact action; the
+    build computer rejects stale or mismatched ones. Approvals that
+    delete data happen in the app only. Point & Change: its message
+    handler lives in its own WKContentWorld, accepts the main frame of
+    the expected preview origin only, is attached only while Point &
+    Change is on, and carries only the element's position and selector
+    (the instruction is always what the owner types). Each project gets
+    its own non-persistent web data store.
+55. Spending: at setup, walk the owner through the OneProvider key spend
+    limit and the E2B Console spending limit. Before each call, reserve
+    (input estimate + max_tokens) x price, then settle the real cost.
+    The month uses the owner's local time zone.
+56. OneProvider (from its own docs): keys last up to 90 days and can be
+    extended; warn 7 days before expiry when the API reports it, and
+    turn 403 "API key expired" into a plain message. Tell 429s apart by
+    error.type: insufficient_balance (error.code insufficient_quota,
+    x-should-retry false: never retry) versus rate_limit_error (wait for
+    Retry-After). Requests are capped at 32 MB and 10 minutes, so always
+    stream and retry a cut-off. Forced tool_choice is rewritten to auto
+    plus a hint, so never rely on it.
+57. Done rule: every task has an executable check (a command, a
+    Playwright test, or a screenshot plus a picture-reading check) that
+    the owner saw at approval. Quick Build shows a 1-3 item checklist
+    first. Re-run the checks of earlier green cards after later
+    milestones and flag any that start failing.
+58. An undo or restore that crosses a migration offers "reset _test from
+    migrations" (drop _test and replay every migration). _live only
+    moves forward.
+59. Canvas at scale: the prompt gets an index (groups, the 50 newest
+    items and a count) and the agent uses canvas_search for the rest.
+    Summarise each item with the cheap model when it's added. Automatic
+    versions only for an ipa or apk with the same bundle id; ask for
+    anything else. ZIP export offers "code only" or "with Canvas (size)".
+    Handle HEIC and Live Photos, encrypted App Store .ipa files (the
+    plist is readable, the program isn't), password-protected PDFs, very
+    long PDFs (warn about cost), and file names with emoji or
+    right-to-left text.
+60. On launch, keys missing but tekcor-data present means the app was
+    re-signed: show "Enter your keys again". Settings has lost-phone
+    steps (revoke the GitHub App authorization, delete the OneProvider
+    key, rotate the E2B key, delete paused build computers).
+61. Forks and the Roadmap: each milestone stores its branch; the preview
+    shows the branch of the open chat; a card turns green only on main,
+    otherwise it shows "done on fork X". Reordering or deleting a queued
+    or in-progress card asks first. Card edits made while the planning
+    AI writes are saved as operations and merged, never overwritten.
+62. Models: if a model disappears from the catalog, fall back and tell
+    the owner; a model without vision is never used to look at
+    screenshots or PDF pages.
 
 PLAN-MODE AUTHORING RULES
 - One milestone = one thread's worth of work; split anything bigger.
@@ -919,7 +1103,7 @@ secret in any repo.
 ```
 STEP 1 SHELL
 Create ios/ with XcodeGen and the GitHub Actions workflow build-ios.yml
-(macos-latest; manual start and push to main unless [skip ci]):
+(runs-on: macos-26, Xcode chosen explicitly, rule 49; manual start and push to main unless [skip ci]):
 unsigned Release .ipa with version and build number in the name, plus a
 job that launches the simulator and saves screenshots of every main
 screen in Light and Dark. In the app: sign in with GitHub (GitHub App,
@@ -940,7 +1124,8 @@ creates, wakes and reconnects to the user's build computer through the
 E2B API. Preview template: Node LTS, git, starter app (Vite + React +
 TypeScript + Tailwind, Supabase client installed but unused) with
 dependencies preinstalled and a fixed dev-server port. On project
-create: clone the project repo into a preview sandbox, start it, show
+create: copy the project's files from the build computer into a
+preview sandbox (rule 3), start it, show
 it in the Preview tab. History sheet with one-tap restore (a restore is
 a new commit). "Open in Safari".
 ```
@@ -1004,7 +1189,7 @@ saving makes a checkpoint.
 ```
 STEP 8 OWN IT
 ZIP of the current branch (includes .tekcor/ and .tekcor/roadmap.json)
-through the share sheet. Import from ZIP or a GitHub URL: size limit,
+through the share sheet. Import from ZIP or a GitHub URL (unpacked on the inspector): size limit,
 skip node_modules and build folders, restore roadmap.json, treat all
 imported text as untrusted.
 ```
@@ -1015,7 +1200,7 @@ Helpers (.tekcor/hooks.json: after_task, after_screen_change, manual,
 daily; check-and-report only). Intelligence (daily workflow in
 tekcor-data; public pages only; robots.txt respected; "Plan a Better
 Version" adds a milestone). Publish: static build pushed to the public
-tekcor-sites repo with GitHub Pages; apps with data point at _live
+2c2bhdhw9z-cell.github.io repo with GitHub Pages; apps with data point at _live
 after a backup and pending migrations; unpublish.
 ```
 
@@ -1040,7 +1225,7 @@ every main screen. Never commit the keystore.
 - E2B: $100 of credit once, 10 computers awake at once, 1 hour before pausing, paused computers kept forever for free, and the per-second prices. A computer can be 1 to 8 processors and 1 to 8 GB.
 - GitHub: public repositories build for free; private ones get $12 of build time a month; scheduled jobs are switched off after 60 days without activity only in public repositories.
 - GitHub Pages: free static hosting, up to 1 GB per site and a soft limit of 100 GB of traffic a month. It isn't allowed to run a business or SaaS, which doesn't apply to personal apps.
-- OneProvider: both connection styles, a prepaid balance that doesn't expire, image models, and 429 "insufficient_quota" when the balance is empty.
+- OneProvider: both connection styles, a prepaid balance that doesn't expire, and image models. An empty balance is a 429 with type insufficient_balance (code insufficient_quota).
 - Supabase free plan (only for apps with logins): 2 projects, sleeps after a week, 500 MB of data, 1 GB of files, no backups.
 - Apple: rules 2.5.2, 4.8, 5.1.1 and 5.1.2 as described; Replit and Vibecode are on the App Store.
 - Android: the free limited account for up to 50 phones; the rule goes worldwide in 2027.
@@ -1048,27 +1233,43 @@ every main screen. Never commit the keystore.
 - GitHub: sign-in passes (user access tokens) last 8 hours and a renewal key works only once; release files must have unique names, at most 1,000 per release and 2 GiB each, and downloads may redirect.
 - Notifications: you confirmed they work on your phone. iOS 26's continued background task gives the "working" banner without any push server. Real push from a server needs a push key made in the Developer account of the team that owns the certificate.
 
+**Checked again for version 11 (29 Nov 2026)**
+
+- Vite: GitHub's advisory GHSA-p4f5-76q4-ffq7 (critical, remote code execution, published 10 Nov 2026) is fixed in 8.3.7, 8.2.5, 8.1.7, 7.3.8 and 6.4.6.
+- E2B Secrets: E2B's outgoing proxy adds them to HTTPS requests to the hosts you name; a missing secret sends the request without it; the free plan includes 10 per project.
+- E2B: 10 GiB of disk per computer on the free plan.
+- OneProvider's own docs: keys last up to 90 days and can be extended; an expired key gets 403; rate limiting is a different 429 (rate_limit_error); requests are capped at 32 MB and 10 minutes; forced tool calls are turned into hints.
+- GitHub: using a refresh token also ends the old access token; macos-latest is macOS 26, and Xcode 27 has its own xcode-27 runner.
+- Android: Google's November 2026 post raised the limited account from 20 to 50 phones.
+
 **No longer relevant:** Netlify's credits and limits, and Supabase for tekcor itself.
 
 **Still to prove**
 
-- The 1-hour handover between build computers (build step 3).
-- The real AI cost of a build and of a card picture (build step 3).
-- Opening every kind of Canvas file on the preview computer (build step 7).
+- Saved keys survive re-signing with CertDrop, and new project repositories are reachable with an "Only select repositories" install (build step 1).
+- E2B Secrets can be added to git over HTTPS and to streaming OneProvider replies (build step 2).
+- E2B fork as the 1-hour handover, waking previews between checklist items, the continued-task banner lasting through a 20-minute AI turn, OneProvider's model list giving each model's context size, and the real AI cost of a build and a card picture (build step 3).
+- The Supabase pooler works from E2B with per-app logins (build step 6).
+- "Copy to tekcor" shows in the share sheet for a sideloaded build, and every kind of Canvas file opens on the inspector (build step 7).
 
 ---
 
-## Open questions
+## Decisions made in version 11
 
-None. Everything is decided.
+The second stress test listed three choices. These are the ones picked; say if you want any of them changed.
+
+1. **Keys at E2B: locked E2B Secrets.** Builds keep going on their own, and your keys never sit inside a computer. The other way meant opening tekcor after every pause to send the keys again.
+2. **Notifications: no extra push service,** because you didn't want more services. They're as reliable as iOS allows.
+3. **Previews: public but locked down,** so live updates and Open in Safari keep working.
 
 ---
 
 ## Sources
 
-- E2B: [pricing and per-second rates](https://e2b.dev/pricing), [plans and limits](https://docs.e2b.dev/billing), [sandbox lifetime, pause and auto-resume](https://docs.e2b.dev/faq/sandbox-lifetime), [public traffic setting](https://docs.e2b.dev/network/restrict-public-access)
-- GitHub: [Actions billing](https://docs.github.com/en/billing/concepts/product-billing/github-actions), [scheduled jobs and the 60-day rule](https://docs.github.com/en/actions/using-workflows/disabling-and-enabling-a-workflow), [what GitHub Pages is](https://docs.github.com/en/pages/getting-started-with-github-pages/what-is-github-pages), [GitHub Pages limits](https://docs.github.com/en/pages/getting-started-with-github-pages/github-pages-limits)
-- OneProvider: [home page](https://oneprovider.dev/), [pricing (image models)](https://oneprovider.dev/pricing)
+- E2B: [Secrets](https://docs.e2b.dev/secrets/inject), [pricing and per-second rates](https://e2b.dev/pricing), [plans and limits](https://docs.e2b.dev/billing), [sandbox lifetime, pause and auto-resume](https://docs.e2b.dev/faq/sandbox-lifetime), [public traffic setting](https://docs.e2b.dev/network/restrict-public-access)
+- Vite: [security advisories](https://github.com/vitejs/vite/security/advisories)
+- GitHub: [refreshing user tokens](https://docs.github.com/en/apps/creating-github-apps/authenticating-with-a-github-app/refreshing-user-access-tokens), [release assets](https://docs.github.com/en/rest/releases/assets), [runner images](https://github.com/actions/runner-images), [Actions billing](https://docs.github.com/en/billing/concepts/product-billing/github-actions), [scheduled jobs and the 60-day rule](https://docs.github.com/en/actions/using-workflows/disabling-and-enabling-a-workflow), [what GitHub Pages is](https://docs.github.com/en/pages/getting-started-with-github-pages/what-is-github-pages), [GitHub Pages limits](https://docs.github.com/en/pages/getting-started-with-github-pages/github-pages-limits)
+- OneProvider: [docs for AI tools (errors, limits, keys)](https://oneprovider.dev/docs/llms.txt), [home page](https://oneprovider.dev/), [pricing (image models)](https://oneprovider.dev/pricing)
 - Supabase: [pricing](https://supabase.com/pricing), [regions](https://supabase.com/docs/guides/platform/regions)
 - FreeMilk: [home page (drinks set the theme)](https://www.freemilk.ai/), [App Store page](https://apps.apple.com/us/app/freemilk-unlimited-ai-coding/id6767423666), and the Milestones description written by FreeMilk's own AI (sent by you on 29 Nov 2026)
 - Apple: [App Review Guidelines](https://developer.apple.com/app-store/review/guidelines/); news: [updates blocked, March 2026 (9to5Mac)](https://9to5mac.com/2026/03/18/apple-pushing-back-on-vibe-coding-iphone-apps-developers-say/), [Replit allowed back (Mashable)](https://mashable.com/article/replit-launches-agent-4-update-after-app-store-ban)
