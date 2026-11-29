@@ -10,6 +10,7 @@ Give this whole file to the AI builder you use (Part 8 says how). Part 10 has th
 
 - **The Canvas** (new): an endless board in every project where you put anything (files, .ipa, .apk, PDFs, pictures, notes, links). The AI can look inside all of it and use it, and it keeps the project's extra memory there. It's tekcor's own design, going further than MAIPA-G's Workstation (Part 3, Step 8).
 - **Notifications:** built tekcor's own way, going further than MAIPA-G: real checklist progress in the Dynamic Island, answers and approvals straight from the notification, a check-in when iOS stops the banner early, and real push if you ever get an Apple push key (Part 4, piece 1).
+- **Long chats** (was missing): when a chat gets long, tekcor sums up the older part by itself and keeps going, without losing decisions or instructions (Part 3, Step 4, and Part 5K).
 
 ## What changed in version 8
 
@@ -198,6 +199,13 @@ Kiro's step-by-step way of building, Rocket's instant live preview, and FreeMilk
 - **Helpers** (version 2): small checks that run after each item or once a day. They report, but never delete or publish.
 - **Restore points and forks** work like save points in a game. Forking a chat also copies the app at that moment.
 - **Code view** stays hidden until you ask for it.
+- **Long chats never hit a wall.** Every AI can only keep so much of a chat in mind at once. When a chat gets close to that limit, tekcor sums up the older messages by itself and carries on, in the middle of a reply if needed, so a long build never stops for it:
+  - **What's kept word for word:** the newest messages, your Rules, the Project notes, anything marked "Remember", and the milestone the chat is working on.
+  - **What goes into the summary:** what you asked for, every decision, what was built and changed, what failed and why, and anything still to do. Decisions are also written into the Project notes, so other chats know them too.
+  - **You can see it:** a small line in the chat says "Earlier messages summed up". Tap it to read the summary.
+  - **Nothing is deleted.** The full old messages stay saved and you can still scroll up and read them. If the AI needs an exact detail from them, it looks it up.
+  - **"Sum up now"** in the chat's menu does it by hand whenever you like.
+  - It uses the cheap model, so it costs very little, and it works with whatever limit your chosen model has.
 
 ### Step 5: Apps that remember things
 
@@ -416,6 +424,14 @@ Kiro's step-by-step way of building, Rocket's instant live preview, and FreeMilk
 - The AI always sees the list of items and their summaries, the Project notes and anything marked Remember. It opens everything else only when it needs it, which keeps chats fast and cheap.
 - The AI asks before removing anything you put on the Canvas.
 
+### K. Long chats (summing up)
+
+- Each model's real limit comes from "Check this key". At about 75% of it, tekcor sums up the older part of the chat before the next AI request, including in the middle of a reply.
+- Your Rules, the Project notes, Remember items and the current milestone are always sent in full, never summed up.
+- Old messages are never deleted. The AI can search them for exact details.
+- A forked chat reuses the summary up to the point it was forked from.
+- Build steps only send what that step needs (the milestone, its checklist, the Project notes and the Canvas list), so Build All works the same however long the chat is.
+
 ---
 
 ## Part 6. Costs
@@ -440,7 +456,7 @@ Nothing else is needed.
 
 1. **Shell:** the app itself, the cloud build that makes your .ipa, simulator screenshots, sign in with GitHub, the keys screen, the spending cap, themes and the colour picker (matched to FreeMilk's), Home, the project list with pinning, and the empty workspace.
 2. **Build computer and previews:** your private build computer, preview computers with everything pre-installed so previews open in seconds, the save history and restore points, and "Open in Safari".
-3. **Quick Build with AI:** AI connections and the harness, a chat that changes the app, Rules, the usage record, the fuel gauge, and the cap. This step also measures the real cost of a build and a picture, and proves the 1-hour handover.
+3. **Quick Build with AI:** AI connections and the harness, a chat that changes the app and sums itself up when it gets long, Rules, the usage record, the fuel gauge, and the cap. This step also measures the real cost of a build and a picture, and proves the 1-hour handover.
 4. **Roadmap:** the board exactly like FreeMilk's, automatic pictures, play, milestone chats, the build queue, the green-tick rule, Undo this milestone, and More Ideas.
 5. **Guided Build:** the 3-part plans, approvals, Run Next Step and Build All, and Auto-Run / Ask First.
 6. **Apps that remember things:** tekcor-apps, Test and Live, logins for your apps, and the daily check-in.
@@ -716,6 +732,26 @@ CANVAS (one per project)
     never deletes. Smooth with 500+ cards: draw only cards on screen,
     load thumbnails at the size the zoom needs, off the main thread.
 
+LONG CHATS (compaction)
+36. Track the prompt size of every thread against the model's measured
+    context window (rule 12). Before a request that would pass 75% of
+    it, compact: the cheap model summarises everything older than the
+    last 10 turns into a structured summary (goals and instructions,
+    decisions, work done with files and commits, errors and their
+    causes, open items). Save it as a summary entry in the message
+    tree, append new decisions to project_notes, then send the summary
+    plus the recent turns. Compaction can happen between tool calls
+    inside one reply, so no reply or build step fails for length.
+37. Never summarise away: system prompt, rules.md, project_notes,
+    remember items, the current milestone brief and its spec. Never
+    delete original messages: they stay in tekcor-data, the UI still
+    shows them above a "Earlier messages summed up" row (tap = read the
+    summary), and the agent has a chat_search tool for exact details.
+38. Manual "Sum up now" in the thread menu. A fork reuses the summary
+    nearest above its fork point. If the cheap model fails, fall back
+    to the builder model; if the summary would still not fit, keep
+    fewer recent turns, never drop the protected items. Log the cost.
+
 PLAN-MODE AUTHORING RULES
 - One milestone = one thread's worth of work; split anything bigger.
 - Title: short and concrete, sentence case, no full stop.
@@ -811,6 +847,8 @@ STEP 3 QUICK BUILD WITH AI
 Connections, "Check this key", role routing and the harness (rules
 10-16) on the build computer. Quick Build chat: each reply that changed
 files becomes a commit and a checkpoint. Threads with tree messages.
+Long-chat compaction (rules 36-38), proven with a chat long enough to
+trigger it twice.
 Rules sheet (.tekcor/rules.md) added to every prompt. Usage ledger,
 cap with 80% warning and hard stop, fuel gauge on Home and beside Send.
 Steps saved per rule 4, including the 55-minute handover; prove it
