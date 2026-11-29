@@ -11,6 +11,7 @@ Give this whole file to the AI builder you use (Part 8 says how). Part 10 has th
 - **The Canvas** (new): an endless board in every project where you put anything (files, .ipa, .apk, PDFs, pictures, notes, links). The AI can look inside all of it and use it, and it keeps the project's extra memory there. It's tekcor's own design, going further than MAIPA-G's Workstation (Part 3, Step 8).
 - **Notifications:** built tekcor's own way, going further than MAIPA-G: real checklist progress in the Dynamic Island, answers and approvals straight from the notification, a check-in when iOS stops the banner early, and real push if you ever get an Apple push key (Part 4, piece 1).
 - **Long chats** (was missing): when a chat gets long, tekcor sums up the older part by itself and keeps going, without losing decisions or instructions (Part 3, Step 4, and Part 5K).
+- **Context meter** (was missing): a small meter in every chat that shows how full the AI's memory is, matched to FreeMilk's (Part 3, Step 4).
 
 ## What changed in version 8
 
@@ -206,6 +207,11 @@ Kiro's step-by-step way of building, Rocket's instant live preview, and FreeMilk
   - **Nothing is deleted.** The full old messages stay saved and you can still scroll up and read them. If the AI needs an exact detail from them, it looks it up.
   - **"Sum up now"** in the chat's menu does it by hand whenever you like.
   - It uses the cheap model, so it costs very little, and it works with whatever limit your chosen model has.
+- **Context meter in every chat.** A small meter shows how full the AI's memory is for this chat, so you always know how close it is to being summed up.
+  - It fills as the chat grows and drops back down after the chat is summed up.
+  - Tap it to see what's taking up the space (messages, Rules, Project notes, Remember items, the Canvas list), with a **Sum up now** button.
+  - It's separate from the fuel gauge: the fuel gauge shows money, the context meter shows the AI's memory.
+  - Its look and place are matched to FreeMilk's context meter, using your FreeMilk screenshots.
 
 ### Step 5: Apps that remember things
 
@@ -456,7 +462,7 @@ Nothing else is needed.
 
 1. **Shell:** the app itself, the cloud build that makes your .ipa, simulator screenshots, sign in with GitHub, the keys screen, the spending cap, themes and the colour picker (matched to FreeMilk's), Home, the project list with pinning, and the empty workspace.
 2. **Build computer and previews:** your private build computer, preview computers with everything pre-installed so previews open in seconds, the save history and restore points, and "Open in Safari".
-3. **Quick Build with AI:** AI connections and the harness, a chat that changes the app and sums itself up when it gets long, Rules, the usage record, the fuel gauge, and the cap. This step also measures the real cost of a build and a picture, and proves the 1-hour handover.
+3. **Quick Build with AI:** AI connections and the harness, a chat that changes the app and sums itself up when it gets long, the context meter, Rules, the usage record, the fuel gauge, and the cap. This step also measures the real cost of a build and a picture, and proves the 1-hour handover.
 4. **Roadmap:** the board exactly like FreeMilk's, automatic pictures, play, milestone chats, the build queue, the green-tick rule, Undo this milestone, and More Ideas.
 5. **Guided Build:** the 3-part plans, approvals, Run Next Step and Build All, and Auto-Run / Ask First.
 6. **Apps that remember things:** tekcor-apps, Test and Live, logins for your apps, and the daily check-in.
@@ -732,7 +738,7 @@ CANVAS (one per project)
     never deletes. Smooth with 500+ cards: draw only cards on screen,
     load thumbnails at the size the zoom needs, off the main thread.
 
-LONG CHATS (compaction)
+LONG CHATS (compaction) AND THE CONTEXT METER
 36. Track the prompt size of every thread against the model's measured
     context window (rule 12). Before a request that would pass 75% of
     it, compact: the cheap model summarises everything older than the
@@ -751,6 +757,13 @@ LONG CHATS (compaction)
     nearest above its fork point. If the cheap model fails, fall back
     to the builder model; if the summary would still not fit, keep
     fewer recent turns, never drop the protected items. Log the cost.
+39. Context meter in every thread: used / measured context window of
+    the thread's current model, updated live while a reply streams;
+    drops after compaction. Tap opens a breakdown (messages, rules.md,
+    project_notes, remember items, canvas list, milestone and spec,
+    system prompt) with "Sum up now". Separate from the fuel gauge
+    (money). Look and placement copied from FreeMilk's context meter,
+    matched against the owner's FreeMilk screenshots.
 
 PLAN-MODE AUTHORING RULES
 - One milestone = one thread's worth of work; split anything bigger.
@@ -847,8 +860,8 @@ STEP 3 QUICK BUILD WITH AI
 Connections, "Check this key", role routing and the harness (rules
 10-16) on the build computer. Quick Build chat: each reply that changed
 files becomes a commit and a checkpoint. Threads with tree messages.
-Long-chat compaction (rules 36-38), proven with a chat long enough to
-trigger it twice.
+Long-chat compaction and the context meter (rules 36-39), proven with a
+chat long enough to trigger it twice.
 Rules sheet (.tekcor/rules.md) added to every prompt. Usage ledger,
 cap with 80% warning and hard stop, fuel gauge on Home and beside Send.
 Steps saved per rule 4, including the 55-minute handover; prove it
