@@ -8,7 +8,7 @@ Give this whole file to the AI builder you use (Part 8 says how). Part 10 has th
 
 ## What changed since version 8
 
-- **The Canvas** (new): an endless board in every project where you put anything (files, .ipa, .apk, PDFs, pictures, notes, links). The AI can look inside all of it and use it, and it keeps the project's extra memory there (Part 3, Step 8).
+- **The Canvas** (new): an endless board in every project where you put anything (files, .ipa, .apk, PDFs, pictures, notes, links). The AI can look inside all of it and use it, and it keeps the project's extra memory there. It's tekcor's own design, going further than MAIPA-G's Workstation (Part 3, Step 8).
 - **Notifications:** built tekcor's own way, going further than MAIPA-G: real checklist progress in the Dynamic Island, answers and approvals straight from the notification, a check-in when iOS stops the banner early, and real push if you ever get an Apple push key (Part 4, piece 1).
 
 ## What changed in version 8
@@ -244,6 +244,15 @@ Kiro's step-by-step way of building, Rocket's instant live preview, and FreeMilk
   - **Videos:** it looks at still frames from them.
   - **Links:** it reads the public page.
 - Each item is summarised once, the first time it's opened, so it doesn't cost AI money again every chat.
+
+**Going further than a plain board**
+
+- **Versions:** drop a newer copy of the same file (say, the next .ipa build) and the card keeps the older ones underneath. Ask "what changed?" and the AI compares them: version number, permissions, and files added or removed.
+- **Ask about this:** hold any card and tap "Ask about this" to start a chat about just that item.
+- **Use it in the app:** tell the AI to use a Canvas item, like a picture as the app icon or the text of a PDF, and it copies it into the project.
+- **Search:** a search box finds items by what's in them, not only their names ("the PDF about prices").
+- **Tidy up:** one button sorts the cards into labelled groups by topic and kind. It never deletes anything.
+- **Stays smooth** with hundreds of cards, and pictures stay sharp at any zoom.
 
 **Extra memory for the whole project**
 
@@ -696,6 +705,16 @@ CANVAS (one per project)
     Infinite canvas UI: pan, pinch-zoom, drag, labelled groups, cards
     with thumbnails, tap to open full size. Include the canvas in ZIP
     export and import.
+35. tekcor's own design, not a copy of any other app. Also: versions
+    (a file with the same name as an existing item becomes a new
+    version of that card, older ones kept; canvas_compare diffs two
+    versions, e.g. ipa/apk version, entitlements or permissions, and
+    files added or removed); "Ask about this" (a new thread seeded with
+    that item); canvas_use copies an item into the project tree (for
+    example an image as the app icon); search over names and cached
+    summaries; "Tidy up" groups cards by topic and kind with labels and
+    never deletes. Smooth with 500+ cards: draw only cards on screen,
+    load thumbnails at the size the zoom needs, off the main thread.
 
 PLAN-MODE AUTHORING RULES
 - One milestone = one thread's worth of work; split anything bigger.
@@ -833,7 +852,7 @@ tekcor-data.
 
 ```
 STEP 7 CANVAS AND EXTRAS
-Rules 30-34: the infinite canvas tab, the Share to tekcor extension,
+Rules 30-35: the infinite canvas tab, the Share to tekcor extension,
 the canvas tools, project notes and Remember. Then: fork from any message (new thread + branch from that checkpoint).
 Point & Change through a WKWebView script message handler. Screenshot
 attach and mark-up. Code view: file tree and editor, hidden by default;
