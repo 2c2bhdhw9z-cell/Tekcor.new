@@ -12,6 +12,7 @@ Give this whole file to the AI builder you use (Part 8 says how). Part 10 has th
 - **Notifications:** built tekcor's own way, going further than MAIPA-G: real checklist progress in the Dynamic Island, answers and approvals straight from the notification, a check-in when iOS stops the banner early, and real push if you ever get an Apple push key (Part 4, piece 1).
 - **Long chats** (was missing): when a chat gets long, tekcor sums up the older part by itself and keeps going, without losing decisions or instructions (Part 3, Step 4, and Part 5K).
 - **Context meter** (was missing): a small meter in every chat that shows how full the AI's memory is, matched to FreeMilk's (Part 3, Step 4).
+- **Continue in a new chat:** one tap starts a fresh, short chat that carries on from a long one (Part 3, Step 4).
 
 ## What changed in version 8
 
@@ -209,9 +210,13 @@ Kiro's step-by-step way of building, Rocket's instant live preview, and FreeMilk
   - It uses the cheap model, so it costs very little, and it works with whatever limit your chosen model has.
 - **Context meter in every chat.** A small meter shows how full the AI's memory is for this chat, so you always know how close it is to being summed up.
   - It fills as the chat grows and drops back down after the chat is summed up.
-  - Tap it to see what's taking up the space (messages, Rules, Project notes, Remember items, the Canvas list), with a **Sum up now** button.
+  - Tap it to see what's taking up the space (messages, Rules, Project notes, Remember items, the Canvas list), with **Sum up now** and **Continue in a new chat** buttons.
   - It's separate from the fuel gauge: the fuel gauge shows money, the context meter shows the AI's memory.
   - Its look and place are matched to FreeMilk's context meter, using your FreeMilk screenshots.
+- **Continue in a new chat.** In the chat's menu and in the context meter. One tap starts a fresh chat in the same project that picks up exactly where the old one stopped:
+  - It starts with a summary of the old chat, plus the Canvas, Project notes, Rules and everything marked "Remember".
+  - The new chat opens with "Continued from…" and the old one ends with "Continued in…". Tap either to jump between them. The old chat is kept as it was.
+  - If the old chat was building a milestone, the new chat becomes that milestone's chat, so its play button opens the new one.
 
 ### Step 5: Apps that remember things
 
@@ -764,6 +769,13 @@ LONG CHATS (compaction) AND THE CONTEXT METER
     system prompt) with "Sum up now". Separate from the fuel gauge
     (money). Look and placement copied from FreeMilk's context meter,
     matched against the owner's FreeMilk screenshots.
+40. "Continue in a new chat" (thread menu and the meter's sheet): create
+    a new thread in the same project whose first entry is a summary of
+    the whole old thread (reuse the latest summary, summarise only what
+    came after it), with links both ways ("Continued from" /
+    "Continued in"); the old thread stays unchanged. If the old thread
+    belongs to a milestone, move milestone.thread_id to the new thread.
+    Running jobs keep running and report into the new thread.
 
 PLAN-MODE AUTHORING RULES
 - One milestone = one thread's worth of work; split anything bigger.
@@ -860,7 +872,8 @@ STEP 3 QUICK BUILD WITH AI
 Connections, "Check this key", role routing and the harness (rules
 10-16) on the build computer. Quick Build chat: each reply that changed
 files becomes a commit and a checkpoint. Threads with tree messages.
-Long-chat compaction and the context meter (rules 36-39), proven with a
+Long-chat compaction, the context meter and Continue in a new chat
+(rules 36-40), proven with a
 chat long enough to trigger it twice.
 Rules sheet (.tekcor/rules.md) added to every prompt. Usage ledger,
 cap with 80% warning and hard stop, fuel gauge on Home and beside Send.
