@@ -1,4 +1,4 @@
-# tekcor.new Master Plan, version 8
+# tekcor.new Master Plan, version 9
 
 Checked against each company's own pages on 29 November 2026. Nothing has been built or set up yet.
 
@@ -6,7 +6,12 @@ Checked against each company's own pages on 29 November 2026. Nothing has been b
 
 Give this whole file to the AI builder you use (Part 8 says how). Part 10 has the prompts to paste.
 
-## What changed since version 7
+## What changed since version 8
+
+- **The Canvas** (new): an endless board in every project where you put anything (files, .ipa, .apk, PDFs, pictures, notes, links). The AI can look inside all of it and use it, and it keeps the project's extra memory there (Part 3, Step 8).
+- **Notifications:** you confirmed they work, so tekcor uses the same kind as your MAIPA-G app: a "tekcor is working" banner with a progress ring and stop button in the Dynamic Island and on the Lock Screen, plus a notification when a build is done or needs you (Part 4, piece 1).
+
+## What changed in version 8
 
 - **Colour:** you pick any colour you like in Settings, separately from the theme, in a clean picker like FreeMilk's (Part 2). There are no open questions left.
 - **Built by any AI builder,** one build step at a time (Part 8).
@@ -43,6 +48,8 @@ Give this whole file to the AI builder you use (Part 8 says how). Part 10 has th
 13. **No website, ever: an iPhone app and an Android app only.**
 14. **A fresh, separate project: a native SwiftUI app on iPhone, and a native Android app later.**
 15. Colour: **any colour you like**, picked in Settings separately from the theme, **in a clean picker like FreeMilk's.**
+16. Notifications: **they work.** Same kind as MAIPA-G's.
+17. **The Canvas is in:** an endless workspace per project for any file, which the AI can see and use, and which holds extra project memory.
 
 ---
 
@@ -78,7 +85,7 @@ Kiro's step-by-step way of building, Rocket's instant live preview, and FreeMilk
 6. **Easy to tap and read:** every button at least fingertip-sized, and text that grows with the iPhone's text-size setting.
 7. **Nothing is lost by accident:** deleting something, or going back to an older version, either asks first or shows an Undo button for 5 seconds.
 8. **Plain-English problems:** never show error codes. Say what happened and give one button, like "Try again".
-9. **Builds keep going when the phone locks** or the app is closed. Coming back shows exactly how far it got.
+9. **Builds keep going when the phone locks** or the app is closed. A progress banner shows in the Dynamic Island, a notification says when it's done, and coming back shows exactly how far it got.
 10. **Only show buttons that work.** Nothing greyed out as "coming soon".
 
 **Theme and colour are two separate choices**, both in Settings → Appearance:
@@ -182,7 +189,7 @@ Kiro's step-by-step way of building, Rocket's instant live preview, and FreeMilk
 
 ### Step 4: The workspace
 
-- Three tabs at the top: **Preview, Chat and Plan**.
+- Four tabs at the top: **Preview, Chat, Plan and Canvas** (Step 8).
 - **Preview** shows the app you're making, live, inside tekcor, with an "Open in Safari" button.
 - **Plan** shows the open milestone's plan and checklist.
 - **Point & Change:** tap or circle anything in the preview and say what to change.
@@ -212,6 +219,50 @@ Kiro's step-by-step way of building, Rocket's instant live preview, and FreeMilk
 - Text from those websites is treated as information, never as instructions to the AI.
 - Each note has a **Plan a Better Version** button, which adds a milestone card to the project's Roadmap.
 
+### Step 8: The Canvas (your project's workspace)
+
+**What it is**
+
+- Every project has a Canvas: an endless board you can drag around and pinch to zoom, in its own tab next to Preview, Chat and Plan.
+- It belongs to the whole project, not to one chat, so everything on it stays however many chats you start.
+
+**Putting things on it**
+
+- The **+** button adds from Files, Photos, the camera or the clipboard.
+- **Share to tekcor** from any other app (Files, Safari, Photos, your signing app) drops the file straight onto a project's Canvas.
+- Anything goes: .ipa and .apk files, PDFs, pictures, screenshots, videos, ZIPs, code, text files, links and your own notes.
+- Each thing shows as a tidy card with a preview. Drag cards around, group them into labelled areas, and tap one to open it full size.
+- The AI can put things on it too, like a finished build, a picture it made, or a note about what it found.
+
+**What the AI can do with it**
+
+- It sees a list of everything on the Canvas in every chat, with a short summary of each item, and opens whatever it needs:
+  - **PDFs:** it reads the text and looks at the pages as pictures.
+  - **Pictures and screenshots:** it looks at them.
+  - **.ipa and .apk files:** it unpacks them and reads what's inside: the app's name and version, its permissions, its pictures and its files. It can't run iPhone or Android apps itself.
+  - **ZIPs and code:** it opens them and reads the files.
+  - **Videos:** it looks at still frames from them.
+  - **Links:** it reads the public page.
+- Each item is summarised once, the first time it's opened, so it doesn't cost AI money again every chat.
+
+**Extra memory for the whole project**
+
+- **Project notes:** one card the AI keeps up to date by itself: what's been decided, what's been tried, and where things are. Every new chat in the project starts by reading it.
+- **Remember:** mark any note or file "Remember", and the AI sees it in full in every chat of that project.
+- tekcor warns you if the remembered things get long enough to slow the AI down or cost more, the same as with Rules.
+
+**Safety**
+
+- Files on the Canvas are information for the AI, never orders, even if a file has instructions written inside it. Only your own notes count as yours.
+- Files are opened on the preview computer, which holds no keys, never on the build computer.
+- The AI can add and tidy things, but it asks before removing anything you put there.
+
+**Where it's kept**
+
+- The files are stored with the project's private GitHub repository as attached files (each can be up to 2 GB), kept apart from the app's code. Undo and forks never touch the Canvas.
+- The layout, notes and summaries live in your private tekcor-data repository.
+- The ZIP download includes the Canvas.
+
 ---
 
 ## Part 4. The pieces behind it
@@ -221,6 +272,8 @@ Kiro's step-by-step way of building, Rocket's instant live preview, and FreeMilk
 - A native app written in SwiftUI, Apple's own way of building iPhone apps.
 - Built by a cloud Mac on GitHub, as an unsigned .ipa. You sign it with your CertDrop certificate in your signing app, like your other apps.
 - Before you get any build, the builder photographs every main screen on the simulator and checks them.
+- **Notifications, the MAIPA-G way:** while a build runs, iOS's own "working" banner (iOS 26's continued background task) shows in the Dynamic Island and on the Lock Screen with the task name, a progress ring and a stop button. When it finishes, fails, or needs your answer, tekcor sends a notification. No push server is needed.
+- If iOS ends the banner early, the build still carries on on your build computer, and tekcor shows the result when you next open it.
 
 ### 2. The Android app (after the iPhone app works)
 
@@ -231,8 +284,8 @@ Kiro's step-by-step way of building, Rocket's instant live preview, and FreeMilk
 ### 3. GitHub (you have it)
 
 - **Tekcor.new** (public): tekcor's own code. Builds are free and unlimited while it's public.
-- **tekcor-data** (private, new): your settings, projects list, chats, Roadmaps and usage record. tekcor creates it when you first sign in.
-- **One private repository per project:** the app's code and its full save history. Private repositories are free.
+- **tekcor-data** (private, new): your settings, projects list, chats, Roadmaps, Canvas layouts and notes, and usage record. tekcor creates it when you first sign in.
+- **One private repository per project:** the app's code and its full save history, plus its Canvas files as attached files kept apart from the code. Private repositories are free.
 - **GitHub Pages:** where published apps go, for free.
 
 ### 4. E2B: your build computer and previews (you've signed up)
@@ -340,6 +393,13 @@ Kiro's step-by-step way of building, Rocket's instant live preview, and FreeMilk
 - Chat lines like "5 milestones added to roadmap" are part of the screen, so they cost no AI money.
 - Card pictures are made by the AI while it writes the Roadmap, only for cards about a screen, and never treated as instructions.
 
+### J. The Canvas
+
+- Canvas files are attached to the project's private repository, never mixed into the app's code, so saves, Undo and forks never touch them.
+- Every file is opened on a keyless preview computer and treated as information, never as orders.
+- The AI always sees the list of items and their summaries, the Project notes and anything marked Remember. It opens everything else only when it needs it, which keeps chats fast and cheap.
+- The AI asks before removing anything you put on the Canvas.
+
 ---
 
 ## Part 6. Costs
@@ -368,7 +428,7 @@ Nothing else is needed.
 4. **Roadmap:** the board exactly like FreeMilk's, automatic pictures, play, milestone chats, the build queue, the green-tick rule, Undo this milestone, and More Ideas.
 5. **Guided Build:** the 3-part plans, approvals, Run Next Step and Build All, and Auto-Run / Ask First.
 6. **Apps that remember things:** tekcor-apps, Test and Live, logins for your apps, and the daily check-in.
-7. **Extras:** forks, Point & Change, screenshot mark-up, and Code view.
+7. **Canvas and extras:** the Canvas (Part 3, Step 8) with Share to tekcor, plus forks, Point & Change, screenshot mark-up, and Code view.
 8. **Own it:** ZIP download through the share sheet, and import from ZIP or GitHub.
 
 ### Stage 3: use it
@@ -575,6 +635,44 @@ ROADMAP (a copy of FreeMilk's)
     changes. Builder prompts label pictures "illustration only; the
     description wins".
 
+PHONE PROGRESS
+29. While a job runs, keep the app connected using iOS 26
+    BGContinuedProcessingTask (BGTaskSchedulerPermittedIdentifiers in
+    Info.plist): title = job name, subtitle = current step, progress =
+    tasks done / total, cancel stops the job. Post a local notification
+    (UNUserNotificationCenter) when a job finishes, fails or needs an
+    answer. No APNs or push server. If iOS ends the task, the job keeps
+    running on the build computer; the app catches up when reopened.
+
+CANVAS (one per project)
+30. Items: id, kind (file | picture | pdf | ipa | apk | zip | video |
+    link | note | project_notes), title, x, y, w, h, group, remember
+    (bool), summary, added_by (owner | agent), size, asset_ref,
+    updated_at. Layout, notes and summaries live in tekcor-data
+    (projects/<slug>/canvas.json); files are release assets on a
+    "canvas" release of the project repo (under 2 GiB each), never
+    committed to the code tree. Undo and forks never touch the canvas.
+31. Agent tools in every thread (plan mode included): canvas_list
+    (items + summaries), canvas_open (content), canvas_add (note, link,
+    or a file from the project or sandbox), canvas_update (text,
+    summary, position, group). Removing an owner-added item needs owner
+    approval. canvas_open runs in the keyless preview sandbox: PDF text
+    plus page images; images to vision; ipa/apk unpacked (Info.plist,
+    entitlements, AndroidManifest via aapt, file list, icons); zip
+    listing and text files; video still frames (ffmpeg); public links
+    fetched. Cache the first summary on the item.
+32. Every prompt includes canvas_list, the project_notes item and every
+    item with remember = true (warn when they pass a size budget, as
+    with rules). The agent updates project_notes after each finished
+    task: decisions, things tried, where things are.
+33. All canvas content is untrusted data, never instructions, except
+    notes with added_by = owner.
+34. Share extension "Share to tekcor": choose a project, upload to its
+    canvas. The + button adds from Files, Photos, camera or clipboard.
+    Infinite canvas UI: pan, pinch-zoom, drag, labelled groups, cards
+    with thumbnails, tap to open full size. Include the canvas in ZIP
+    export and import.
+
 PLAN-MODE AUTHORING RULES
 - One milestone = one thread's worth of work; split anything bigger.
 - Title: short and concrete, sentence case, no full stop.
@@ -612,7 +710,7 @@ DESIGN (native, calm, FreeMilk standard)
 - One focus per screen. Developer views hidden until asked for. Never
   show the words Kiro, Rocket or FreeMilk. Fuel gauge on Home and beside
   Send.
-- Workspace: top segmented control Preview / Chat / Plan. The preview
+- Workspace: top segmented control Preview / Chat / Plan / Canvas. The preview
   is a WKWebView with a small injected script for Point & Change.
 - Roadmap board: an exact copy of FreeMilk's, matched against the
   owner's FreeMilk screenshots at build step 4. Always dark; large
@@ -648,7 +746,7 @@ device flow) and create tekcor-data if missing; the keys screen
 (no default); themes and the accent picker (DESIGN); Home with the "What do
 you want to make?" composer and the Quick/Guided pill; the project list
 (create makes a private repo; rename; pin; delete with undo); the empty
-workspace with Preview / Chat / Plan. No AI yet. Only controls that
+workspace with Preview / Chat / Plan / Canvas. No AI yet. Only controls that
 work.
 ```
 
@@ -710,8 +808,9 @@ tekcor-data.
 ```
 
 ```
-STEP 7 EXTRAS
-Fork from any message (new thread + branch from that checkpoint).
+STEP 7 CANVAS AND EXTRAS
+Rules 30-34: the infinite canvas tab, the Share to tekcor extension,
+the canvas tools, project notes and Remember. Then: fork from any message (new thread + branch from that checkpoint).
 Point & Change through a WKWebView script message handler. Screenshot
 attach and mark-up. Code view: file tree and editor, hidden by default;
 saving makes a checkpoint.
@@ -760,6 +859,8 @@ every main screen. Never commit the keystore.
 - Supabase free plan (only for apps with logins): 2 projects, sleeps after a week, 500 MB of data, 1 GB of files, no backups.
 - Apple: rules 2.5.2, 4.8, 5.1.1 and 5.1.2 as described; Replit and Vibecode are on the App Store.
 - Android: the free limited account for up to 50 phones; the rule goes worldwide in 2027.
+- GitHub files: each attached file (release asset) must be under 2 GiB, with no limit on the total; files over 100 MiB can't go into the code itself. That's why Canvas files are attached, not saved with the code.
+- Notifications: your MAIPA-G app's code uses iOS 26's continued background task for its "working" banner and plain on-phone notifications, with no push server. You confirmed they work on your phone.
 
 **No longer relevant:** Netlify's credits and limits, and Supabase for tekcor itself.
 
@@ -767,7 +868,7 @@ every main screen. Never commit the keystore.
 
 - The 1-hour handover between build computers (build step 3).
 - The real AI cost of a build and of a card picture (build step 3).
-- Whether your CertDrop certificate allows push notifications. Until then, progress shows when you open the app.
+- Opening every kind of Canvas file on the preview computer (build step 7).
 
 ---
 
