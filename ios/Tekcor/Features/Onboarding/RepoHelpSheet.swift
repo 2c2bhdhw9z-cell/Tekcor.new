@@ -28,35 +28,11 @@ struct RepoHelpSheet: View {
                         }
                     }
 
-                    if error.reason == .nameTaken {
-                        StepCard(number: 1, title: "Let tekcor see \(error.name)",
-                                 text: "Open Installed GitHub Apps, tap Configure next to your tekcor app, add \(error.name) under “Only select repositories”, and tap Save.")
-                        Button { openURL(URL(string: "https://github.com/settings/installations")!) } label: {
-                            Label("Open Installed GitHub Apps", systemImage: "arrow.up.right.square")
-                        }.buttonStyle(AccentButtonStyle())
-                    } else {
-                        Text("Fix it once (2 minutes)").font(.headline)
-                        StepCard(number: 1, title: "Give your GitHub App “Repository creation”",
-                                 text: "Open Developer settings → GitHub Apps → your tekcor app → Permissions & events. Under Repository permissions, set “Repository creation” to Read and write. Leave Administration at No access. Tap Save changes.")
-                        Button { openURL(URL(string: "https://github.com/settings/apps")!) } label: {
-                            Label("Open my GitHub Apps", systemImage: "arrow.up.right.square")
-                        }.buttonStyle(AccentButtonStyle())
-                        StepCard(number: 2, title: "Accept the new permission",
-                                 text: "GitHub asks the installed app to accept the change. Open Installed GitHub Apps, tap Configure on your tekcor app, then “Review request” → Accept new permissions.")
-                        Button { openURL(URL(string: "https://github.com/settings/installations")!) } label: {
-                            Label("Open Installed GitHub Apps", systemImage: "arrow.up.right.square")
-                        }.buttonStyle(SecondaryButtonStyle())
-                        StepCard(number: 3, title: "Come back and tap Try again", text: "If it still says no, sign out in tekcor and sign in again so GitHub issues a sign-in with the new permission.")
-
-                        Divider().padding(.vertical, 4)
-                        Text("Or make \(error.name) yourself").font(.headline)
-                        Text("Create a private repository named exactly \(error.name), add it to your tekcor app's repository list under Installed GitHub Apps → Configure, then come back and tap Try again. tekcor fills it in.")
-                            .font(.subheadline).foregroundStyle(.secondary)
-                        Button {
-                            openURL(URL(string: "https://github.com/new?name=\(error.name)&visibility=private")!)
-                        } label: { Label("Create \(error.name) on GitHub", systemImage: "plus.square.on.square") }
-                            .buttonStyle(SecondaryButtonStyle())
-                    }
+                    StepCard(number: 1, title: "Let tekcor see \(error.name)",
+                             text: "On GitHub, open Installed GitHub Apps, tap Configure next to tekcor, make sure \(error.name) is ticked under “Only select repositories”, and tap Save. If GitHub shows “Review request”, accept it too.")
+                    Button { openURL(URL(string: "https://github.com/settings/installations")!) } label: {
+                        Label("Open Installed GitHub Apps", systemImage: "arrow.up.right.square")
+                    }.buttonStyle(SecondaryButtonStyle())
 
                     Button {
                         dismiss()

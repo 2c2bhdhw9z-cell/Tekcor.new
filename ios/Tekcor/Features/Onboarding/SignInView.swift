@@ -16,6 +16,7 @@ struct SignInView: View {
     @State private var copied = false
 
     @FocusState private var idFocused: Bool
+    @State private var showCustomId = false
 
     var body: some View {
         @Bindable var model = model
@@ -34,26 +35,41 @@ struct SignInView: View {
                     if let code {
                         codeCard(code)
                     } else {
-                        VStack(alignment: .leading, spacing: 12) {
-                            Label("GitHub App Client ID", systemImage: "key.horizontal.fill")
-                                .font(.subheadline.weight(.semibold))
-                            TextField("Iv23li…", text: $model.githubClientId)
-                                .textInputAutocapitalization(.never).autocorrectionDisabled()
-                                .font(.body.monospaced())
-                                .focused($idFocused)
-                                .fieldWell(focused: idFocused)
-                                .accessibilityIdentifier("clientId")
-                            if case .failure(let e) = GitHubClientID.validate(model.githubClientId), !model.githubClientId.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-                                Label(e.message, systemImage: "exclamationmark.triangle.fill")
-                                    .font(.footnote).foregroundStyle(.orange)
+                        if model.githubClientId == AppModel.builtInClientId && !showCustomId {
+                            HStack(spacing: 12) {
+                                IconTile(systemName: "checkmark.seal.fill", size: 36, tint: .green)
+                                VStack(alignment: .leading, spacing: 2) {
+                                    Text("Ready to sign in").font(.headline)
+                                    Text("Your tekcor GitHub App is already set up.").font(.subheadline).foregroundStyle(.secondary)
+                                }
+                                Spacer(minLength: 0)
+                                Button("Change") { showCustomId = true }
+                                    .font(.subheadline.weight(.semibold)).foregroundStyle(appearance.accentText)
+                                    .frame(minWidth: 44, minHeight: 44)
                             }
-                            Button { showSetup = true } label: {
-                                Label("How do I get this? 2 minutes, tap by tap", systemImage: "questionmark.circle.fill")
+                            .card()
+                        } else {
+                            VStack(alignment: .leading, spacing: 12) {
+                                Label("GitHub App Client ID", systemImage: "key.horizontal.fill")
+                                    .font(.subheadline.weight(.semibold))
+                                TextField("Iv23li…", text: $model.githubClientId)
+                                    .textInputAutocapitalization(.never).autocorrectionDisabled()
+                                    .font(.body.monospaced())
+                                    .focused($idFocused)
+                                    .fieldWell(focused: idFocused)
+                                    .accessibilityIdentifier("clientId")
+                                if case .failure(let e) = GitHubClientID.validate(model.githubClientId), !model.githubClientId.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                                    Label(e.message, systemImage: "exclamationmark.triangle.fill")
+                                        .font(.footnote).foregroundStyle(.orange)
+                                }
+                                Button { showSetup = true } label: {
+                                    Label("How do I get this? 2 minutes, tap by tap", systemImage: "questionmark.circle.fill")
+                                }
+                                .font(.footnote.weight(.semibold)).foregroundStyle(appearance.accentText)
+                                .frame(minHeight: 44)
                             }
-                            .font(.footnote.weight(.semibold)).foregroundStyle(appearance.accentText)
-                            .frame(minHeight: 44)
+                            .card()
                         }
-                        .card()
 
                         Button {
                             Task { await start() }

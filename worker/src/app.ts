@@ -23,6 +23,8 @@ import { exportZip, unpackZip, cloneForImport, commitImport, type Unpacked } fro
 const SLUG = /^[a-z0-9][a-z0-9-]{0,60}$/
 const OWNER = /^[A-Za-z0-9-]{1,39}$/
 const REPO = /^[A-Za-z0-9._-]{1,100}$/
+/** Projects that live on their own branch of tekcor-data (when GitHub won't let tekcor make repos). */
+const BRANCH = /^project\/[a-z0-9][a-z0-9-]{0,60}$/
 const ID = /^[A-Za-z0-9-]{1,64}$/
 
 export interface AppDeps {
@@ -57,24 +59,35 @@ export function createApp(d: AppDeps): Handlers & { jobs: Map<string, RunningJob
   const queues = new Map<string, Promise<unknown>>() // one build job per project; further jobs queue (rule 24)
   const queued = new Map<string, number>()
   const approvals = new Map<string, ApprovalRequest & { resolve: (ok: boolean) => void }>()
-  const owners = new Map<string, { owner: string; repo: string }>()
+  const owners = new Map<string, { owner: string; repo: string; branch?: string }>()
   let data: DataRepo | null = null
   let ownerLogin = ''
   const opt = { allowFileProtocol: d.allowFileProtocol }
   const projectDir = (slug: string) => path.join(d.root, 'projects', slug)
   const builtinDir = d.builtinSkillsDir ?? path.resolve(path.dirname(new URL(import.meta.url).pathname), '../../skills')
 
-  async function openProject(owner: string, repo: string, slug: string) {
+  async function openProject(owner: string, repo: string, slug: string, branch?: string) {
     const dir = projectDir(slug)
-    owners.set(slug, { owner, repo })
+    owners.set(slug, { owner, repo, branch })
     try {
       await fs.access(path.join(dir, '.git'))
       await git(dir, ['pull', '-q', '--ff-only'], opt).catch(() => undefined)
     } catch {
       await fs.mkdir(path.dirname(dir), { recursive: true })
-      await git(path.dirname(dir), ['clone', '-q', remote(owner, repo), dir], opt)
+      // A branch project gets only its own branch: never tekcor-data's main.
+      const pick = branch ? ['--branch', branch, '--single-branch'] : []
+      await git(path.dirname(dir), ['clone', '-q', ...pick, remote(owner, repo), dir], opt)
     }
     return dir
+  }
+
+  function projectArgs(b: any): { owner: string; repo: string; slug: string; branch?: string } | null {
+    const { owner, repo, slug, branch } = b ?? {}
+    if (!OWNER.test(owner ?? '') || !REPO.test(repo ?? '') || !SLUG.test(slug ?? '')) return null
+    if (branch !== undefined && branch !== null && (!BRANCH.test(branch) || branch !== `project/${slug}`)) return null
+    // tekcor-data itself is only ever opened on a project branch.
+    if (repo === 'tekcor-data' && !branch) return null
+    return { owner, repo, slug, branch: branch ?? undefined }
   }
 
   async function spentThisMonth(tz: string): Promise<number> {
@@ -261,7 +274,8 @@ export function createApp(d: AppDeps): Handlers & { jobs: Map<string, RunningJob
   }
 
   async function pushProject(slug: string) {
-    await git(projectDir(slug), ['push', '-q', 'origin', 'HEAD'], opt)
+    const br = owners.get(slug)?.branch
+    await git(projectDir(slug), ['push', '-q', 'origin', br ? `HEAD:refs/heads/${br}` : 'HEAD'], opt)
   }
 
   async function syncPreview(slug: string, before?: string) {
@@ -313,9 +327,10 @@ export function createApp(d: AppDeps): Handlers & { jobs: Map<string, RunningJob
       }
 
       if (method === 'POST' && p === '/projects/open') {
-        const { owner, repo, slug } = b
-        if (!OWNER.test(owner ?? '') || !REPO.test(repo ?? '') || !SLUG.test(slug ?? '')) return { status: 400, body: { error: 'bad project' } }
-        await openProject(owner, repo, slug)
+        const a = projectArgs(b)
+        if (!a) return { status: 400, body: { error: 'bad project' } }
+        const { owner, repo, slug } = a
+        await openProject(owner, repo, slug, a.branch)
         if (data) await data.refresh()
         return { status: 200, body: { ok: true, preview: d.previews?.url(slug) ?? null } }
       }
@@ -536,8 +551,9 @@ export function createApp(d: AppDeps): Handlers & { jobs: Map<string, RunningJob
         return { status: 200, body: { name: `${slug}.zip`, b64 } }
       }
       if (method === 'POST' && p === '/import') {
-        const { owner, repo, slug } = b
-        if (!OWNER.test(owner ?? '') || !REPO.test(repo ?? '') || !SLUG.test(slug ?? '')) return { status: 400, body: { error: 'bad project' } }
+        const a = projectArgs(b)
+        if (!a) return { status: 400, body: { error: 'bad project' } }
+        const { owner, repo, slug } = a
         let u: Unpacked
         try {
           if (typeof b.zipB64 === 'string') {
@@ -549,7 +565,7 @@ export function createApp(d: AppDeps): Handlers & { jobs: Map<string, RunningJob
             u = await cloneForImport(b.githubUrl, { ...opt, remote: d.allowFileProtocol ? b.testRemote : undefined })
           } else return { status: 400, body: { error: 'Send a ZIP or a GitHub address.' } }
         } catch (e) { return { status: 400, body: { error: (e as Error).message } } }
-        const dir = await openProject(owner, repo, slug)
+        const dir = await openProject(owner, repo, slug, a.branch)
         const sha = await commitImport(dir, u, b.githubUrl ?? b.name ?? 'a ZIP', opt)
         await pushProject(slug)
         if (data && u.roadmap && Array.isArray((u.roadmap as any).milestones)) await data.apply({ kind: 'write_json', file: `projects/${slug}/roadmap.json`, value: u.roadmap })

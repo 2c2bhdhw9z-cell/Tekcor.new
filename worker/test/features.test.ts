@@ -305,3 +305,30 @@ describe('apps that remember things (step 6)', () => {
     expect(out).toBe('wrote supabase/migrations/20261129120000_add_matches.sql')
   })
 })
+
+describe('branch projects (no repo-creation permission)', () => {
+  it('a project on project/<slug> of tekcor-data builds and pushes only to its branch', async () => {
+    const t = await startApp({ model: () => scripted([() => ({ calls: [{ name: 'write_file', input: { path: 'app.txt', content: 'hello' } }] })]) })
+    // The phone made an orphan branch with a README (via GitHub's git data API).
+    const seed = path.join(t.root, 'seed-branch')
+    execFileSync('git', ['clone', '-q', t.dataBare, seed], { env })
+    execFileSync('git', ['checkout', '-q', '--orphan', 'project/side'], { cwd: seed, env })
+    execFileSync('git', ['rm', '-r', '-q', '-f', '--ignore-unmatch', '.'], { cwd: seed, env })
+    fs.writeFileSync(path.join(seed, 'README.md'), '# Side\n')
+    execFileSync('git', ['add', '-A'], { cwd: seed, env })
+    execFileSync('git', ['commit', '-qm', 'tekcor: new project'], { cwd: seed, env })
+    execFileSync('git', ['push', '-q', 'origin', 'project/side'], { cwd: seed, env })
+
+    expect((await t.call('POST', '/projects/open', { owner: 'me', repo: 'tekcor-data', slug: 'side' })).status).toBe(400)
+    expect((await t.call('POST', '/projects/open', { owner: 'me', repo: 'tekcor-data', slug: 'side', branch: 'main' })).status).toBe(400)
+    expect((await t.call('POST', '/projects/open', { owner: 'me', repo: 'tekcor-data', slug: 'side', branch: 'project/other' })).status).toBe(400)
+    expect((await t.call('POST', '/projects/open', { owner: 'me', repo: 'tekcor-data', slug: 'side', branch: 'project/side' })).status).toBe(200)
+    const done = await t.waitFor((await t.call('POST', '/quick-build', { slug: 'side', message: 'make it', ...money })).body.jobId)
+    expect(done.type).toBe('done')
+    expect(show(t.dataBare, 'project/side:app.txt')).toBe('hello')
+    expect(show(t.dataBare, 'project/side:README.md')).toContain('Side')
+    expect(() => show(t.dataBare, 'main:app.txt')).toThrow()
+    expect(show(t.dataBare, 'main:settings.json')).toContain('{')
+    t.close()
+  })
+})

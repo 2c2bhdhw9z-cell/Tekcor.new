@@ -128,6 +128,25 @@ public struct GitHubAPI: Sendable {
         throw RepoCreationError(reason: .other, name: name, status: r.status, githubMessage: msg)
     }
 
+    /// A new branch with no history and only the given files, using GitHub's git data API.
+    /// Needs only Contents: Read and write, so it works when repository creation isn't allowed.
+    public func createOrphanBranch(owner: String, repo: String, branch: String, files: [String: String], message: String) async throws {
+        let tree = files.sorted { $0.key < $1.key }.map { ["path": $0.key, "mode": "100644", "type": "blob", "content": $0.value] }
+        struct Sha: Decodable { var sha: String }
+        let t = try Self.decode(Sha.self, try await request("POST", "/repos/\(owner)/\(repo)/git/trees", body: ["tree": tree]), "start the project")
+        let c = try Self.decode(Sha.self, try await request("POST", "/repos/\(owner)/\(repo)/git/commits",
+                                                            body: ["message": message, "tree": t.sha, "parents": [String]()]), "start the project")
+        let r = try await request("POST", "/repos/\(owner)/\(repo)/git/refs", body: ["ref": "refs/heads/\(branch)", "sha": c.sha])
+        guard r.ok else {
+            throw FriendlyError("GitHub couldn't start the project (HTTP \(r.status): \(Self.githubMessage(r))).", detail: "HTTP \(r.status): \(Self.githubMessage(r))")
+        }
+    }
+
+    public func branchExists(owner: String, repo: String, branch: String) async throws -> Bool {
+        let r = try await request("GET", "/repos/\(owner)/\(repo)/branches/\(branch.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed) ?? branch)")
+        return r.ok
+    }
+
     public func renameRepo(owner: String, name: String, to newName: String) async throws -> GitHubRepo {
         try Self.decode(GitHubRepo.self, try await request("PATCH", "/repos/\(owner)/\(name)", body: ["name": newName]), "rename the repository")
     }

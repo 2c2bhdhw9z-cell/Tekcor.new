@@ -143,6 +143,8 @@ final class FakeGitHub: HTTPTransport, @unchecked Sendable {
     var files: [String: (sha: String, data: Data)] = [:]
     var conflictsLeft = 0
     var refuseCreate = false
+    var branches: [String: String] = [:]   // "repo:branch" -> commit sha
+    var commitParents: [String: [String]] = [:]
     var repos: Set<String> = []
     let lock = NSLock()
 
@@ -176,6 +178,23 @@ final class FakeGitHub: HTTPTransport, @unchecked Sendable {
             let name = String(path.split(separator: "/").last!)
             return repos.contains(name) ? json(["id": 1, "name": name, "full_name": "me/\(name)", "private": true, "html_url": "x"]) : json([:], 404)
         }
+        if method == "POST", path.hasSuffix("/git/trees") { return json(["sha": "tree1"], 201) }
+        if method == "POST", path.hasSuffix("/git/commits") {
+            let body = try JSONSerialization.jsonObject(with: request.httpBody!) as! [String: Any]
+            commitParents["commit1"] = body["parents"] as? [String]
+            return json(["sha": "commit1"], 201)
+        }
+        if method == "POST", path.hasSuffix("/git/refs") {
+            let body = try JSONSerialization.jsonObject(with: request.httpBody!) as! [String: Any]
+            let repo = path.split(separator: "/")[2]
+            branches["\(repo):\((body["ref"] as! String).replacingOccurrences(of: "refs/heads/", with: ""))"] = body["sha"] as? String
+            return json(["ref": body["ref"]!], 201)
+        }
+        if method == "GET", path.contains("/branches/") {
+            let parts = path.split(separator: "/", maxSplits: 4)
+            let key = "\(parts[2]):\(parts[4])"
+            return branches[key] != nil ? json(["name": String(parts[4])]) : json(["message": "Branch not found"], 404)
+        }
         if method == "POST", path == "/user/repos", refuseCreate {
             return json(["message": "Resource not accessible by integration", "documentation_url": "https://docs.github.com"], 403)
         }
@@ -194,6 +213,23 @@ final class FakeGitHub: HTTPTransport, @unchecked Sendable {
 }
 
 final class TekcorDataTests: XCTestCase {
+    func testProjectFallsBackToABranchOfTekcorData() async throws {
+        let fake = FakeGitHub()
+        fake.repos.insert("tekcor-data")
+        let data = TekcorDataRepo(api: GitHubAPI(token: "t", transport: fake), owner: "me")
+        _ = try await data.bootstrap()
+        fake.refuseCreate = true
+        let p = try await data.createProject(name: "Scoreboard")
+        XCTAssertEqual(p.repo, "tekcor-data")
+        XCTAssertEqual(p.branch, "project/scoreboard")
+        XCTAssertEqual(fake.branches["tekcor-data:project/scoreboard"], "commit1")
+        XCTAssertEqual(fake.commitParents["commit1"], [], "an orphan branch: no history from tekcor-data")
+        let idx = try await data.projects()
+        XCTAssertEqual(idx.projects.first { $0.slug == "scoreboard" }?.branch, "project/scoreboard")
+        let second = try await data.createProject(name: "Scoreboard")
+        XCTAssertEqual(second.slug, "scoreboard-2", "slugs stay unique even without repos")
+    }
+
     func testCreationRefusedShowsGitHubsWordsThenHandMadeRepoWorks() async throws {
         let fake = FakeGitHub()
         fake.refuseCreate = true

@@ -79,9 +79,15 @@ public struct Project: Codable, Equatable, Identifiable, Hashable, Sendable {
     public var createdAt: Date
     public var updatedAt: Date
     public var mode: BuildMode
+    /// Set when the project lives on its own branch of tekcor-data ("project/<slug>") because
+    /// GitHub wouldn't let tekcor create a repository. Nil for a normal tekcor-p-<slug> repo.
+    public var branch: String?
+
+    public var isBranchProject: Bool { branch != nil }
 
     public init(slug: String, name: String, repo: String, pinned: Bool = false, archived: Bool = false,
-                createdAt: Date = Date(), updatedAt: Date = Date(), mode: BuildMode = .guided) {
+                createdAt: Date = Date(), updatedAt: Date = Date(), mode: BuildMode = .guided, branch: String? = nil) {
+        self.branch = branch
         self.slug = slug; self.name = name; self.repo = repo; self.pinned = pinned
         self.archived = archived; self.createdAt = createdAt; self.updatedAt = updatedAt; self.mode = mode
     }

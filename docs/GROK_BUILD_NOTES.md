@@ -69,3 +69,13 @@ https://github.com/new?name=tekcor-data&visibility=private (leave it empty), add
 GitHub Apps → Configure → Only select repositories, then tap **Try again** in tekcor. tekcor fills an empty
 tekcor-data by itself. The in-app "GitHub said no" sheet shows GitHub's own status and message and links
 to each of these pages.
+
+### Update: no more manual GitHub steps for projects
+
+- `tekcor-data` was created for you (private, `2c2bhdhw9z-cell/tekcor-data`). tekcor fills it on first sign-in.
+- The Client ID of tekcor-tterb is built in, so sign-in is one tap.
+- If GitHub won't let tekcor create a project repo, the project lives on its own branch of tekcor-data
+  (`project/<slug>`, no shared history). That needs only Contents access. Deleting such a project hides it
+  and never archives tekcor-data.
+- The one thing the GitHub App installation must allow: access to `tekcor-data` (Installed GitHub Apps →
+  tekcor-tterb → Configure → tick tekcor-data, or "All repositories"), and accepting any pending permission request.

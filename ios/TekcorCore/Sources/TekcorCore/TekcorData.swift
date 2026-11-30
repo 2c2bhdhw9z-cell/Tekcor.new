@@ -71,13 +71,26 @@ public struct TekcorDataRepo: Sendable {
     /// Create a project: a private repo tekcor-p-<slug> plus an entry in the index.
     public func createProject(name: String) async throws -> Project {
         let taken = try await api.userRepoNames()
+        let known = try await projects().projects.map { Slug.repoName(for: $0.slug) }
         var slug = Slug.make(name)
-        let repoName = Slug.uniqueRepoName(base: Slug.repoName(for: slug), taken: taken)
+        let repoName = Slug.uniqueRepoName(base: Slug.repoName(for: slug), taken: taken.union(known))
         slug = String(repoName.dropFirst("tekcor-p-".count))
-        let repo = try await api.createPrivateRepo(name: repoName, description: "A tekcor project: \(name)")
-        try? await api.addRepoToInstallations(repoId: repo.id)
-        _ = repo
-        let project = Project(slug: slug, name: name, repo: repoName)
+        let project: Project
+        do {
+            let repo = try await api.createPrivateRepo(name: repoName, description: "A tekcor project: \(name)")
+            try? await api.addRepoToInstallations(repoId: repo.id)
+            project = Project(slug: slug, name: name, repo: repoName)
+        } catch is GitHubAPI.RepoCreationError {
+            // GitHub won't let this sign-in make repositories: keep the project on its own
+            // branch of tekcor-data instead. Needs nothing beyond Contents access. Never fails the owner.
+            let branch = "project/\(slug)"
+            if try await !api.branchExists(owner: owner, repo: Self.name, branch: branch) {
+                try await api.createOrphanBranch(owner: owner, repo: Self.name, branch: branch,
+                                                 files: ["README.md": "# \(name)\n\nA tekcor project.\n"],
+                                                 message: "tekcor: start \(name)")
+            }
+            project = Project(slug: slug, name: name, repo: Self.name, branch: branch)
+        }
         try await updateProjects("tekcor: add project \(slug)") { idx in
             idx.projects.removeAll { $0.slug == slug }
             idx.projects.append(project)

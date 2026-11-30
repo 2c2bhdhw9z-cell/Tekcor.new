@@ -42,6 +42,8 @@ final class AppModel {
     var repoBlocked: GitHubAPI.RepoCreationError?
     let buildComputer = BuildComputer()
 
+    /// Brett's own GitHub App (tekcor-tterb). A client ID isn't a secret; built in so sign-in is one tap.
+    static let builtInClientId = "Iv23liVtujUOdcurDdtw"
     private var clientIdStorage: String = ""
     var githubClientId: String {
         get { clientIdStorage }
@@ -53,7 +55,8 @@ final class AppModel {
     init(demo: Bool, appearance: Appearance) {
         self.demo = demo
         self.appearance = appearance
-        self.clientIdStorage = UserDefaults.standard.string(forKey: "github.clientId") ?? ""
+        let saved = UserDefaults.standard.string(forKey: "github.clientId") ?? ""
+        self.clientIdStorage = saved.isEmpty ? Self.builtInClientId : saved
         if let t = ThemeChoice(rawValue: UserDefaults.standard.string(forKey: "theme") ?? "") { appearance.theme = t }
         if let a = RGB(hex: UserDefaults.standard.string(forKey: "accent") ?? "") { appearance.accent = a }
     }
@@ -288,6 +291,8 @@ final class AppModel {
             guard let self else { return }
             if self.pendingUndo?.id == undoId { self.pendingUndo = nil }
             guard !cancelled, !self.demo, let api = self.api, let login = self.user?.login else { return }
+            // A branch project shares tekcor-data: never archive that. Hiding it in the index is enough.
+            guard !p.isBranchProject else { return }
             try? await api.setArchived(owner: login, name: p.repo, true)
         }
     }
@@ -321,7 +326,9 @@ final class AppModel {
         let bc = buildComputer
         do {
             if !openedProjects.contains(slug) {
-                try await bc.call("POST", "/projects/open", ["owner": user?.login ?? "", "repo": p.repo, "slug": slug])
+                var open: [String: Any] = ["owner": user?.login ?? "", "repo": p.repo, "slug": slug]
+                if let b = p.branch { open["branch"] = b }
+                try await bc.call("POST", "/projects/open", open)
                 openedProjects.insert(slug)
             }
             var body: [String: Any] = [
