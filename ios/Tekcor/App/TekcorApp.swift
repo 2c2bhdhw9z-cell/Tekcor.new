@@ -96,6 +96,10 @@ struct MainTabs: View {
                     }
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
+                WithTK { t in
+                    LinearGradient(colors: [t.page.opacity(0), t.page.opacity(0.92), t.page], startPoint: .top, endPoint: .bottom)
+                        .frame(height: 120).ignoresSafeArea().allowsHitTesting(false)
+                }
                 BottomBar(tab: $tab) { newChat = true }
             }
             .tkPage()

@@ -34,7 +34,7 @@ struct HomeView: View {
                     VStack(alignment: .leading, spacing: 22) {
                         ForEach(list) { projectBlock($0, t) }
                     }
-                    .padding(.top, 120)
+                    .padding(.top, 84)
                 }
                 Spacer(minLength: 120)
             }

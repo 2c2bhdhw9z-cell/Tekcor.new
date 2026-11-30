@@ -28,7 +28,7 @@ struct SettingsSheet: View {
                     GlassCircle(systemName: "xmark", label: "Close") { dismiss() }
                 }
                 VStack(spacing: 6) {
-                    Text(String((model.user?.login ?? "?").prefix(1)).uppercased())
+                    Text(String((model.user?.name ?? model.user?.login ?? "?").prefix(1)).uppercased())
                         .font(.system(size: 30, weight: .bold, design: .rounded))
                         .foregroundStyle(appearance.onAccent)
                         .frame(width: 72, height: 72)
