@@ -401,7 +401,12 @@ struct MilestoneEditor: View {
                     HStack(spacing: 10) {
                         Image(systemName: UIImage(systemName: milestone.iconName) != nil ? milestone.iconName : "circle.dashed")
                             .font(.system(size: 22, weight: .light)).frame(width: 30)
-                        TextField("e.g. trophy", text: $milestone.iconName)
+                        TextField("e.g. trophy", text: Binding(
+                            get: { milestone.iconName == "circle.dashed" ? "" : milestone.iconName.replacingOccurrences(of: ".", with: " ") },
+                            set: { v in
+                                let w = v.lowercased().trimmingCharacters(in: .whitespaces).replacingOccurrences(of: " ", with: ".")
+                                milestone.iconName = w.isEmpty ? "circle.dashed" : w
+                            }))
                             .focused($focus, equals: .icon)
                             .textInputAutocapitalization(.never).autocorrectionDisabled()
                     }
