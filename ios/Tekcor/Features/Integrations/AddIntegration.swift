@@ -175,8 +175,18 @@ struct AddSkillSheet: View {
     @State private var problem: String?
     @State private var picking = false
     @State private var scope = "global"
+    @State private var query = ""
+    @State private var hits: [SkillsDirectory.Hit] = []
+    @State private var searching = false
 
-    init(demoReview: Bool = false) {
+    init(demoReview: Bool = false, demoSearch: Bool = false) {
+        if demoSearch {
+            _query = State(initialValue: "pdf")
+            _hits = State(initialValue: [
+                .init(id: "anthropics/skills/pdf", source: "anthropics/skills", skillId: "pdf", name: "pdf", installs: 240_974),
+                .init(id: "anthropics/skills/docx", source: "anthropics/skills", skillId: "docx", name: "docx", installs: 228_866),
+            ])
+        }
         if demoReview {
             _link = State(initialValue: "https://github.com/acme/skills/tree/main/pdf-reports")
             _review = State(initialValue: SkillReview(name: "pdf-reports", description: "Make printable PDF reports from app data.", hasScripts: true,
@@ -187,6 +197,24 @@ struct AddSkillSheet: View {
     var body: some View {
         NavigationStack {
             Form {
+                Section {
+                    TextField("Search skills.sh", text: $query)
+                        .textInputAutocapitalization(.never).autocorrectionDisabled()
+                        .submitLabel(.search)
+                        .onSubmit { Task { await search() } }
+                    if searching { ProgressView() }
+                    ForEach(hits) { h in
+                        Button { Task { await pick(h) } } label: {
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text(h.name).foregroundStyle(.primary)
+                                Text("\(h.source) · \(h.installs.formatted()) installs").font(.footnote).foregroundStyle(.secondary)
+                            }
+                        }
+                        .disabled(busy)
+                    }
+                } header: { Text("skills.sh") } footer: {
+                    if !hits.isEmpty { Text("Tap one to read it first. Nothing is added until you tap Add.") }
+                }
                 Section {
                     TextField("github.com link to a skill folder", text: $link)
                         .keyboardType(.URL).textInputAutocapitalization(.never).autocorrectionDisabled()
@@ -255,6 +283,27 @@ struct AddSkillSheet: View {
             files[rel] = try Data(contentsOf: f)
         }
         return .files(files)
+    }
+
+    private func search() async {
+        guard !model.demo else { return }
+        searching = true; problem = nil
+        defer { searching = false }
+        do {
+            hits = try await SkillsDirectory().search(query)
+            if hits.isEmpty { problem = "skills.sh has nothing for “\(query)”." }
+        } catch let f as FriendlyError { problem = f.message } catch { problem = error.localizedDescription }
+    }
+
+    /// skills.sh only knows owner/repo and the skill's name: find its folder, then review it as usual.
+    private func pick(_ h: SkillsDirectory.Hit) async {
+        guard let api = model.api else { problem = "Sign in to GitHub first."; return }
+        busy = true; problem = nil
+        do {
+            link = try await api.skillFolderLink(h)
+            busy = false
+            await read(.github(link))
+        } catch let f as FriendlyError { busy = false; problem = f.message } catch { busy = false; problem = error.localizedDescription }
     }
 
     private func read(_ s: SkillSource) async {

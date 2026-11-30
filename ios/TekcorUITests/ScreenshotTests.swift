@@ -39,6 +39,7 @@ final class ScreenshotTests: XCTestCase {
         ("33-phone-contacts", ["-screen", "integrations-phone-contacts"]),
         ("34-phone-location", ["-screen", "integrations-phone-location"]),
         ("35-copy-to-tekcor", ["-screen", "copy-to-tekcor"]),
+        ("36-skill-search", ["-screen", "integrations-skill-search"]),
     ]
 
     override func setUp() { continueAfterFailure = true }

@@ -9,7 +9,7 @@ struct IntegrationsView: View {
     @Environment(\.colorScheme) private var scheme
     @State private var notificationsOn = false
     @State private var adding: Integration.Kind? = LaunchOptions.screen == "integrations-add-tool" ? .mcp : nil
-    @State private var addingSkill = LaunchOptions.screen == "integrations-add-skill"
+    @State private var addingSkill = LaunchOptions.screen == "integrations-add-skill" || LaunchOptions.screen == "integrations-skill-search"
     @State private var opened: String?
     @State private var phoneOn = PhoneGroup.on
     @State private var phoneProblem: String?
@@ -98,7 +98,7 @@ struct IntegrationsView: View {
         }
         .scrollIndicators(.hidden)
         .sheet(item: $adding) { k in AddServiceSheet(kind: k, demoChecked: model.demo && LaunchOptions.screen == "integrations-add-tool") }
-        .sheet(isPresented: $addingSkill) { AddSkillSheet(demoReview: model.demo && LaunchOptions.screen == "integrations-add-skill") }
+        .sheet(isPresented: $addingSkill) { AddSkillSheet(demoReview: model.demo && LaunchOptions.screen == "integrations-add-skill", demoSearch: model.demo && LaunchOptions.screen == "integrations-skill-search") }
         .sheet(item: Binding(get: { opened.map(OpenedID.init) }, set: { opened = $0?.id })) { o in IntegrationDetailSheet(id: o.id) }
         .task {
             await model.loadIntegrations()
