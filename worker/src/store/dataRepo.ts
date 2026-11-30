@@ -3,6 +3,7 @@ import path from 'node:path'
 import { git } from '../git.js'
 import { scrub } from '../security/scrub.js'
 import { WriteQueue } from './writeQueue.js'
+import { applyRoadmapOps, type RoadmapOp } from '../features/roadmap.js'
 
 /**
  * tekcor-data on the build computer (rule 43): append-only files saved with the git CLI.
@@ -14,6 +15,8 @@ export type Op =
   | { kind: 'usage'; month: string; entry: Record<string, unknown> }
   | { kind: 'write_json'; file: string; value: unknown }
   | { kind: 'error_log'; entry: Record<string, unknown> }
+  | { kind: 'roadmap'; slug: string; ops: RoadmapOp[] }
+  | { kind: 'json_patch'; file: string; merge: Record<string, unknown> }
 
 export const ROLL_BYTES = 512 * 1024
 
@@ -54,6 +57,17 @@ export class DataRepo {
       case 'error_log':
         await this.appendRolling('errors', op.entry)
         break
+      case 'roadmap': {
+        const file = `projects/${op.slug}/roadmap.json`
+        const cur = await this.readJson(file, { milestones: [] })
+        await this.writeFile(file, applyRoadmapOps(cur, op.ops))
+        break
+      }
+      case 'json_patch': {
+        const cur = await this.readJson<Record<string, unknown>>(op.file, {})
+        await this.writeFile(op.file, { ...cur, ...op.merge })
+        break
+      }
       case 'write_json': {
         const full = path.join(this.dir, op.file)
         await fs.mkdir(path.dirname(full), { recursive: true })
@@ -76,6 +90,24 @@ export class DataRepo {
       if (st.size + Buffer.byteLength(line) > ROLL_BYTES) seq++
     } catch { /* new file */ }
     await fs.appendFile(path.join(dir, `${seq}.jsonl`), line)
+  }
+
+  private async writeFile(rel: string, value: unknown) {
+    const full = path.join(this.dir, rel)
+    await fs.mkdir(path.dirname(full), { recursive: true })
+    await fs.writeFile(full, JSON.stringify(value, null, 2) + '\n')
+  }
+
+  /** Take the latest copy from GitHub (the phone also writes here). Re-applies anything not yet saved. */
+  async refresh() {
+    await this.queue.run(async () => {
+      try {
+        await this.g(['fetch', '-q', '--depth=1', 'origin'])
+        const branch = await this.g(['rev-parse', '--abbrev-ref', 'HEAD'])
+        await this.g(['reset', '-q', '--hard', `origin/${branch}`])
+        for (const op of this.pending) await this.applyToDisk(op)
+      } catch { /* offline: keep the local copy */ }
+    })
   }
 
   async readJson<T>(file: string, fallback: T): Promise<T> {

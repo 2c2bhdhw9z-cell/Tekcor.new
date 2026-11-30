@@ -1,0 +1,152 @@
+import fs from 'node:fs/promises'
+import path from 'node:path'
+import { randomBytes } from 'node:crypto'
+import { git } from './git.js'
+import { listFiles } from './previewAgent.js'
+import { previewAllowOut } from './previews.js'
+
+/** The build computer's side of previews: one preview computer per active project (rule 3). */
+export interface PreviewHost {
+  ensure(slug: string): Promise<{ url: string; created: boolean }>
+  sync(slug: string, projectDir: string, changed?: string[]): Promise<void>
+  run(slug: string, command: string): Promise<string>
+  pause(slug: string): Promise<void>
+  url(slug: string): string | null
+}
+
+interface Entry { sandboxId: string; domain: string; agentSecret: string; traffic?: string }
+
+/** Talks to the preview agent over HTTP. `agentBase` turns an entry into the agent's base URL. */
+export abstract class AgentPreviewHost implements PreviewHost {
+  protected entries = new Map<string, Entry>()
+  abstract ensure(slug: string): Promise<{ url: string; created: boolean }>
+  abstract pause(slug: string): Promise<void>
+  abstract url(slug: string): string | null
+  protected abstract agentBase(e: Entry): string
+  protected async setInstalling(_e: Entry, _on: boolean): Promise<void> {}
+
+  protected async agent(slug: string, p: string, body?: unknown): Promise<any> {
+    const e = this.entries.get(slug)
+    if (!e) throw new Error('no preview computer for this project yet')
+    const headers: Record<string, string> = { 'content-type': 'application/json', 'x-tekcor-secret': e.agentSecret }
+    if (e.traffic) headers['e2b-traffic-access-token'] = e.traffic
+    const r = await fetch(this.agentBase(e) + p, { method: body === undefined ? 'GET' : 'POST', headers, body: body === undefined ? undefined : JSON.stringify(body) })
+    const j = await r.json().catch(() => ({}))
+    if (!r.ok) throw new Error((j as any).error ?? `preview computer answered ${r.status}`)
+    return j
+  }
+
+  protected async claim(slug: string) {
+    const e = this.entries.get(slug)!
+    for (let i = 0; i < 30; i++) {
+      try {
+        const h = await fetch(this.agentBase(e) + '/health', { headers: e.traffic ? { 'e2b-traffic-access-token': e.traffic } : {} })
+        if (h.ok) break
+      } catch { /* starting */ }
+      await new Promise((r) => setTimeout(r, 1000))
+    }
+    const r = await fetch(this.agentBase(e) + '/claim', { method: 'POST', headers: { 'x-tekcor-secret': e.agentSecret } })
+    if (!r.ok) throw new Error('the preview computer is locked to someone else')
+  }
+
+  /** Sync the whole tracked tree (changed = undefined) or only the changed paths. */
+  async sync(slug: string, projectDir: string, changed?: string[]) {
+    const tracked = (await git(projectDir, ['ls-files'])).split('\n').filter(Boolean)
+    const want = changed ? changed : tracked
+    const files: { path: string; b64: string }[] = []
+    const deletes: string[] = []
+    let bytes = 0
+    for (const rel of want) {
+      if (rel.startsWith('.tekcor/') || /(^|\/)\.env/.test(rel)) continue
+      try {
+        const buf = await fs.readFile(path.join(projectDir, rel))
+        bytes += buf.length
+        files.push({ path: rel, b64: buf.toString('base64') })
+        if (bytes > 3_000_000) { await this.agent(slug, '/sync', { files: files.splice(0), deletes: [] }); bytes = 0 }
+      } catch { deletes.push(rel) }
+    }
+    await this.agent(slug, '/sync', { files, deletes, full: !changed })
+  }
+
+  async run(slug: string, command: string): Promise<string> {
+    const e = this.entries.get(slug)
+    const installing = command.startsWith('npm install')
+    if (e && installing) await this.setInstalling(e, true)
+    try {
+      const r = await this.agent(slug, '/run', { command })
+      return `exit ${r.code}\n${r.output}`
+    } finally {
+      if (e && installing) await this.setInstalling(e, false)
+    }
+  }
+}
+
+/**
+ * Preview computers on E2B, created by the build computer with the "sandboxes" project key,
+ * which E2B's egress proxy adds to api.e2b.app requests (rule 1). Public URL, no keys inside.
+ */
+export class E2BPreviewHost extends AgentPreviewHost {
+  constructor(private stateFile: string, private api = 'https://api.e2b.app') { super() }
+
+  private async call(method: string, p: string, body?: unknown) {
+    const r = await fetch(this.api + p, { method, headers: { 'content-type': 'application/json', 'x-api-key': 'injected-by-e2b-egress-proxy' }, body: body ? JSON.stringify(body) : undefined })
+    const j: any = await r.json().catch(() => ({}))
+    if (r.status === 401 || r.status === 403) throw new Error('Your E2B sandboxes key is missing on the build computer. Add it in Settings → Keys.')
+    if (!r.ok) throw new Error(`E2B answered ${r.status}`)
+    return j
+  }
+
+  private async load() {
+    if (this.entries.size) return
+    try { for (const [k, v] of Object.entries(JSON.parse(await fs.readFile(this.stateFile, 'utf8')))) this.entries.set(k, v as Entry) } catch { /* none yet */ }
+  }
+  private async store() { await fs.writeFile(this.stateFile, JSON.stringify(Object.fromEntries(this.entries)), { mode: 0o600 }) }
+
+  async ensure(slug: string) {
+    await this.load()
+    const e = this.entries.get(slug)
+    if (e) {
+      try {
+        const s = await this.call('POST', `/v2/sandboxes/${e.sandboxId}/connect`, { timeout: 900 })
+        e.domain = s.domain ?? e.domain
+        return { url: this.url(slug)!, created: false }
+      } catch { this.entries.delete(slug) }
+    }
+    const s = await this.call('POST', '/sandboxes', {
+      templateID: 'tekcor-preview', timeout: 900, autoPause: true,
+      metadata: { app: 'tekcor', kind: 'preview', slug },
+      network: { allowPublicTraffic: true, allowOut: previewAllowOut(false), denyOut: ['0.0.0.0/0'], dnsServers: ['1.1.1.1'] },
+    })
+    this.entries.set(slug, { sandboxId: s.sandboxID, domain: s.domain ?? 'e2b.app', agentSecret: randomBytes(32).toString('base64url') })
+    await this.claim(slug)
+    await this.store()
+    return { url: this.url(slug)!, created: true }
+  }
+
+  protected agentBase(e: Entry) { return `https://8081-${e.sandboxId}.${e.domain}` }
+  url(slug: string) { const e = this.entries.get(slug); return e ? `https://5173-${e.sandboxId}.${e.domain}` : null }
+
+  protected async setInstalling(e: Entry, on: boolean) {
+    await this.call('PUT', `/sandboxes/${e.sandboxId}/network`, { allowPublicTraffic: true, allowOut: previewAllowOut(on), denyOut: ['0.0.0.0/0'], dnsServers: ['1.1.1.1'] }).catch(() => undefined)
+  }
+
+  async pause(slug: string) {
+    const e = this.entries.get(slug)
+    if (e) await this.call('POST', `/sandboxes/${e.sandboxId}/pause`).catch(() => undefined)
+  }
+}
+
+/** For tests and local runs: the preview agent on localhost. */
+export class LocalPreviewHost extends AgentPreviewHost {
+  constructor(private agentUrl: string, private previewUrl: string, private secret = randomBytes(32).toString('base64url')) { super() }
+  async ensure(slug: string) {
+    const created = !this.entries.has(slug)
+    if (created) { this.entries.set(slug, { sandboxId: 'local', domain: 'localhost', agentSecret: this.secret }); await this.claim(slug) }
+    return { url: this.previewUrl, created }
+  }
+  protected agentBase() { return this.agentUrl }
+  url() { return this.previewUrl }
+  async pause() {}
+}
+
+export { listFiles }

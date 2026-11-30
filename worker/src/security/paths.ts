@@ -9,6 +9,8 @@ export const PROTECTED = [
   /^\.tekcor\/hooks\.json$/,
   /^\.tekcor\/skills(\/|$)/,
   /^supabase\/migrations(\/|$)/,
+  /^\.tekcor\/specs\/[^/]+\/status\.json$/,
+  /^\.tekcor\/roadmap\.json$/,
 ]
 
 export class PathError extends Error {}

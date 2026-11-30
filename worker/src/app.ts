@@ -3,16 +3,27 @@ import path from 'node:path'
 import { randomUUID } from 'node:crypto'
 import { git, githubRemote } from './git.js'
 import { DataRepo } from './store/dataRepo.js'
-import { quickBuild, history, restoreTo } from './runner.js'
+import { quickBuild, history, restoreTo, type QuickBuildInput } from './runner.js'
+import { runTurn, type HarnessEvent, type HMessage, type ModelClient } from './ai/harness.js'
 import { Budget, monthKey, type Price } from './ai/spending.js'
 import { aiSdkClient, ONEPROVIDER_ANTHROPIC, type Connection, classifyProviderError, PLAIN_PROBLEM } from './ai/providers.js'
-import type { HMessage, ModelClient } from './ai/harness.js'
+import { FileTools, toolsFor, type ToolSpec } from './ai/tools.js'
 import { actionHash, checkApproval, type ApprovalRequest } from './auth.js'
 import type { Handlers } from './server.js'
+import type { PreviewHost } from './previewHost.js'
+import { MilestoneToolbox, PLAN_SYSTEM, MORE_IDEAS, canMarkDone, isoNow, type Roadmap, type Milestone, type RoadmapOp } from './features/roadmap.js'
+import { writeSpecPart, approvePart, startSpec, runNextStep, buildAll, allTasksPassed, readStatus, parseTasks, specDir, specSlug, PARTS, type Part, type StepResult } from './features/guided.js'
+import { prepareUndo, applyUndo, cancelUndo } from './features/undo.js'
+import { CANVAS_TOOLS, CanvasToolbox, canvasPrompt, applyCanvasOps, type Canvas } from './features/canvas.js'
+import { SKILL_TOOLS, skillsPrompt, openSkill, parseSkill, scanSkill, worksCheck, DRAFT_SKILL_SYSTEM, type Skill } from './features/skills.js'
+import { enabledFor, webApiTool, callWebApi, webApiIsWrite, McpClient, mcpToolSpecs, isAllowed, labelOf, pinOf, relevantTools, type IntegrationsFile, type McpServer, type WebApi } from './features/integrations.js'
+import { MIGRATION_TOOL, writeMigration, isDestructive, dataLayout, migrationPrompt } from './features/migrations.js'
+import { exportZip, unpackZip, cloneForImport, commitImport, type Unpacked } from './features/zip.js'
 
 const SLUG = /^[a-z0-9][a-z0-9-]{0,60}$/
 const OWNER = /^[A-Za-z0-9-]{1,39}$/
 const REPO = /^[A-Za-z0-9._-]{1,100}$/
+const ID = /^[A-Za-z0-9-]{1,64}$/
 
 export interface AppDeps {
   root: string
@@ -22,9 +33,20 @@ export interface AppDeps {
   allowFileProtocol?: boolean
   now?: () => number
   fetchModels?: () => Promise<unknown>
+  previews?: PreviewHost
+  builtinSkillsDir?: string
+  fetchImpl?: typeof fetch
+  /** Reads a canvas file (a release asset) as text; undefined when it can't. */
+  readCanvasFile?: (owner: string, repo: string, assetRef: string) => Promise<string | undefined>
 }
 
-interface RunningJob { id: string; slug: string; status: string; text?: string; commitSha?: string; costUsd?: number; error?: string; stop?: boolean }
+interface RunningJob { id: string; slug: string; kind: string; status: string; text?: string; commitSha?: string; costUsd?: number; error?: string; stop?: boolean }
+
+interface AiRequest {
+  slug: string; capUsd: number; spentUsd?: number; timeZone?: string; askFirst?: boolean
+  model?: { id: string; price?: Price; context?: number }; cheap?: { id: string; price?: Price; context?: number }
+  connection?: Connection; threadId?: string; messageId?: string; parentId?: string; skill?: string
+}
 
 /** The build computer's fixed set of endpoints (rule 2: no generic fetch the agent can steer). */
 export function createApp(d: AppDeps): Handlers & { jobs: Map<string, RunningJob> } {
@@ -32,14 +54,19 @@ export function createApp(d: AppDeps): Handlers & { jobs: Map<string, RunningJob
   const makeModel = d.makeModel ?? aiSdkClient
   const now = d.now ?? Date.now
   const jobs = new Map<string, RunningJob>()
-  const busy = new Set<string>() // one build per project (rule 24)
+  const queues = new Map<string, Promise<unknown>>() // one build job per project; further jobs queue (rule 24)
+  const queued = new Map<string, number>()
   const approvals = new Map<string, ApprovalRequest & { resolve: (ok: boolean) => void }>()
+  const owners = new Map<string, { owner: string; repo: string }>()
   let data: DataRepo | null = null
+  let ownerLogin = ''
   const opt = { allowFileProtocol: d.allowFileProtocol }
   const projectDir = (slug: string) => path.join(d.root, 'projects', slug)
+  const builtinDir = d.builtinSkillsDir ?? path.resolve(path.dirname(new URL(import.meta.url).pathname), '../../skills')
 
   async function openProject(owner: string, repo: string, slug: string) {
     const dir = projectDir(slug)
+    owners.set(slug, { owner, repo })
     try {
       await fs.access(path.join(dir, '.git'))
       await git(dir, ['pull', '-q', '--ff-only'], opt).catch(() => undefined)
@@ -56,117 +83,622 @@ export function createApp(d: AppDeps): Handlers & { jobs: Map<string, RunningJob
     return lines.reduce((a, l) => a + (Number(l.usd) || 0), 0)
   }
 
+  const roadmapOf = async (slug: string): Promise<Roadmap> => data ? data.readJson(`projects/${slug}/roadmap.json`, { milestones: [] }) : { milestones: [] }
+  const canvasOf = async (slug: string): Promise<Canvas> => data ? data.readJson(`projects/${slug}/canvas.json`, { items: [] }) : { items: [] }
+  const integrationsOf = async (): Promise<IntegrationsFile> => data ? data.readJson('integrations.json', { items: [] }) : { items: [] }
+  const supabaseOf = async (slug: string): Promise<{ schema?: string }> => data ? data.readJson(`projects/${slug}/supabase.json`, {}) : {}
+  const switchesOf = async (slug: string): Promise<{ skills_off?: string[] }> => data ? data.readJson(`projects/${slug}/switches.json`, {}) : {}
+
+  async function saveRoadmap(slug: string, ops: RoadmapOp[], message: string) {
+    if (!data || !ops.length) return
+    await data.apply({ kind: 'roadmap', slug, ops })
+    await data.save(message, { force: true }).catch(() => undefined)
+  }
+
+  // ---- Skills (rule 63-65, 72) ----
+  async function readSkillDir(dir: string, scope: Skill['scope'], trust: Skill['trust']): Promise<Skill[]> {
+    const out: Skill[] = []
+    let names: string[] = []
+    try { names = await fs.readdir(dir) } catch { return out }
+    for (const name of names) {
+      try {
+        const md = await fs.readFile(path.join(dir, name, 'SKILL.md'), 'utf8')
+        const { meta, body } = parseSkill(md, name)
+        const files = await listRel(path.join(dir, name))
+        const src = await fs.readFile(path.join(dir, name, '.tekcor-source.json'), 'utf8').then(JSON.parse).catch(() => ({}))
+        out.push({ meta, body, files, scope, trust: src.trust ?? trust, source: src.source, pin: src.pin })
+      } catch { /* invalid skills are skipped */ }
+    }
+    return out
+  }
+  async function skillsFor(slug?: string): Promise<Skill[]> {
+    const off = new Set(slug ? (await switchesOf(slug)).skills_off ?? [] : [])
+    const all = [
+      ...await readSkillDir(builtinDir, 'builtin', 'owner'),
+      ...(data ? await readSkillDir(path.join(data.dir, 'skills'), 'global', 'external') : []),
+      ...(slug ? await readSkillDir(path.join(projectDir(slug), '.tekcor', 'skills'), 'project', 'external') : []),
+    ]
+    return all.filter((s) => !off.has(s.meta.name))
+  }
+
+  // ---- Shared context for every AI turn (rules 32, 65, 66-70) ----
+  async function turnContext(slug: string, request: string, b: AiRequest) {
+    const canvas = new CanvasToolbox(await canvasOf(slug), async (item) => {
+      const o = owners.get(slug)
+      return o && item.asset_ref && d.readCanvasFile ? d.readCanvasFile(o.owner, o.repo, item.asset_ref) : undefined
+    })
+    const skills = await skillsFor(slug)
+    const ints = enabledFor(await integrationsOf(), slug)
+    const tools: ToolSpec[] = [...CANVAS_TOOLS, ...(skills.length ? SKILL_TOOLS : [])]
+    const handlers = new Map<string, (input: Record<string, any>) => Promise<string>>()
+    const mustAskSet = new Map<string, (input: Record<string, any>) => boolean>()
+    for (const t of CANVAS_TOOLS) handlers.set(t.name, (input) => canvas.run(t.name, input))
+    mustAskSet.set('canvas_remove', (input) => canvas.needsApproval('canvas_remove', input))
+    handlers.set('skill_open', async (input) => openSkill(skills, String(input.name)))
+    const notices: string[] = []
+    for (const i of ints) {
+      if (i.kind === 'webapi') {
+        const spec = webApiTool(i as WebApi)
+        tools.push({ ...spec, write: false })
+        handlers.set(spec.name, (input) => callWebApi(i as WebApi, input, d.fetchImpl ?? fetch))
+        mustAskSet.set(spec.name, (input) => webApiIsWrite(input))
+      } else {
+        const server = i as McpServer
+        try {
+          const client = new McpClient(server.url, d.fetchImpl ?? fetch)
+          await client.connect()
+          const listed = await client.listTools()
+          const { specs, changed } = mcpToolSpecs(server, listed)
+          if (changed.length) notices.push(`${server.name}: ${changed.length} tool(s) changed or are new and stay off until you approve them in Integrations.`)
+          for (const s of specs) {
+            const tool = listed.find((t) => `mcp_${server.id}_${t.name}`.slice(0, 64) === s.name)!
+            tools.push(s)
+            handlers.set(s.name, (input) => client.callTool(tool.name, input))
+            const label = labelOf(tool)
+            mustAskSet.set(s.name, () => label === 'delete' || (label === 'write' && !isAllowed(server, tool.name, slug, now())))
+          }
+        } catch (e) {
+          notices.push(`${server.name} isn't reachable right now (${(e as Error).message}).`)
+        }
+      }
+    }
+    const sb = await supabaseOf(slug)
+    if (sb.schema) {
+      tools.push(MIGRATION_TOOL)
+      handlers.set('write_migration', (input) => writeMigration(projectDir(slug), String(input.name), String(input.sql), sb.schema!))
+      mustAskSet.set('write_migration', (input) => isDestructive(String(input.sql)))
+    }
+    const chosen = relevantTools(tools, request)
+    const picked = b.skill ? skills.find((s) => s.meta.name === b.skill) : undefined
+    const extraProtected = [
+      ...canvasPrompt(canvas.current),
+      skillsPrompt(skills) ?? '',
+      picked ? `The owner picked the skill "${picked.meta.name}" for this message:\n${openSkill(skills, picked.meta.name)}` : '',
+      migrationPrompt(sb.schema ?? null) ?? '',
+    ].filter(Boolean)
+    return {
+      canvas, notices, extraProtected, extraTools: chosen,
+      extraExecute: async (name: string, input: Record<string, any>) => {
+        const h = handlers.get(name)
+        if (!h) throw new Error(`no such tool ${name}`)
+        return h(input)
+      },
+      mustAsk: (call: { name: string; input: Record<string, any> }) => mustAskSet.get(call.name)?.(call.input) ?? false,
+      afterTurn: async () => {
+        if (data && canvas.ops.length) {
+          const ops = canvas.ops
+          const cur = await canvasOf(slug)
+          await data.apply({ kind: 'write_json', file: `projects/${slug}/canvas.json`, value: applyCanvasOps(cur, ops) })
+        }
+      },
+    }
+  }
+
+  function models(b: AiRequest) {
+    const conn: Connection = b.connection ?? ONEPROVIDER_ANTHROPIC
+    const model = makeModel(conn, b.model?.id ?? 'claude-sonnet-4-5', b.model?.price ?? { input: 3, output: 15 }, b.model?.context)
+    const cheap = b.cheap ? makeModel(conn, b.cheap.id, b.cheap.price ?? { input: 1, output: 5 }, b.cheap.context) : undefined
+    return { model, cheap }
+  }
+
+  async function budgetFor(b: AiRequest, jobLimit = Infinity) {
+    const tz = b.timeZone ?? 'America/New_York'
+    const spent = Math.max(Number(b.spentUsd) || 0, await spentThisMonth(tz))
+    return new Budget(spent, b.capUsd, jobLimit)
+  }
+
+  // ---- Threads in tekcor-data (rule 5, 43) ----
+  async function recordMessage(threadId: string, m: { id?: string; parentId?: string | null; role: string; provenance: string; text: string; commitSha?: string }) {
+    if (!data || !ID.test(threadId)) return undefined
+    const id = m.id && ID.test(m.id) ? m.id : randomUUID()
+    await data.apply({ kind: 'add_message', threadId, message: { id, thread_id: threadId, parent_id: m.parentId ?? null, role: m.role, provenance: m.provenance, text: m.text, commit_sha: m.commitSha ?? null, created_at: isoNow(now()) } })
+    return id
+  }
+
+  /** Run a job in the project's queue. Emits queued / started / progress / done / failed. */
+  function startJob(slug: string, kind: string, b: AiRequest | undefined, work: (ctx: { job: RunningJob; emit: (e: object) => void; approve: QuickBuildInput['approve']; onEvent: (e: HarnessEvent) => void; onLedger: QuickBuildInput['onLedger'] }) => Promise<object>) {
+    const id = randomUUID()
+    const job: RunningJob = { id, slug, kind, status: 'queued' }
+    jobs.set(id, job)
+    const emit = (e: object) => d.broadcast({ jobId: id, slug, kind, ...e })
+    const ahead = queued.get(slug) ?? 0
+    queued.set(slug, ahead + 1)
+    if (ahead > 0 || queues.has(slug)) emit({ type: 'queued', ahead: Math.max(ahead, 1), message: 'Another change is building in this project. This one starts when it finishes.' })
+    const tz = b?.timeZone ?? 'America/New_York'
+    const approve: QuickBuildInput['approve'] = (call) => new Promise<boolean>((resolve) => {
+      const requestId = randomUUID()
+      const req = { requestId, expiresAt: now() + 30 * 60_000, actionHash: actionHash(call), deletesData: /delete|remove|drop/i.test(call.name) || (call.name === 'write_migration' && isDestructive(String(call.input.sql))), resolve }
+      approvals.set(requestId, req)
+      emit({ type: 'needs_answer', requestId, actionHash: req.actionHash, expiresAt: req.expiresAt, action: call })
+    })
+    const onEvent = (e: HarnessEvent) => { if (job.stop) throw new Error('stopped by owner'); emit({ type: 'progress', event: e }) }
+    const onLedger: QuickBuildInput['onLedger'] = async (e) => {
+      if (data) await data.apply({ kind: 'usage', month: monthKey(new Date(now()), tz), entry: { at: isoNow(now()), job: id, ...e } })
+    }
+    const prev = queues.get(slug) ?? Promise.resolve()
+    const p = prev.then(async () => {
+      job.status = 'running'
+      emit({ type: 'started' })
+      try {
+        const out = await work({ job, emit, approve, onEvent, onLedger })
+        if (data) await data.save(`tekcor: ${kind} ${slug}`, { force: true }).catch(() => undefined)
+        Object.assign(job, { status: 'done', ...out })
+        emit({ type: 'done', ...out })
+      } catch (e: any) {
+        const status = e?.statusCode ?? e?.status
+        const problem = status ? classifyProviderError(status, e?.data ?? e?.responseBody, e?.responseHeaders) : 'other'
+        const message = job.stop ? 'Stopped.' : problem === 'other' && e?.message && !/stopped by owner/.test(e.message) ? `That didn't work: ${String(e.message).slice(0, 200)}` : PLAIN_PROBLEM[problem]
+        Object.assign(job, { status: 'failed', error: message })
+        if (data) await data.apply({ kind: 'error_log', entry: { at: isoNow(now()), job: id, kind, message } }).catch(() => undefined)
+        emit({ type: 'failed', message })
+      } finally {
+        queued.set(slug, (queued.get(slug) ?? 1) - 1)
+      }
+    })
+    queues.set(slug, p.finally(() => { if (queues.get(slug) === p2) queues.delete(slug) }))
+    const p2 = queues.get(slug)
+    return id
+  }
+
+  async function pushProject(slug: string) {
+    await git(projectDir(slug), ['push', '-q', 'origin', 'HEAD'], opt)
+  }
+
+  async function syncPreview(slug: string, before?: string) {
+    if (!d.previews?.url(slug)) return
+    const dir = projectDir(slug)
+    const changed = before ? (await git(dir, ['diff', '--name-only', before, 'HEAD'], opt)).split('\n').filter(Boolean) : undefined
+    await d.previews.sync(slug, dir, changed).catch(() => undefined)
+  }
+
+  const runCommandFor = (slug: string) => async (cmd: string) =>
+    d.previews?.url(slug) ? d.previews.run(slug, cmd) : 'Previews are not running for this project, so commands are skipped for now.'
+
+  /** A Quick Build turn with the full context, as one commit (rules 23-24 for milestones). */
+  async function buildTurn(b: AiRequest & { message: string; history?: HMessage[]; milestoneId?: string; projectNotes?: string }, c: Parameters<Parameters<typeof startJob>[3]>[0], extraBrief?: string) {
+    const dir = projectDir(b.slug)
+    const rules = await fs.readFile(path.join(dir, '.tekcor', 'rules.md'), 'utf8').catch(() => '')
+    const ctx = await turnContext(b.slug, b.message, b)
+    for (const n of ctx.notices) c.emit({ type: 'progress', event: { type: 'text', text: n } })
+    const { model, cheap } = models(b)
+    const before = await git(dir, ['rev-parse', 'HEAD'], opt).catch(() => undefined)
+    const r = await quickBuild({
+      projectDir: dir, message: b.message, history: b.history ?? [], rules, projectNotes: b.projectNotes ?? '',
+      milestoneId: b.milestoneId, model, cheap, budget: await budgetFor(b), askFirst: !!b.askFirst, allowFileProtocol: d.allowFileProtocol,
+      approve: c.approve, runCommand: runCommandFor(b.slug), onEvent: c.onEvent, onLedger: c.onLedger,
+      extraProtected: [...(extraBrief ? [extraBrief] : []), ...ctx.extraProtected], extraTools: ctx.extraTools, extraExecute: ctx.extraExecute, mustAsk: ctx.mustAsk,
+    })
+    await ctx.afterTurn()
+    if (r.commitSha) { await pushProject(b.slug); await syncPreview(b.slug, before) }
+    if (b.milestoneId && r.commitSha) await saveRoadmap(b.slug, [{ op: 'commit', id: b.milestoneId, sha: r.commitSha }], `tekcor: milestone commit ${b.slug}`)
+    return r
+  }
+
+  function milestoneBrief(m: Milestone) {
+    const pic = m.mockup_paths.length ? `\nPictures (illustration only; the description wins): ${m.mockup_paths.join(', ')}` : ''
+    return `Roadmap milestone: ${m.title}\n${m.description}${pic}`
+  }
+
   return {
     jobs,
     async route(method, p, body) {
+      const b = body ?? {}
       if (method === 'POST' && p === '/data/open') {
-        if (!OWNER.test(body?.owner ?? '')) return { status: 400, body: { error: 'bad owner' } }
+        if (!OWNER.test(b.owner ?? '')) return { status: 400, body: { error: 'bad owner' } }
+        ownerLogin = b.owner
         const dir = path.join(d.root, 'tekcor-data')
-        try { await fs.access(path.join(dir, '.git')); data = new DataRepo(dir, undefined, opt) }
-        catch { data = await DataRepo.clone(remote(body.owner, 'tekcor-data'), dir, opt) }
+        try { await fs.access(path.join(dir, '.git')); data = new DataRepo(dir, undefined, opt); await data.refresh() }
+        catch { data = await DataRepo.clone(remote(b.owner, 'tekcor-data'), dir, opt) }
         return { status: 200, body: { ok: true } }
       }
 
       if (method === 'POST' && p === '/projects/open') {
-        const { owner, repo, slug } = body ?? {}
+        const { owner, repo, slug } = b
         if (!OWNER.test(owner ?? '') || !REPO.test(repo ?? '') || !SLUG.test(slug ?? '')) return { status: 400, body: { error: 'bad project' } }
         await openProject(owner, repo, slug)
-        return { status: 200, body: { ok: true } }
+        if (data) await data.refresh()
+        return { status: 200, body: { ok: true, preview: d.previews?.url(slug) ?? null } }
       }
 
-      const hist = p.match(/^\/projects\/([a-z0-9-]+)\/history$/)
-      if (method === 'GET' && hist) return { status: 200, body: { checkpoints: await history(projectDir(hist[1]), 50, opt) } }
+      let m = p.match(/^\/projects\/([a-z0-9-]+)\/history$/)
+      if (method === 'GET' && m) return { status: 200, body: { checkpoints: await history(projectDir(m[1]), 50, opt) } }
 
-      const rest = p.match(/^\/projects\/([a-z0-9-]+)\/restore$/)
-      if (method === 'POST' && rest) {
-        if (busy.has(rest[1])) return { status: 409, body: { error: 'A build is running in this project. Try again when it finishes.' } }
-        const sha = await restoreTo(projectDir(rest[1]), String(body?.sha ?? ''), opt)
-        await git(projectDir(rest[1]), ['push', '-q', 'origin', 'HEAD'], opt)
+      m = p.match(/^\/projects\/([a-z0-9-]+)\/restore$/)
+      if (method === 'POST' && m) {
+        if (queues.has(m[1])) return { status: 409, body: { error: 'A build is running in this project. Try again when it finishes.' } }
+        const before = await git(projectDir(m[1]), ['rev-parse', 'HEAD'], opt)
+        const sha = await restoreTo(projectDir(m[1]), String(b.sha ?? ''), opt)
+        await pushProject(m[1])
+        await syncPreview(m[1], before)
         return { status: 200, body: { sha } }
       }
 
-      if (method === 'GET' && p === '/usage') {
-        return { status: 200, body: { spentUsd: await spentThisMonth(body?.timeZone ?? 'America/New_York') } }
+      // ---- Previews (step 2) ----
+      m = p.match(/^\/projects\/([a-z0-9-]+)\/preview$/)
+      if (method === 'POST' && m) {
+        if (!d.previews) return { status: 503, body: { error: 'Previews aren\'t available on this build computer.' } }
+        const slug = m[1]
+        const r = await d.previews.ensure(slug)
+        await d.previews.sync(slug, projectDir(slug))
+        return { status: 200, body: { url: r.url, created: r.created } }
       }
 
+      if (method === 'GET' && p === '/usage') return { status: 200, body: { spentUsd: await spentThisMonth(b.timeZone ?? 'America/New_York') } }
       if (method === 'GET' && p === '/models' && d.fetchModels) return { status: 200, body: await d.fetchModels() }
 
+      // ---- Quick Build (step 3) ----
       if (method === 'POST' && p === '/quick-build') {
-        const b = body ?? {}
         if (!SLUG.test(b.slug ?? '') || typeof b.message !== 'string' || !b.message.trim()) return { status: 400, body: { error: 'bad request' } }
         if (typeof b.capUsd !== 'number' || b.capUsd <= 0) return { status: 400, body: { error: 'Set a monthly spending cap first.' } }
-        if (busy.has(b.slug)) return { status: 409, body: { error: 'Another change is building in this project. It will start when that one finishes.' } }
-        const id = randomUUID()
-        const job: RunningJob = { id, slug: b.slug, status: 'running' }
-        jobs.set(id, job)
-        busy.add(b.slug)
-        const conn: Connection = b.connection ?? ONEPROVIDER_ANTHROPIC
-        const model = makeModel(conn, b.model?.id, b.model?.price ?? { input: 3, output: 15 }, b.model?.context)
-        const cheap = b.cheap ? makeModel(conn, b.cheap.id, b.cheap.price ?? { input: 1, output: 5 }, b.cheap.context) : undefined
-        const tz = b.timeZone ?? 'America/New_York'
-        const spent = Math.max(Number(b.spentUsd) || 0, await spentThisMonth(tz))
-        const budget = new Budget(spent, b.capUsd)
-        const emit = (e: object) => d.broadcast({ jobId: id, slug: b.slug, ...e })
-        ;(async () => {
-          try {
-            const dir = projectDir(b.slug)
-            const rules = await fs.readFile(path.join(dir, '.tekcor', 'rules.md'), 'utf8').catch(() => '')
-            const r = await quickBuild({
-              projectDir: dir, message: b.message, history: (b.history ?? []) as HMessage[], rules, projectNotes: b.projectNotes ?? '',
-              milestoneId: b.milestoneId, model, cheap, budget, askFirst: !!b.askFirst, allowFileProtocol: d.allowFileProtocol,
-              approve: (call) => new Promise<boolean>((resolve) => {
-                const requestId = randomUUID()
-                const req = { requestId, expiresAt: now() + 30 * 60_000, actionHash: actionHash(call), deletesData: call.name === 'delete_file', resolve }
-                approvals.set(requestId, req)
-                emit({ type: 'needs_answer', requestId, actionHash: req.actionHash, expiresAt: req.expiresAt, action: call })
-              }),
-              runCommand: async () => 'Previews are not connected yet, so commands are skipped for now.',
-              onEvent: (e) => { if (job.stop) throw new Error('stopped by owner'); emit({ type: 'progress', event: e }) },
-              onLedger: async (e) => {
-                if (data) await data.apply({ kind: 'usage', month: monthKey(new Date(now()), tz), entry: { at: new Date(now()).toISOString(), job: id, ...e } })
-              },
-            })
-            if (r.commitSha) await git(dir, ['push', '-q', 'origin', 'HEAD'], opt)
-            if (data) await data.save(`usage for job ${id}`, { force: true }).catch(() => undefined)
-            Object.assign(job, { status: r.status === 'done' ? 'done' : r.status, text: r.text, commitSha: r.commitSha, costUsd: r.costUsd })
-            emit({ type: 'done', status: job.status, text: r.text, commitSha: r.commitSha, costUsd: r.costUsd,
-              message: r.status === 'paused_cap' ? 'Paused: monthly cap reached. Raise the cap to carry on.' : undefined })
-          } catch (e: any) {
-            const status = e?.statusCode ?? e?.status
-            const problem = status ? classifyProviderError(status, e?.data ?? e?.responseBody, e?.responseHeaders) : 'other'
-            Object.assign(job, { status: 'failed', error: PLAIN_PROBLEM[problem] })
-            emit({ type: 'failed', message: job.stop ? 'Stopped.' : PLAIN_PROBLEM[problem] })
-          } finally {
-            busy.delete(b.slug)
-          }
-        })()
+        const threadId = ID.test(b.threadId ?? '') ? b.threadId : b.slug
+        const id = startJob(b.slug, 'quick', b, async (c) => {
+          const ownerId = await recordMessage(threadId, { id: b.messageId, parentId: b.parentId, role: 'owner', provenance: 'owner', text: b.message })
+          const ms = b.milestoneId ? (await roadmapOf(b.slug)).milestones.find((x) => x.id === b.milestoneId) : undefined
+          const r = await buildTurn({ ...b, history: (b.history ?? []) as HMessage[] }, c, ms ? milestoneBrief(ms) : undefined)
+          const text = r.status === 'paused_cap' ? 'Paused: monthly cap reached. Raise the cap to carry on.' : r.text
+          const replyId = await recordMessage(threadId, { parentId: ownerId, role: 'assistant', provenance: 'agent', text: text || 'Done.', commitSha: r.commitSha })
+          return { status: r.status, text: r.text, message: r.status === 'paused_cap' ? text : undefined, commitSha: r.commitSha, costUsd: r.costUsd, threadId, replyId }
+        })
         return { status: 202, body: { jobId: id } }
       }
 
-      const jobGet = p.match(/^\/jobs\/([0-9a-f-]+)$/)
-      if (method === 'GET' && jobGet) {
-        const j = jobs.get(jobGet[1])
-        return j ? { status: 200, body: j } : { status: 404, body: { error: 'no such job' } }
+      // ---- Roadmap planning (step 4) ----
+      if (method === 'POST' && p === '/plan') {
+        if (!SLUG.test(b.slug ?? '') || typeof b.capUsd !== 'number' || b.capUsd <= 0) return { status: 400, body: { error: 'bad request' } }
+        const message = b.moreIdeas ? MORE_IDEAS : String(b.message ?? '').trim()
+        if (!message) return { status: 400, body: { error: 'Say what the app should do.' } }
+        const threadId = ID.test(b.threadId ?? '') ? b.threadId : `${b.slug}-plan`
+        const id = startJob(b.slug, 'plan', b, async (c) => {
+          const ownerId = await recordMessage(threadId, { id: b.messageId, parentId: b.parentId, role: 'owner', provenance: 'owner', text: message })
+          const box = new MilestoneToolbox(await roadmapOf(b.slug), now)
+          const files = new FileTools(projectDir(b.slug))
+          const ctx = await turnContext(b.slug, message, b)
+          const { model, cheap } = models(b)
+          const rules = await fs.readFile(path.join(projectDir(b.slug), '.tekcor', 'rules.md'), 'utf8').catch(() => '')
+          const r = await runTurn({
+            system: PLAN_SYSTEM, protectedParts: [rules ? `Owner's Rules:\n${rules}` : '', ...ctx.extraProtected].filter(Boolean),
+            history: [...((b.history ?? []) as HMessage[]), { role: 'user', provenance: 'owner', text: message }],
+            tools: [...toolsFor('plan'), ...ctx.extraTools.filter((t) => t.name.startsWith('canvas_') || t.name === 'skill_open')],
+            model, cheap, budget: await budgetFor(b), onEvent: c.onEvent, onLedger: c.onLedger, ask: c.approve, mustAsk: ctx.mustAsk,
+            execute: async ({ name, input }) => {
+              if (name.startsWith('milestone_')) return box.run(name, input)
+              if (name === 'list_files') return files.list(input.dir ?? '.')
+              if (name === 'read_file') return files.read(input.path)
+              return ctx.extraExecute(name, input)
+            },
+          })
+          await ctx.afterTurn()
+          await saveRoadmap(b.slug, box.ops, `tekcor: roadmap ${b.slug}`)
+          const all = box.current.milestones
+          const finished = all.length > 0 && all.every((x) => x.status === 'done')
+          await recordMessage(threadId, { parentId: ownerId, role: 'assistant', provenance: 'agent', text: r.text || 'Roadmap updated.' })
+          // Chat rows are UI events, never part of the transcript (rule 26).
+          return { status: r.status, text: r.text, costUsd: r.costUsd, roadmap: box.counts, roadmapFinished: finished, threadId }
+        })
+        return { status: 202, body: { jobId: id } }
       }
 
-      const stop = p.match(/^\/jobs\/([0-9a-f-]+)\/stop$/)
-      if (method === 'POST' && stop) {
-        const j = jobs.get(stop[1])
+      // ---- Play a milestone (rule 23) ----
+      if (method === 'POST' && p === '/milestones/play') {
+        if (!SLUG.test(b.slug ?? '') || !ID.test(b.id ?? '') || typeof b.capUsd !== 'number' || b.capUsd <= 0) return { status: 400, body: { error: 'bad request' } }
+        const ms = (await roadmapOf(b.slug)).milestones.find((x) => x.id === b.id)
+        if (!ms) return { status: 404, body: { error: 'That milestone is gone.' } }
+        const threadId = ms.thread_id ?? `m-${ms.id.slice(0, 8)}-${randomUUID().slice(0, 8)}`
+        const ops: RoadmapOp[] = [{ op: 'status', id: ms.id, status: 'in_progress', done_by: null }, { op: 'thread', id: ms.id, thread_id: threadId }]
+        const guided = b.mode === 'guided'
+        let slugForSpec = ms.spec_slug
+        if (guided && !slugForSpec) {
+          const taken = await fs.readdir(path.join(projectDir(b.slug), '.tekcor', 'specs')).catch(() => [] as string[])
+          slugForSpec = specSlug(ms.title, taken)
+          ops.push({ op: 'spec', id: ms.id, spec_slug: slugForSpec })
+        }
+        await saveRoadmap(b.slug, ops, `tekcor: play ${ms.title}`)
+        const id = startJob(b.slug, guided ? 'spec' : 'quick', b, async (c) => {
+          if (guided) {
+            await startSpec(projectDir(b.slug), slugForSpec!, b.bugfix ? 'bugfix' : 'feature')
+            const { model, cheap } = models(b)
+            const r = await writeSpecPart({ projectDir: projectDir(b.slug), milestone: { ...ms, thread_id: threadId }, slug: slugForSpec!, model, cheap, budget: await budgetFor(b), onEvent: c.onEvent, onLedger: c.onLedger, allowFileProtocol: d.allowFileProtocol })
+            if (r.commitSha) { await pushProject(b.slug); await saveRoadmap(b.slug, [{ op: 'commit', id: ms.id, sha: r.commitSha }], 'tekcor: spec commit') }
+            await recordMessage(threadId, { role: 'assistant', provenance: 'agent', text: r.text || `I wrote ${r.part}.md. Read it in the Plan tab and approve it, or tell me what to change.` })
+            return { status: r.status, text: r.text, specPart: r.part, specSlug: slugForSpec, threadId, milestoneId: ms.id }
+          }
+          const r = await buildTurn({ ...b, message: `Build this milestone: ${ms.title}`, milestoneId: ms.id }, c, milestoneBrief(ms))
+          await recordMessage(threadId, { role: 'assistant', provenance: 'agent', text: r.text || 'Done.', commitSha: r.commitSha })
+          return { status: r.status, text: r.text, commitSha: r.commitSha, costUsd: r.costUsd, threadId, milestoneId: ms.id }
+        })
+        return { status: 202, body: { jobId: id, threadId } }
+      }
+
+      // ---- Undo this milestone (rule 25) ----
+      if (method === 'POST' && p === '/milestones/undo') {
+        if (!SLUG.test(b.slug ?? '') || !ID.test(b.id ?? '')) return { status: 400, body: { error: 'bad request' } }
+        if (queues.has(b.slug)) return { status: 409, body: { error: 'A build is running in this project. Try again when it finishes.' } }
+        const ms = (await roadmapOf(b.slug)).milestones.find((x) => x.id === b.id)
+        if (!ms || !ms.commit_shas.length) return { status: 400, body: { error: 'This milestone has no changes to undo.' } }
+        const prev = await prepareUndo(projectDir(b.slug), ms.id, ms.commit_shas, opt)
+        if (prev.conflict) return { status: 409, body: { error: prev.conflict } }
+        return { status: 200, body: { branch: prev.branch, files: prev.files, commits: prev.reverted.length,
+          explain: `Undoing "${ms.title}" takes back ${prev.reverted.length} change(s) in ${prev.files.length} file(s). Approve to apply it; it becomes a new checkpoint you can restore past.` } }
+      }
+      if (method === 'POST' && p === '/milestones/undo/apply') {
+        if (!SLUG.test(b.slug ?? '') || !ID.test(b.id ?? '') || !/^tekcor-undo-[a-z0-9-]{1,16}$/.test(b.branch ?? '')) return { status: 400, body: { error: 'bad request' } }
+        if (!b.approve) { await cancelUndo(projectDir(b.slug), b.branch, opt); return { status: 200, body: { ok: true, applied: false } } }
+        const before = await git(projectDir(b.slug), ['rev-parse', 'HEAD'], opt)
+        const sha = await applyUndo(projectDir(b.slug), b.branch, opt)
+        await pushProject(b.slug)
+        await syncPreview(b.slug, before)
+        await saveRoadmap(b.slug, [{ op: 'replace_shas', id: b.id, shas: [] }, { op: 'status', id: b.id, status: 'pending', done_by: null }], 'tekcor: undo milestone')
+        const check = d.previews?.url(b.slug) ? await d.previews.run(b.slug, 'npm run build').catch((e) => String(e)) : 'no preview running'
+        return { status: 200, body: { ok: true, applied: true, sha, check: check.slice(0, 2000) } }
+      }
+
+      // ---- Guided Build specs (step 5) ----
+      m = p.match(/^\/specs\/([a-z0-9-]+)\/([A-Za-z0-9-]+)$/)
+      if (method === 'GET' && m) {
+        const ms = (await roadmapOf(m[1])).milestones.find((x) => x.id === m![2])
+        if (!ms?.spec_slug) return { status: 404, body: { error: 'This milestone has no spec yet.' } }
+        const dir = specDir(projectDir(m[1]), ms.spec_slug)
+        const parts: Record<string, string | null> = {}
+        for (const part of PARTS) parts[part] = await fs.readFile(path.join(dir, `${part}.md`), 'utf8').catch(() => null)
+        return { status: 200, body: { specSlug: ms.spec_slug, status: await readStatus(projectDir(m[1]), ms.spec_slug), parts, tasks: parts.tasks ? parseTasks(parts.tasks) : [] } }
+      }
+      if (method === 'POST' && (p === '/specs/write' || p === '/specs/approve' || p === '/specs/next-step' || p === '/specs/build-all')) {
+        if (!SLUG.test(b.slug ?? '') || !ID.test(b.milestoneId ?? '')) return { status: 400, body: { error: 'bad request' } }
+        const ms = (await roadmapOf(b.slug)).milestones.find((x) => x.id === b.milestoneId)
+        if (!ms?.spec_slug) return { status: 404, body: { error: 'Play this milestone in Guided mode first.' } }
+        const dir = projectDir(b.slug)
+        if (p === '/specs/approve') {
+          if (!PARTS.includes(b.part)) return { status: 400, body: { error: 'bad part' } }
+          try {
+            const sha = await approvePart(dir, ms.spec_slug, b.part as Part, now(), { ...opt, milestoneId: ms.id })
+            await pushProject(b.slug)
+            if (sha) await saveRoadmap(b.slug, [{ op: 'commit', id: ms.id, sha }], 'tekcor: approve spec')
+            return { status: 200, body: { ok: true, sha } }
+          } catch (e) { return { status: 409, body: { error: (e as Error).message } } }
+        }
+        if (typeof b.capUsd !== 'number' || b.capUsd <= 0) return { status: 400, body: { error: 'Set a monthly spending cap first.' } }
+        const threadId = ms.thread_id ?? b.slug
+        if (p === '/specs/write') {
+          const id = startJob(b.slug, 'spec', b, async (c) => {
+            const { model, cheap } = models(b)
+            const r = await writeSpecPart({ projectDir: dir, milestone: ms, slug: ms.spec_slug!, feedback: b.feedback, model, cheap, budget: await budgetFor(b), onEvent: c.onEvent, onLedger: c.onLedger, allowFileProtocol: d.allowFileProtocol })
+            if (r.commitSha) { await pushProject(b.slug); await saveRoadmap(b.slug, [{ op: 'commit', id: ms.id, sha: r.commitSha }], 'tekcor: spec commit') }
+            await recordMessage(threadId, { role: 'assistant', provenance: 'agent', text: r.text || `Updated ${r.part}.md.` })
+            return { status: r.status, text: r.text, specPart: r.part, milestoneId: ms.id, threadId }
+          })
+          return { status: 202, body: { jobId: id } }
+        }
+        const limit = p === '/specs/build-all' ? Number(b.limitUsd) : Infinity
+        if (p === '/specs/build-all' && !(limit > 0)) return { status: 400, body: { error: 'Set a spending limit for this Build All first.' } }
+        const id = startJob(b.slug, p === '/specs/build-all' ? 'build_all' : 'next_step', b, async (c) => {
+          const ctx = await turnContext(b.slug, ms.title, b)
+          const { model, cheap } = models(b)
+          const before = await git(dir, ['rev-parse', 'HEAD'], opt)
+          const input = {
+            projectDir: dir, rules: await fs.readFile(path.join(dir, '.tekcor', 'rules.md'), 'utf8').catch(() => ''), projectNotes: '',
+            model, cheap, budget: await budgetFor(b, limit), askFirst: !b.autoRun, allowFileProtocol: d.allowFileProtocol,
+            approve: c.approve, runCommand: async (cmd: string) => { await syncPreview(b.slug, before); return runCommandFor(b.slug)(cmd) },
+            onEvent: c.onEvent, onLedger: c.onLedger, milestone: ms, slug: ms.spec_slug!, autoRun: !!b.autoRun,
+            extraProtected: ctx.extraProtected, extraTools: ctx.extraTools, extraExecute: ctx.extraExecute, mustAsk: ctx.mustAsk,
+          }
+          const onStep = (s: StepResult) => c.emit({ type: 'step', status: s.status, task: s.task?.title, n: s.task?.n, remaining: s.remaining, costUsd: s.costUsd })
+          const r = p === '/specs/build-all' ? await buildAll(input, onStep, () => !!c.job.stop) : await runNextStep(input)
+          if (p !== '/specs/build-all') onStep(r)
+          await ctx.afterTurn()
+          await pushProject(b.slug).catch(() => undefined)
+          await syncPreview(b.slug, before)
+          const ops: RoadmapOp[] = r.commitShas.map((sha) => ({ op: 'commit' as const, id: ms.id, sha }))
+          const passed = await allTasksPassed(dir, ms.spec_slug!)
+          const merged = { ...ms, commit_shas: [...ms.commit_shas, ...r.commitShas] }
+          if (canMarkDone(merged, passed)) ops.push({ op: 'status', id: ms.id, status: 'done', done_by: 'system' })
+          await saveRoadmap(b.slug, ops, `tekcor: ${p.slice(7)} ${ms.title}`)
+          const text = r.status === 'paused_cap' && p === '/specs/build-all' ? `Paused at the $${limit} limit for this Build All. Raise it to carry on.` : r.text
+          await recordMessage(threadId, { role: 'assistant', provenance: 'agent', text, commitSha: r.commitShas[r.commitShas.length - 1] })
+          return { status: r.status, text, costUsd: r.costUsd, milestoneId: ms.id, milestoneDone: canMarkDone(merged, passed), remaining: r.remaining, threadId }
+        })
+        return { status: 202, body: { jobId: id } }
+      }
+
+      // ---- Own it: ZIP export and import (step 8) ----
+      m = p.match(/^\/projects\/([a-z0-9-]+)\/export$/)
+      if (method === 'POST' && m) {
+        const slug = m[1]
+        const z = await exportZip(projectDir(slug), { '.tekcor/roadmap.json': await roadmapOf(slug), '.tekcor/canvas.json': await canvasOf(slug) }, opt)
+        if (z.bytes > 60 * 1024 * 1024) return { status: 413, body: { error: 'This project is too big to send to the phone as one ZIP. Download it from GitHub instead.' } }
+        const b64 = (await fs.readFile(z.file)).toString('base64')
+        await fs.rm(path.dirname(z.file), { recursive: true, force: true })
+        return { status: 200, body: { name: `${slug}.zip`, b64 } }
+      }
+      if (method === 'POST' && p === '/import') {
+        const { owner, repo, slug } = b
+        if (!OWNER.test(owner ?? '') || !REPO.test(repo ?? '') || !SLUG.test(slug ?? '')) return { status: 400, body: { error: 'bad project' } }
+        let u: Unpacked
+        try {
+          if (typeof b.zipB64 === 'string') {
+            const tmp = path.join(d.root, `import-${randomUUID()}.zip`)
+            await fs.mkdir(d.root, { recursive: true })
+            await fs.writeFile(tmp, Buffer.from(b.zipB64, 'base64'))
+            try { u = await unpackZip(tmp) } finally { await fs.rm(tmp, { force: true }) }
+          } else if (typeof b.githubUrl === 'string') {
+            u = await cloneForImport(b.githubUrl, { ...opt, remote: d.allowFileProtocol ? b.testRemote : undefined })
+          } else return { status: 400, body: { error: 'Send a ZIP or a GitHub address.' } }
+        } catch (e) { return { status: 400, body: { error: (e as Error).message } } }
+        const dir = await openProject(owner, repo, slug)
+        const sha = await commitImport(dir, u, b.githubUrl ?? b.name ?? 'a ZIP', opt)
+        await pushProject(slug)
+        if (data && u.roadmap && Array.isArray((u.roadmap as any).milestones)) await data.apply({ kind: 'write_json', file: `projects/${slug}/roadmap.json`, value: u.roadmap })
+        if (data && u.canvas && Array.isArray((u.canvas as any).items)) await data.apply({ kind: 'write_json', file: `projects/${slug}/canvas.json`, value: u.canvas })
+        if (data) await data.save(`tekcor: import ${slug}`, { force: true }).catch(() => undefined)
+        await fs.rm(u.dir, { recursive: true, force: true })
+        return { status: 200, body: { sha, files: u.files, skipped: u.skipped, roadmap: !!u.roadmap, canvas: !!u.canvas } }
+      }
+
+      // ---- Skills (step 9) ----
+      if (method === 'POST' && p === '/skills/list') {
+        const all = await skillsFor(SLUG.test(b.slug ?? '') ? b.slug : undefined)
+        const off = SLUG.test(b.slug ?? '') ? (await switchesOf(b.slug)).skills_off ?? [] : []
+        return { status: 200, body: { skills: all.map((s) => ({ name: s.meta.name, description: s.meta.description, scope: s.scope, trust: s.trust, source: s.source ?? null, pin: s.pin ?? null })), off } }
+      }
+      if (method === 'POST' && (p === '/skills/review' || p === '/skills/install')) {
+        let files: { path: string; text: string; bytes: Buffer }[]
+        try { files = await skillFiles(b) } catch (e) { return { status: 400, body: { error: (e as Error).message } } }
+        const md = files.find((f) => /(^|\/)SKILL\.md$/.test(f.path))
+        if (!md) return { status: 400, body: { error: 'No SKILL.md in what you picked.' } }
+        const prefix = md.path.replace(/SKILL\.md$/, '')
+        const own = files.filter((f) => f.path.startsWith(prefix)).map((f) => ({ ...f, path: f.path.slice(prefix.length) }))
+        let parsed
+        try { parsed = parseSkill(md.text) } catch (e) { return { status: 400, body: { error: `This isn't a valid skill: ${(e as Error).message}` } } }
+        const findings = scanSkill(own.map((f) => ({ path: f.path, text: f.text })))
+        const scripts = own.filter((f) => f.path.startsWith('scripts/'))
+        const works = worksCheck(parsed, scripts, { tools: [], vision: !!b.vision })
+        const pin = actionHash(own.map((f) => [f.path, f.bytes.toString('base64')]))
+        if (p === '/skills/review') {
+          return { status: 200, body: { meta: parsed.meta, body: parsed.body, files: own.map((f) => ({ path: f.path, text: f.text.slice(0, 200_000), bytes: f.bytes.length })), hasScripts: scripts.length > 0, findings, works, pin } }
+        }
+        if (b.approvedPin !== pin) return { status: 409, body: { error: 'The skill changed since you reviewed it. Review it again.' } }
+        if (works.verdict === 'cannot') return { status: 400, body: { error: works.reasons[0] } }
+        const base = b.scope === 'project' && SLUG.test(b.slug ?? '') ? path.join(projectDir(b.slug), '.tekcor', 'skills') : data ? path.join(data.dir, 'skills') : null
+        if (!base) return { status: 400, body: { error: 'Open tekcor-data first.' } }
+        const target = path.join(base, parsed.meta.name)
+        await fs.rm(target, { recursive: true, force: true })
+        for (const f of own) {
+          if (f.path.split('/').includes('..') || f.path.startsWith('/')) continue
+          await fs.mkdir(path.dirname(path.join(target, f.path)), { recursive: true })
+          await fs.writeFile(path.join(target, f.path), f.bytes)
+        }
+        await fs.writeFile(path.join(target, '.tekcor-source.json'), JSON.stringify({ source: b.githubUrl ?? b.source ?? 'files', pin, trust: b.madeFromChat && !b.externalTextUsed ? 'owner' : 'external', installed_at: isoNow(now()) }, null, 2))
+        if (b.scope === 'project') {
+          await git(projectDir(b.slug), ['add', '-A', '.tekcor/skills'], opt)
+          await git(projectDir(b.slug), ['commit', '-q', '-m', `Add skill ${parsed.meta.name}`], opt)
+          await pushProject(b.slug)
+        } else if (data) {
+          await data.apply({ kind: 'json_patch', file: 'skills/index.json', merge: { [parsed.meta.name]: { pin, at: isoNow(now()) } } })
+          await data.save(`tekcor: add skill ${parsed.meta.name}`, { force: true })
+        }
+        return { status: 200, body: { ok: true, name: parsed.meta.name, works } }
+      }
+      if (method === 'POST' && p === '/skills/draft') {
+        if (!SLUG.test(b.slug ?? '') || typeof b.capUsd !== 'number' || b.capUsd <= 0) return { status: 400, body: { error: 'bad request' } }
+        const id = startJob(b.slug, 'skill_draft', b, async (c) => {
+          const { model, cheap } = models(b)
+          const transcript = ((b.history ?? []) as { role: string; text: string }[]).map((x) => `${x.role}: ${x.text}`).join('\n').slice(-40_000)
+          const r = await runTurn({ system: DRAFT_SKILL_SYSTEM, protectedParts: [], history: [{ role: 'user', provenance: 'owner', text: transcript || 'Draft a skill.' }], tools: [], model, cheap, budget: await budgetFor(b), execute: async () => '', onEvent: c.onEvent, onLedger: c.onLedger })
+          const text = r.text.replace(/^```(?:markdown|md)?\n|\n```$/g, '')
+          let valid: string | null = null
+          try { parseSkill(text) } catch (e) { valid = (e as Error).message }
+          return { status: r.status, skillMd: text, problem: valid, costUsd: r.costUsd }
+        })
+        return { status: 202, body: { jobId: id } }
+      }
+
+      // ---- Integrations (step 9) ----
+      if (method === 'POST' && p === '/integrations/mcp/inspect') {
+        try {
+          const client = new McpClient(String(b.url ?? ''), d.fetchImpl ?? fetch)
+          const info = await client.connect()
+          const tools = await client.listTools()
+          return { status: 200, body: { server: info?.serverInfo ?? null, tools: tools.map((t) => ({ name: t.name, description: t.description ?? '', label: labelOf(t), pin: pinOf(t), schema: t.inputSchema ?? {} })) } }
+        } catch (e) { return { status: 400, body: { error: (e as Error).message } } }
+      }
+
+      // ---- Apps that remember things (step 6) ----
+      m = p.match(/^\/projects\/([a-z0-9-]+)\/data-layout$/)
+      if (method === 'GET' && m) {
+        const dir = path.join(projectDir(m[1]), 'supabase', 'migrations')
+        const names = (await fs.readdir(dir).catch(() => [] as string[])).filter((f) => f.endsWith('.sql')).sort()
+        const sql = await Promise.all(names.map((n) => fs.readFile(path.join(dir, n), 'utf8')))
+        return { status: 200, body: { tables: dataLayout(sql), migrations: names.map((n, i) => ({ name: n, sql: sql[i], destructive: isDestructive(sql[i]) })) } }
+      }
+
+      // ---- Jobs and approvals ----
+      m = p.match(/^\/jobs\/([0-9a-f-]+)$/)
+      if (method === 'GET' && m) {
+        const j = jobs.get(m[1])
+        return j ? { status: 200, body: j } : { status: 404, body: { error: 'no such job' } }
+      }
+      m = p.match(/^\/jobs\/([0-9a-f-]+)\/stop$/)
+      if (method === 'POST' && m) {
+        const j = jobs.get(m[1])
         if (j) j.stop = true
         return { status: 200, body: { ok: !!j } }
       }
-
-      const appr = p.match(/^\/approvals\/([0-9a-f-]+)$/)
-      if (method === 'POST' && appr) {
-        const req = approvals.get(appr[1])
-        const check = checkApproval(req, { requestId: appr[1], actionHash: String(body?.actionHash ?? ''), fromLockScreen: !!body?.fromLockScreen }, now())
+      m = p.match(/^\/approvals\/([0-9a-f-]+)$/)
+      if (method === 'POST' && m) {
+        const req = approvals.get(m[1])
+        const check = checkApproval(req, { requestId: m[1], actionHash: String(b.actionHash ?? ''), fromLockScreen: !!b.fromLockScreen }, now())
         if (!check.ok) return { status: 409, body: { error: check.reason } }
-        approvals.delete(appr[1])
-        req!.resolve(!!body?.approve)
+        approvals.delete(m[1])
+        req!.resolve(!!b.approve)
         return { status: 200, body: { ok: true } }
       }
 
       return { status: 404, body: { error: 'no such endpoint' } }
     },
   }
+
+  /** Skill files from the phone (Files: a folder's files or a zip) or a public GitHub folder, pinned to its commit. */
+  async function skillFiles(b: any): Promise<{ path: string; text: string; bytes: Buffer }[]> {
+    const toEntry = (p: string, bytes: Buffer) => ({ path: p, bytes, text: bytes.toString('utf8') })
+    if (Array.isArray(b.files)) {
+      if (b.files.length > 200) throw new Error('That skill has too many files.')
+      return b.files.map((f: any) => toEntry(String(f.path).replace(/^\/+/, ''), Buffer.from(String(f.b64 ?? ''), 'base64')))
+    }
+    if (typeof b.zipB64 === 'string') {
+      const tmp = path.join(d.root, `skill-${randomUUID()}.zip`)
+      await fs.mkdir(d.root, { recursive: true })
+      await fs.writeFile(tmp, Buffer.from(b.zipB64, 'base64'))
+      try {
+        const u = await unpackZip(tmp)
+        const rels = await listRel(u.dir)
+        const out = await Promise.all(rels.map(async (r) => toEntry(r, await fs.readFile(path.join(u.dir, r)))))
+        await fs.rm(u.dir, { recursive: true, force: true })
+        return out
+      } finally { await fs.rm(tmp, { force: true }) }
+    }
+    if (typeof b.githubUrl === 'string') {
+      const mm = b.githubUrl.match(/^https:\/\/github\.com\/([A-Za-z0-9-]{1,39})\/([A-Za-z0-9._-]{1,100})(?:\/tree\/([A-Za-z0-9._-]+)\/(.+?))?\/?$/)
+      if (!mm) throw new Error('Use a github.com address of a skill folder.')
+      const u = await cloneForImport(`https://github.com/${mm[1]}/${mm[2]}${mm[3] ? `/tree/${mm[3]}` : ''}`, { ...opt, remote: d.allowFileProtocol ? b.testRemote : undefined })
+      const sub = mm[4] ? path.join(u.dir, mm[4]) : u.dir
+      const rels = await listRel(sub)
+      const out = await Promise.all(rels.map(async (r) => toEntry(r, await fs.readFile(path.join(sub, r)))))
+      await fs.rm(u.dir, { recursive: true, force: true })
+      return out
+    }
+    throw new Error('Pick a skill folder, a .zip, a SKILL.md or a GitHub address.')
+  }
+}
+
+async function listRel(root: string): Promise<string[]> {
+  const out: string[] = []
+  const walk = async (dir: string) => {
+    for (const e of await fs.readdir(dir, { withFileTypes: true })) {
+      if (e.name === '.git' || e.name === '.tekcor-source.json') continue
+      const full = path.join(dir, e.name)
+      if (e.isDirectory()) await walk(full)
+      else if (e.isFile()) out.push(path.relative(root, full))
+    }
+  }
+  await walk(root).catch(() => undefined)
+  return out.sort()
 }

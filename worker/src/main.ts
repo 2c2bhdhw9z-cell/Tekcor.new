@@ -2,6 +2,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { createServer, VERSION, type SecretStore } from './server.js'
 import { createApp } from './app.js'
+import { E2BPreviewHost } from './previewHost.js'
 
 /**
  * Entry point inside the E2B build computer. Restarted after every resume so the egress proxy's
@@ -22,6 +23,15 @@ const port = Number(process.env.PORT ?? 8080)
 let broadcast: (e: unknown) => void = () => {}
 const app = createApp({
   root: home,
+  previews: new E2BPreviewHost(path.join(path.dirname(home), '.tekcor-previews.json')),
+  builtinSkillsDir: '/opt/tekcor/skills',
+  readCanvasFile: async (owner, repo, assetRef) => {
+    if (!/^\d+$/.test(assetRef)) return undefined
+    const r = await fetch(`https://api.github.com/repos/${owner}/${repo}/releases/assets/${assetRef}`, { headers: { accept: 'application/octet-stream', authorization: 'Bearer injected-by-e2b-egress-proxy' } })
+    if (!r.ok) return undefined
+    const buf = Buffer.from(await r.arrayBuffer())
+    return buf.length > 2_000_000 ? buf.subarray(0, 2_000_000).toString('utf8') + '\n[cut off]' : buf.toString('utf8')
+  },
   broadcast: (e) => broadcast(e),
   fetchModels: async () => {
     const r = await fetch('https://api.oneprovider.dev/v1/models', { headers: { authorization: 'Bearer injected-by-e2b-egress-proxy' } })

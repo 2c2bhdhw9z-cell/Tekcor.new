@@ -2,7 +2,7 @@ import fs from 'node:fs/promises'
 import path from 'node:path'
 import { git } from './git.js'
 import { runTurn, type HMessage, type ModelClient, type HarnessEvent, type TurnResult } from './ai/harness.js'
-import { FileTools, toolsFor, ALLOWED_COMMANDS } from './ai/tools.js'
+import { FileTools, toolsFor, ALLOWED_COMMANDS, type ToolSpec } from './ai/tools.js'
 import { Budget } from './ai/spending.js'
 
 export interface QuickBuildInput {
@@ -21,7 +21,19 @@ export interface QuickBuildInput {
   onEvent: (e: HarnessEvent) => void
   onLedger: (e: { model: string; usd: number; usage: unknown; approximate: boolean }) => void
   allowFileProtocol?: boolean
+  /** Replaces the default Quick Build instructions (Guided tasks, plan turns). */
+  system?: string
+  /** Milestone brief, spec, canvas index, skills list, Remember items (rule 32, 65). */
+  extraProtected?: string[]
+  /** Canvas, skill, integration and phone tools (rules 31, 65-73). */
+  extraTools?: ToolSpec[]
+  extraExecute?: (name: string, input: Record<string, any>) => Promise<string>
+  /** Actions that always ask, even in Auto-Run: deleting owner canvas items, destructive SQL, write integrations. */
+  mustAsk?: (call: { name: string; input: Record<string, any> }) => boolean
+  commitSubject?: string
 }
+
+export const QUICK_SYSTEM = 'You are working on the owner\'s app in the project folder. Make the smallest change that does what the owner asked, then reply in one or two plain sentences.'
 
 export interface QuickBuildResult extends TurnResult { commitSha?: string }
 
@@ -31,16 +43,18 @@ export interface QuickBuildResult extends TurnResult { commitSha?: string }
  */
 export async function quickBuild(i: QuickBuildInput): Promise<QuickBuildResult> {
   const files = new FileTools(i.projectDir)
-  const tools = toolsFor('build')
+  const tools = [...toolsFor('build'), ...(i.extraTools ?? [])]
   const result = await runTurn({
-    system: 'You are working on the owner\'s app in the project folder. Make the smallest change that does what the owner asked, then reply in one or two plain sentences.',
-    protectedParts: [i.rules ? `Owner's Rules:\n${i.rules}` : '', i.projectNotes ? `Project notes (drafted by the assistant):\n${i.projectNotes}` : ''].filter(Boolean),
+    system: i.system ?? QUICK_SYSTEM,
+    protectedParts: [i.rules ? `Owner's Rules:\n${i.rules}` : '', i.projectNotes ? `Project notes (drafted by the assistant):\n${i.projectNotes}` : '', ...(i.extraProtected ?? [])].filter(Boolean),
     history: [...i.history, { role: 'user', provenance: 'owner', text: i.message }],
     tools,
     model: i.model,
     cheap: i.cheap,
     budget: i.budget,
     approve: i.askFirst ? i.approve : undefined,
+    ask: i.approve,
+    mustAsk: i.mustAsk,
     onEvent: i.onEvent,
     onLedger: i.onLedger,
     execute: async ({ name, input }) => {
@@ -54,7 +68,9 @@ export async function quickBuild(i: QuickBuildInput): Promise<QuickBuildResult> 
           if (!ALLOWED_COMMANDS.some((re) => re.test(cmd))) throw new Error('that command is not on the allow-list')
           return i.runCommand(cmd)
         }
-        default: throw new Error(`no such tool ${name}`)
+        default:
+          if (i.extraExecute) return i.extraExecute(name, input)
+          throw new Error(`no such tool ${name}`)
       }
     },
   })
@@ -63,7 +79,7 @@ export async function quickBuild(i: QuickBuildInput): Promise<QuickBuildResult> 
     const g = (a: string[]) => git(i.projectDir, a, { allowFileProtocol: i.allowFileProtocol })
     await g(['add', '-A'])
     if (await g(['status', '--porcelain'])) {
-      const subject = (i.message.split('\n')[0] || 'Change').slice(0, 72)
+      const subject = (i.commitSubject ?? (i.message.split('\n')[0] || 'Change')).slice(0, 72)
       const trailer = i.milestoneId ? `\n\nMilestone: ${i.milestoneId}` : ''
       await g(['commit', '-q', '-m', `${subject}${trailer}`])
       commitSha = await g(['rev-parse', 'HEAD'])

@@ -38,6 +38,9 @@ export interface TurnOptions {
   execute: (call: { name: string; input: Record<string, any> }) => Promise<string>
   /** Ask First: write tools need the owner's yes (rule 15). Return false to refuse. */
   approve?: (call: { name: string; input: Record<string, any> }) => Promise<boolean>
+  /** Always ask for these, even in Auto-Run (rules 19, 31, 68). */
+  mustAsk?: (call: { name: string; input: Record<string, any> }) => boolean
+  ask?: (call: { name: string; input: Record<string, any> }) => Promise<boolean>
   onEvent?: (e: HarnessEvent) => void
   onLedger?: (entry: { model: string; usage: Usage; usd: number; approximate: boolean }) => void
   maxTurns?: number
@@ -151,7 +154,8 @@ export async function runTurn(o: TurnOptions): Promise<TurnResult> {
         const input = validateCall(o.tools, call.name, call.input)
         malformedInARow = 0
         const spec = o.tools.find((t) => t.name === call.name)!
-        if (spec.write && o.approve && !(await o.approve({ name: call.name, input }))) {
+        const asker = spec.write && o.approve ? o.approve : (o.mustAsk?.({ name: call.name, input }) ? (o.ask ?? (async () => false)) : undefined)
+        if (asker && !(await asker({ name: call.name, input }))) {
           result = 'The owner said no to this action. Do not try it again; explain or choose another way.'
           isError = true
         } else {

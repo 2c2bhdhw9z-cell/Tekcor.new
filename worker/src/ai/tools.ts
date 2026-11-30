@@ -33,7 +33,7 @@ export const MILESTONE_TOOLS: ToolSpec[] = [
   { name: 'milestone_add', description: 'Add a milestone card.', write: false,
     input: { type: 'object', properties: { title: { type: 'string' }, description: { type: 'string' }, glyph_words: { type: 'string' }, icon_name: { type: 'string' }, mockup_brief: { type: 'string' } }, required: ['title', 'description'], additionalProperties: false } },
   { name: 'milestone_update', description: 'Edit a milestone card (never its done status).', write: false,
-    input: { type: 'object', properties: { id: { type: 'string' }, title: { type: 'string' }, description: { type: 'string' }, icon_name: { type: 'string' } }, required: ['id'], additionalProperties: false } },
+    input: { type: 'object', properties: { id: { type: 'string' }, title: { type: 'string' }, description: { type: 'string' }, icon_name: { type: 'string' }, mockup_brief: { type: 'string' } }, required: ['id'], additionalProperties: false } },
   { name: 'milestone_delete', description: 'Remove a milestone card.', write: false,
     input: { type: 'object', properties: { id: { type: 'string' } }, required: ['id'], additionalProperties: false } },
   { name: 'milestone_reorder', description: 'Reorder milestone cards by id.', write: false,

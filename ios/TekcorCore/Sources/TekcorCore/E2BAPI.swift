@@ -34,19 +34,33 @@ public enum SecretName {
 
 /// Rule 2: the build computer's network config. E2B replaces the whole config on every update,
 /// so this always builds the full list including every secret rule.
+/// A key for one integration host, injected only for that host (rules 66-67).
+public struct IntegrationSecret: Sendable, Equatable {
+    public var host: String
+    public var header: String
+    public var secretName: String
+    public var prefix: String
+    public init(host: String, header: String = "Authorization", secretName: String, prefix: String = "Bearer ") {
+        self.host = host; self.header = header; self.secretName = secretName; self.prefix = prefix
+    }
+}
+
 public struct BuildComputerNetwork: Sendable {
     public var aiHosts: [String]
     public var integrationHosts: [String]
+    public var integrationSecrets: [IntegrationSecret]
 
-    public init(aiHosts: [String] = ["api.oneprovider.dev"], integrationHosts: [String] = []) {
-        self.aiHosts = aiHosts; self.integrationHosts = integrationHosts
+    public init(aiHosts: [String] = ["api.oneprovider.dev"], integrationHosts: [String] = [], integrationSecrets: [IntegrationSecret] = []) {
+        self.aiHosts = aiHosts; self.integrationHosts = integrationHosts; self.integrationSecrets = integrationSecrets
     }
 
     static func fill(_ name: String) -> String { "${e2b.secrets.\(name)}" }
 
     public var allowOut: [String] {
-        var hosts = aiHosts + ["github.com", "api.github.com", "uploads.github.com", "api.e2b.app", "registry.npmjs.org"]
-        hosts += integrationHosts
+        var hosts = aiHosts + ["github.com", "api.github.com", "uploads.github.com", "api.e2b.app", "registry.npmjs.org",
+                          // Preview computers' agents (8081-<id>.e2b.app) and canvas file downloads (signed URLs, no key).
+                          "*.e2b.app", "objects.githubusercontent.com", "release-assets.githubusercontent.com"]
+        hosts += integrationHosts + integrationSecrets.map(\.host)
         var seen = Set<String>()
         return hosts.map { $0.lowercased() }.filter { seen.insert($0).inserted }
     }
@@ -64,6 +78,9 @@ public struct BuildComputerNetwork: Sendable {
         // Git over HTTPS: a pre-encoded Basic "x-access-token:<token>" header (rule 42).
         r["github.com"] = [["transform": ["headers": ["Authorization": "Basic \(Self.fill(SecretName.githubBasic))"]]]]
         r["api.e2b.app"] = [["transform": ["headers": ["X-API-Key": Self.fill(SecretName.e2bSandboxesKey)]]]]
+        for s in integrationSecrets where r[s.host.lowercased()] == nil {
+            r[s.host.lowercased()] = [["transform": ["headers": [s.header: "\(s.prefix)\(Self.fill(s.secretName))"]]]]
+        }
         return r
     }
 
