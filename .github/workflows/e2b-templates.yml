@@ -1,0 +1,44 @@
+name: E2B templates
+
+# Builds tekcor's E2B templates from this exact commit (rule 2: pinned).
+# Needs one repository secret: E2B_API_KEY (from your E2B "keys" project).
+# Runs by hand, and monthly so security fixes (e.g. Vite) are picked up (rule 3).
+on:
+  workflow_dispatch:
+    inputs:
+      which:
+        description: "worker, preview, inspector or all"
+        default: all
+  schedule:
+    - cron: "17 6 3 * *"
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 24
+      - name: Check the key is set
+        env:
+          E2B_API_KEY: ${{ secrets.E2B_API_KEY }}
+        run: |
+          if [ -z "$E2B_API_KEY" ]; then
+            echo "::error::Add a repository secret named E2B_API_KEY (your E2B keys-project key) first."
+            exit 1
+          fi
+      - name: npm advisories for the worker and the starter app
+        run: |
+          (cd worker && npm audit --omit=dev --audit-level=high) || echo "::warning::worker has advisories"
+          (cd templates/preview-starter && npm audit --audit-level=high) || echo "::warning::starter has advisories"
+      - name: Build templates
+        env:
+          E2B_API_KEY: ${{ secrets.E2B_API_KEY }}
+        working-directory: worker
+        run: |
+          npm ci --ignore-scripts
+          npx tsx scripts/templates.ts "${{ github.event.inputs.which || 'all' }}"
