@@ -19,16 +19,26 @@ struct HomeView: View {
                 Section {
                     VStack(alignment: .leading, spacing: 4) {
                         Text(greeting).font(.subheadline.weight(.semibold)).foregroundStyle(.secondary)
+                            .lineLimit(1).minimumScaleFactor(0.8)
                         Text("What shall we make?").font(.system(.title, design: .rounded, weight: .bold))
+                            .fixedSize(horizontal: false, vertical: true)
                     }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(.vertical, 6)
                     .listRowBackground(Color.clear)
-                    .listRowInsets(EdgeInsets(top: 0, leading: 4, bottom: 6, trailing: 4))
+                    .listRowSeparator(.hidden)
+                    .listRowInsets(EdgeInsets(top: 8, leading: 4, bottom: 8, trailing: 4))
                     FuelGauge(spent: model.spentThisMonth, cap: model.settings.monthlyCapUsd)
+                        .padding(14)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
                         .listRowBackground(Color.clear)
-                        .listRowInsets(EdgeInsets(top: 0, leading: 4, bottom: 4, trailing: 4))
+                        .listRowSeparator(.hidden)
+                        .listRowInsets(EdgeInsets(top: 4, leading: 0, bottom: 6, trailing: 0))
                     composer
                         .listRowBackground(Color.clear)
-                        .listRowInsets(EdgeInsets(top: 4, leading: 0, bottom: 4, trailing: 0))
+                        .listRowSeparator(.hidden)
+                        .listRowInsets(EdgeInsets(top: 6, leading: 0, bottom: 4, trailing: 0))
                 }
                 let pinned = model.projects.visible.filter(\.pinned)
                 let recent = model.projects.visible.filter { !$0.pinned }
@@ -153,9 +163,11 @@ struct HomeView: View {
         let text = prompt.trimmingCharacters(in: .whitespacesAndNewlines)
         creating = true
         defer { creating = false }
-        if let p = await model.createProject(name: Self.name(from: text), mode: mode, firstMessage: text) {
+        // The project is made right away; the request goes to the build computer, which sets itself up if needed.
+        if let p = await model.createProject(name: Self.name(from: text), mode: mode, firstMessage: model.demo ? text : nil) {
             prompt = ""
             path.append(p)
+            if !model.demo { Task { await model.sendChat(text, slug: p.slug, milestoneId: nil) } }
         }
     }
 

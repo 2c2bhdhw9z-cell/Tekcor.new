@@ -74,7 +74,7 @@ struct ChatTab: View {
                 .background(appearance.accentColor.opacity(0.14), in: Capsule())
                 .padding(.bottom, 4)
             }
-            ChatBar(draft: $draft, mode: $mode, canSend: buildComputerReady && model.buildComputer.runningJob[project.slug] == nil && !draft.hasPrefix("/")) {
+            ChatBar(draft: $draft, mode: $mode, canSend: model.buildComputer.runningJob[project.slug] == nil && !draft.hasPrefix("/")) {
                 let text = draft
                 let use = skill
                 draft = ""
@@ -210,7 +210,7 @@ struct WorkingCard: View {
     }
 }
 
-/// Shown until the build computer is running; one tap sets it up.
+/// Shown until the build computer is running. It sets itself up on the first request; progress shows here.
 struct BuildComputerCard: View {
     @Environment(AppModel.self) private var model
     @Environment(Appearance.self) private var appearance
@@ -225,12 +225,12 @@ struct BuildComputerCard: View {
                 HStack { ProgressView(); Text(step).font(.footnote) }
             case .failed(let why):
                 Text(why).font(.footnote).foregroundStyle(.secondary)
-                Button("Try again") { Task { await bc.setUp(model) } }.buttonStyle(AccentButtonStyle())
+                Button("Try again") { Task { await model.retryBuildComputer() } }.buttonStyle(AccentButtonStyle())
             default:
                 if let b = bc.blocker(for: model) {
                     Text(b).font(.footnote).foregroundStyle(.secondary)
                 } else {
-                    Button("Set up build computer") { Task { await bc.setUp(model) } }.buttonStyle(AccentButtonStyle())
+                    Text("It starts by itself when you send your first request.").font(.footnote).foregroundStyle(.secondary)
                 }
             }
         }

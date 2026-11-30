@@ -48,6 +48,7 @@ final class AppModel {
     var previewState: [String: String] = [:]     // slug -> "Starting…" etc.
     var skills: [SkillInfo] = []
     var jobTick: [String: Int] = [:]             // bumps when a job in that project finishes
+    var pendingSends: [String: PendingSend] = [:]
     var dataLayouts: [String: DataLayout] = [:]
     var supabaseProject: SupabaseProject?
 
@@ -322,17 +323,31 @@ final class AppModel {
 
     func sendChat(_ text: String, slug: String, milestoneId: String?, skill: String? = nil) async {
         let clean = text.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !clean.isEmpty, let p = projects.projects.first(where: { $0.slug == slug }) else { return }
+        guard !clean.isEmpty, projects.projects.contains(where: { $0.slug == slug }) else { return }
+        addLocalMessage(clean, to: slug)
+        if demo { return }
+        await deliver(PendingSend(text: clean, milestoneId: milestoneId, skill: skill), slug: slug)
+    }
+
+    /// A request waiting for the build computer; sent as soon as it's up (no setup steps for the owner).
+    struct PendingSend: Equatable { var text: String; var milestoneId: String?; var skill: String? }
+
+    /// Sets the build computer up if needed (progress shows in the chat), then sends.
+    func deliver(_ send: PendingSend, slug: String) async {
+        guard let p = projects.projects.first(where: { $0.slug == slug }) else { return }
         guard let cap = settings.monthlyCapUsd else { problem = FriendlyError("Set your monthly cap first.", action: "OK"); return }
-        let history = (threads[slug] ?? []).suffix(30).compactMap { m -> [String: String]? in
+        let bc = buildComputer
+        guard await bc.ensureReady(self) else { pendingSends[slug] = send; return }
+        pendingSends[slug] = nil
+        var prior = threads[slug] ?? []
+        if prior.last?.role == .owner, prior.last?.text == SecretScrubber.scrub(send.text) { prior.removeLast() }
+        let history = prior.suffix(30).compactMap { m -> [String: String]? in
             switch m.role {
             case .owner: return ["role": "user", "content": m.text]
             case .assistant: return ["role": "assistant", "content": m.text]
             default: return nil
             }
         }
-        addLocalMessage(clean, to: slug)
-        let bc = buildComputer
         do {
             if !openedProjects.contains(slug) {
                 var open: [String: Any] = ["owner": user?.login ?? "", "repo": p.repo, "slug": slug]
@@ -341,11 +356,11 @@ final class AppModel {
                 openedProjects.insert(slug)
             }
             var body: [String: Any] = [
-                "slug": slug, "message": clean, "capUsd": cap, "spentUsd": spentThisMonth,
+                "slug": slug, "message": send.text, "capUsd": cap, "spentUsd": spentThisMonth,
                 "timeZone": settings.timeZone, "askFirst": settings.runMode == .askFirst, "history": history,
             ]
-            if let milestoneId { body["milestoneId"] = milestoneId }
-            if let skill { body["skill"] = skill }
+            if let m = send.milestoneId { body["milestoneId"] = m }
+            if let s = send.skill { body["skill"] = s }
             if let m = modelPayload(settings.builderModel) { body["model"] = m; body["connection"] = connection(for: settings.builderModel) }
             if let c = modelPayload(settings.cheapModel) { body["cheap"] = c }
             let r = try await bc.call("POST", "/quick-build", body)
@@ -353,6 +368,13 @@ final class AppModel {
         } catch {
             show(error)
         }
+    }
+
+    /// "Try again" on the build computer card: set it up, then send whatever was waiting.
+    func retryBuildComputer() async {
+        await buildComputer.setUp(self)
+        guard buildComputer.isReady else { return }
+        for (slug, send) in pendingSends { await deliver(send, slug: slug) }
     }
 
     func stopChat(slug: String) async {

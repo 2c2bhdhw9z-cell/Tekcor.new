@@ -51,8 +51,11 @@ struct FuelGauge: View {
                     }
                     .frame(height: 8)
                     Text(label).font(.caption.weight(.medium)).foregroundStyle(.secondary)
+                        .lineLimit(1).minimumScaleFactor(0.85)
                 }
+                .frame(maxWidth: .infinity, alignment: .leading)
             }
+            .frame(maxWidth: .infinity, alignment: .leading)
             .accessibilityElement(children: .combine)
         }
     }

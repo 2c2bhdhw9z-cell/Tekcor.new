@@ -54,7 +54,21 @@ final class BuildComputer {
         return nil
     }
 
+    /// Ready to use, setting it up first when needed (or waiting for a setup already under way).
+    /// Failures stay on `status`, which the chat shows with a Try again button.
+    func ensureReady(_ app: AppModel) async -> Bool {
+        if app.demo { return false }
+        if isReady { return true }
+        if case .working = status {
+            while case .working = status { try? await Task.sleep(for: .milliseconds(400)) }
+            return isReady
+        }
+        await setUp(app)
+        return isReady
+    }
+
     func setUp(_ app: AppModel) async {
+        if case .working = status { return }
         if app.demo { status = .failed("Demo mode: no build computer."); return }
         if let b = blocker(for: app) { status = .failed(b); return }
         guard let e2bKey = Keychain.get(.e2bKeysProjectKey), let ai = Keychain.get(.oneproviderKey), let gh = app.token?.accessToken else { return }

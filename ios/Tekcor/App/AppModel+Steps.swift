@@ -87,11 +87,11 @@ extension AppModel {
     @discardableResult
     func startJob(_ slug: String, _ path: String, _ extra: [String: Any], say: String? = nil) async -> Bool {
         guard !demo else { if let say { addLocalMessage(say, to: slug) }; return false }
-        guard bcReady else { problem = FriendlyError("Start your build computer first (Settings → Build computer).", action: "OK"); return false }
+        if let say { addLocalMessage(say, to: slug) }
+        guard await buildComputer.ensureReady(self) else { return false }
         do {
             try await ensureOpen(slug)
             let r = try await buildComputer.call("POST", path, try aiBody(slug, extra))
-            if let say { addLocalMessage(say, to: slug) }
             if let job = r["jobId"] as? String { buildComputer.runningJob[slug] = job }
             return true
         } catch { show(error); return false }
@@ -122,7 +122,7 @@ extension AppModel {
 
     /// Undo this milestone: the build computer prepares it on a side branch; the owner approves (rule 25).
     func prepareMilestoneUndo(_ slug: String, _ m: Milestone) async -> (branch: String, explain: String)? {
-        guard !demo, bcReady else { problem = FriendlyError("Start your build computer first.", action: "OK"); return nil }
+        guard !demo, await buildComputer.ensureReady(self) else { return nil }
         do {
             try await ensureOpen(slug)
             let r = try await buildComputer.call("POST", "/milestones/undo", ["slug": slug, "id": m.id])
@@ -179,7 +179,8 @@ extension AppModel {
 
     func startPreview(_ slug: String) async {
         guard !demo else { return }
-        guard bcReady else { previewState[slug] = "Start your build computer to see the preview."; return }
+        previewState[slug] = "Getting your build computer ready…"
+        guard await buildComputer.ensureReady(self) else { previewState[slug] = "Your build computer didn't start. See the chat for why, then try again."; return }
         previewState[slug] = "Starting your preview…"
         do {
             try await ensureOpen(slug)
@@ -263,7 +264,7 @@ extension AppModel {
     // MARK: Step 8: own it (ZIP export and import)
 
     func exportZip(_ slug: String) async -> URL? {
-        guard bcReady else { problem = FriendlyError("Start your build computer first.", action: "OK"); return nil }
+        guard await buildComputer.ensureReady(self) else { return nil }
         do {
             try await ensureOpen(slug)
             let r = try await buildComputer.call("POST", "/projects/\(slug)/export")
@@ -276,7 +277,7 @@ extension AppModel {
 
     /// Import: make a fresh project, then the build computer unpacks and checks the ZIP or GitHub copy.
     func importProject(name: String, zip: Data?, githubURL: String?) async -> Project? {
-        guard demo || bcReady else { problem = FriendlyError("Start your build computer first (Settings → Build computer).", action: "OK"); return nil }
+        if !demo { guard await buildComputer.ensureReady(self) else { return nil } }
         guard let p = await createProject(name: name, mode: .guided, firstMessage: nil) else { return nil }
         if demo { return p }
         do {
