@@ -70,6 +70,9 @@ extension AppModel {
         if let b = p.branch { open["branch"] = b }
         try await buildComputer.call("POST", "/projects/open", open)
         openedProjects.insert(slug)
+        // The fuel gauge starts at zero each launch; the build computer keeps the real monthly ledger.
+        if let r = try? await buildComputer.call("GET", "/usage"),
+           let s = r["spentUsd"] as? Double { spentThisMonth = max(spentThisMonth, s) }
     }
 
     /// The common money and model fields every AI job carries (rule 7).

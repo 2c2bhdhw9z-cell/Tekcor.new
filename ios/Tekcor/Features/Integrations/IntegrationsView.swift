@@ -1,4 +1,5 @@
 import SwiftUI
+import UserNotifications
 import TekcorCore
 
 /// Everything tekcor can reach: built-in services, connected servers and APIs, skills, and the phone itself.
@@ -7,6 +8,7 @@ struct IntegrationsView: View {
     @Environment(Appearance.self) private var appearance
     @Environment(\.colorScheme) private var scheme
     @State private var adding = false
+    @State private var notificationsOn = false
 
     var body: some View {
         let t = TK(scheme: scheme, appearance: appearance)
@@ -65,15 +67,18 @@ struct IntegrationsView: View {
 
                 TKCaps("On this iPhone")
                 group(t) {
-                    item("Notifications", "Done and needs-you alerts", "bell.badge.fill", .red, on: true, value: "On")
-                    item("Live Activity", "Build progress on the Lock Screen", "platter.filled.bottom.iphone", .orange, on: true, value: "On", last: true)
+                    item("Notifications", "Done and needs-you alerts", "bell.badge.fill", .red, on: notificationsOn, value: notificationsOn ? "On" : "Off", last: true)
                 }
                 Spacer(minLength: 120)
             }
             .padding(.horizontal, 18)
         }
         .scrollIndicators(.hidden)
-        .task { await model.loadSkills(nil) }
+        .task {
+            await model.loadSkills(nil)
+            let st = await UNUserNotificationCenter.current().notificationSettings()
+            notificationsOn = st.authorizationStatus == .authorized || st.authorizationStatus == .provisional || model.demo
+        }
         .alert("Connect a service", isPresented: $adding) {
             Button("OK", role: .cancel) {}
         } message: {
