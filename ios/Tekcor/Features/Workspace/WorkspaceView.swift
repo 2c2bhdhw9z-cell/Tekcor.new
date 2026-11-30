@@ -107,6 +107,11 @@ struct WorkspaceView: View {
     @ViewBuilder private var menuItems: some View {
         Text(currentProject.name)
         Button { showRoadmap = true } label: { Label("Roadmap", systemImage: "map") }
+        if !model.demo {
+            Button { tab = .chat; Task { await model.continueInNewChat(project.slug) } } label: {
+                Label("Continue in a new chat", systemImage: "arrow.right.circle")
+            }
+        }
         Picker("How tekcor works", selection: Binding(get: { currentProject.mode }, set: { model.setMode(currentProject, $0) })) {
             ForEach(BuildMode.allCases, id: \.self) { Text($0 == .quick ? "Just build it" : "Plan each step first").tag($0) }
         }

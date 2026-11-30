@@ -50,3 +50,21 @@ final class ModelNameTests: XCTestCase {
         XCTAssertEqual(ModelName.maker("deepseek/deepseek-v4"), "DeepSeek")
     }
 }
+
+import XCTest
+@testable import TekcorCore
+
+final class ChatsFileTests: XCTestCase {
+    func testDecodesWorkerChats() throws {
+        let json = """
+        {"chats":[{"id":"demo","project_slug":"demo","title":"First chat","branch":"main","created_at":"2026-11-30T10:00:00Z","continued_in":"abc"},
+        {"id":"abc","project_slug":"demo","title":"First chat (part 2)","branch":"main","created_at":"2026-11-30T11:00:00Z","continued_from":"demo","summary":"Goals"},
+        {"id":"f1","project_slug":"demo","title":"Fork 1 of First chat","branch":"tekcor-fork-f1","created_at":"2026-11-30T12:00:00Z","forked_from":"demo","milestone_id":null}]}
+        """
+        let f = try JSONCoding.decoder.decode(ChatsFile.self, from: Data(json.utf8))
+        XCTAssertEqual(f.chats.count, 3)
+        XCTAssertEqual(f.chats[1].summary, "Goals")
+        XCTAssertTrue(f.chats[2].isFork)
+        XCTAssertEqual(ChatsFile().withFirst("demo").first?.id, "demo")
+    }
+}

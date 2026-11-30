@@ -12,6 +12,8 @@ struct WorkerEvent: Identifiable, Equatable {
     var actionHash: String?
     var commitSha: String?
     var costUsd: Double?
+    var threadId: String?
+    var replyId: String?
 }
 
 /// The phone's side of the build computer (build step 2): creates, wakes and talks to it.
@@ -351,6 +353,8 @@ final class BuildComputer {
             ev.text = (obj["message"] as? String) ?? (obj["text"] as? String ?? "Done.")
             ev.commitSha = obj["commitSha"] as? String
             ev.costUsd = obj["costUsd"] as? Double
+            ev.threadId = obj["threadId"] as? String
+            ev.replyId = obj["replyId"] as? String
             app.finishChat(slug: slug, event: ev)
         case "step":
             let n = obj["n"] as? Int

@@ -11,6 +11,7 @@ struct ChatTab: View {
     @State private var attachments: [Attachment] = []
     @State private var skill: String?
     @State private var showContext = LaunchOptions.screen == "workspace-context"
+    @State private var goBackTo: ChatMessage?
 
     var body: some View {
         let milestone = model.roadmap(for: project.slug).milestones.first { $0.id == openMilestoneId }
@@ -26,14 +27,19 @@ struct ChatTab: View {
                 .padding(.horizontal, 16).padding(.vertical, 6)
                 .background(appearance.accentColor.opacity(0.10))
             }
+            if model.chats(project.slug).count > 1 { ChatSwitcher(slug: project.slug).padding(.top, 2) }
             ScrollView {
                 LazyVStack(alignment: .leading, spacing: 18) {
-                    let msgs = model.threads[project.slug] ?? []
+                    let msgs = model.threads[model.chatKey(project.slug)] ?? []
                     if msgs.isEmpty {
                         Text("Describe what you want, and tekcor plans and builds it here.")
                             .font(.subheadline).foregroundStyle(.secondary).padding(.top, 40).frame(maxWidth: .infinity)
                     }
-                    ForEach(msgs) { MessageRow(message: $0) }
+                    ForEach(msgs) { m in
+                        MessageRow(message: m, slug: project.slug, canGoBack: model.currentChat(project.slug)?.isFork != true,
+                                   fork: { Task { await model.forkChat(project.slug, from: m) } },
+                                   goBack: { goBackTo = m })
+                    }
                     let count = model.roadmap(for: project.slug).milestones.count
                     if count > 0 {
                         RoadmapEventRow(text: "\(count) milestones on the", link: "roadmap") { showRoadmap = true }
@@ -88,13 +94,23 @@ struct ChatTab: View {
             }
             .padding(.horizontal, 12).padding(.bottom, 8)
             .popover(isPresented: $showContext, arrowEdge: .bottom) {
-                ContextPopover(fraction: contextUsed) {
+                ContextPopover(fraction: contextUsed, sumUp: {
                     showContext = false
                     Task { await model.sendChat("Sum up this chat so far in a short note we can keep building from.", slug: project.slug, milestoneId: openMilestoneId) }
-                }
+                }, continueChat: {
+                    showContext = false
+                    Task { await model.continueInNewChat(project.slug) }
+                })
                 .presentationCompactAdaptation(.popover)
             }
         }
+        .confirmationDialog("Go back to this point?", isPresented: Binding(get: { goBackTo != nil }, set: { if !$0 { goBackTo = nil } }), titleVisibility: .visible) {
+            Button("Go back") { if let m = goBackTo { Task { await model.goBack(project.slug, to: m) } }; goBackTo = nil }
+            Button("Cancel", role: .cancel) { goBackTo = nil }
+        } message: {
+            Text("The app's files go back to how they were after this reply. It's saved as a new checkpoint, so later work isn't lost and you can go forward again.")
+        }
+        .overlay { if model.busy { ProgressView().padding(20).background(.regularMaterial, in: RoundedRectangle(cornerRadius: 16)) } }
         .animation(.snappy, value: draft.hasPrefix("/"))
         .onAppear {
             if model.demo, LaunchOptions.screen == "workspace-skills" { draft = "/" }
@@ -119,7 +135,7 @@ struct ChatTab: View {
     /// How close this chat is to its summing-up point (rule 46), estimated from the text so far.
     private var contextUsed: Double {
         if model.demo, LaunchOptions.screen == "workspace-context" { return 0.72 }
-        let text = (model.threads[project.slug] ?? []).map(\.text).joined(separator: "\n")
+        let text = (model.threads[model.chatKey(project.slug)] ?? []).map(\.text).joined(separator: "\n")
         let used = Compaction.estimateTokens(text) + 6_000   // rules, notes and the skill list ride along
         return Compaction.meterFill(used: used, point: Compaction.point(context: nil, replyBudget: 16_000))
     }
@@ -129,6 +145,7 @@ struct ChatTab: View {
 struct ContextPopover: View {
     var fraction: Double
     var sumUp: () -> Void
+    var continueChat: (() -> Void)? = nil
     @Environment(Appearance.self) private var appearance
 
     var body: some View {
@@ -144,6 +161,13 @@ struct ContextPopover: View {
                 .font(.system(size: 12)).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
             Button(action: sumUp) { Text("Sum up now").frame(maxWidth: .infinity) }
                 .buttonStyle(AccentPillStyle(height: 40))
+            if let continueChat {
+                Button(action: continueChat) {
+                    Text("Continue in a new chat").font(.system(size: 15, weight: .semibold)).frame(maxWidth: .infinity, minHeight: 40)
+                }
+                .buttonStyle(.plain)
+                .background(Capsule().fill(Color.primary.opacity(0.08)))
+            }
         }
         .padding(18)
         .frame(width: 290)
@@ -152,28 +176,118 @@ struct ContextPopover: View {
 
 struct MessageRow: View {
     let message: ChatMessage
+    var slug: String = ""
+    var canGoBack = true
+    var fork: (() -> Void)? = nil
+    var goBack: (() -> Void)? = nil
+    @Environment(AppModel.self) private var model
     @Environment(Appearance.self) private var appearance
     @Environment(\.colorScheme) private var scheme
+    @State private var showSummary = false
 
     var body: some View {
         let t = TK(scheme: scheme, appearance: appearance)
-        HStack {
-            if message.role == .owner {
-                Spacer(minLength: 56)
-                Text(message.text)
-                    .font(.system(size: 16))
-                    .padding(.horizontal, 16).padding(.vertical, 11)
-                    .foregroundStyle(t.text)
-                    .background(RoundedRectangle(cornerRadius: 22, style: .continuous).fill(t.raised))
-                    .textSelection(.enabled)
-            } else {
-                Text(message.text)
-                    .font(.system(size: 16)).lineSpacing(3)
-                    .foregroundStyle(t.text)
-                    .textSelection(.enabled)
-                Spacer(minLength: 24)
+        switch message.role {
+        case .system: notice(t)
+        case .summary: summary(t)
+        default:
+            HStack {
+                if message.role == .owner {
+                    Spacer(minLength: 56)
+                    Text(message.text)
+                        .font(.system(size: 16))
+                        .padding(.horizontal, 16).padding(.vertical, 11)
+                        .foregroundStyle(t.text)
+                        .background(RoundedRectangle(cornerRadius: 22, style: .continuous).fill(t.raised))
+                        .contextMenu { menu }
+                } else {
+                    Text(message.text)
+                        .font(.system(size: 16)).lineSpacing(3)
+                        .foregroundStyle(t.text)
+                        .contextMenu { menu }
+                    Spacer(minLength: 24)
+                }
             }
         }
+    }
+
+    @ViewBuilder private var menu: some View {
+        Button { UIPasteboard.general.string = message.text } label: { Label("Copy", systemImage: "doc.on.doc") }
+        if let fork, !model.demo { Button(action: fork) { Label("Fork from here", systemImage: "arrow.triangle.branch") } }
+        if message.commitSha != nil, canGoBack, let goBack, !model.demo {
+            Button(action: goBack) { Label("Go back to this point", systemImage: "clock.arrow.circlepath") }
+        }
+    }
+
+    /// "Continued in …" / "Forked from …": tap to open the linked chat.
+    private func notice(_ t: TK) -> some View {
+        let chat = model.currentChat(slug)
+        let target = message.text.hasPrefix("Continued in") ? chat?.continuedIn : message.text.hasPrefix("Forked from") ? chat?.forkedFrom : nil
+        return Button { if let target { Task { await model.openChat(slug, target) } } } label: {
+            HStack(spacing: 6) {
+                Image(systemName: message.text.hasPrefix("Forked") ? "arrow.triangle.branch" : message.text.hasPrefix("Went back") ? "clock.arrow.circlepath" : "arrow.right.circle")
+                Text(message.text).multilineTextAlignment(.center)
+                if target != nil { Image(systemName: "chevron.right").font(.system(size: 10, weight: .semibold)) }
+            }
+            .font(.system(size: 13)).foregroundStyle(t.secondary)
+            .frame(maxWidth: .infinity)
+        }
+        .buttonStyle(.plain).disabled(target == nil)
+    }
+
+    /// The carried-over summary at the top of a continued chat.
+    private func summary(_ t: TK) -> some View {
+        let parts = message.text.components(separatedBy: "\n\n")
+        let head = parts.first ?? ""
+        let body = parts.dropFirst().joined(separator: "\n\n")
+        let from = model.currentChat(slug)?.continuedFrom
+        return VStack(alignment: .leading, spacing: 8) {
+            Button { if let from { Task { await model.openChat(slug, from) } } } label: {
+                HStack(spacing: 6) {
+                    Image(systemName: "arrow.left.circle")
+                    Text(head)
+                    Spacer(minLength: 0)
+                }
+                .font(.system(size: 13, weight: .semibold)).foregroundStyle(t.secondary)
+            }
+            .buttonStyle(.plain).disabled(from == nil)
+            if !body.isEmpty {
+                Text(body).font(.system(size: 13)).foregroundStyle(t.text.opacity(0.8)).lineLimit(showSummary ? nil : 3)
+                Button(showSummary ? "Show less" : "Read the summary") { withAnimation(.snappy) { showSummary.toggle() } }
+                    .font(.system(size: 13, weight: .semibold)).foregroundStyle(appearance.accentText)
+            }
+        }
+        .padding(14)
+        .background(RoundedRectangle(cornerRadius: 18, style: .continuous).fill(t.raised.opacity(0.6)))
+    }
+}
+
+/// Picks which of the project's chats is on screen (shown once a project has more than one).
+struct ChatSwitcher: View {
+    let slug: String
+    @Environment(AppModel.self) private var model
+    @Environment(Appearance.self) private var appearance
+
+    var body: some View {
+        let current = model.currentChat(slug)
+        Menu {
+            ForEach(model.chats(slug)) { c in
+                Button { Task { await model.openChat(slug, c.id) } } label: {
+                    if c.id == model.chatKey(slug) { Label(c.title, systemImage: "checkmark") }
+                    else { Label(c.title, systemImage: c.isFork ? "arrow.triangle.branch" : "bubble.left") }
+                }
+            }
+        } label: {
+            HStack(spacing: 6) {
+                if current?.isFork == true { Image(systemName: "arrow.triangle.branch").font(.system(size: 12, weight: .semibold)) }
+                Text(current?.title ?? "First chat").font(.system(size: 13, weight: .semibold)).lineLimit(1)
+                Image(systemName: "chevron.down").font(.system(size: 10, weight: .bold))
+            }
+            .foregroundStyle(.primary)
+            .padding(.horizontal, 14).frame(height: 32)
+            .glassEffect(.regular.interactive(), in: Capsule())
+        }
+        .accessibilityLabel("Chats")
     }
 }
 

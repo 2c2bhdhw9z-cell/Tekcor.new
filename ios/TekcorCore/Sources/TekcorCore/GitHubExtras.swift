@@ -127,6 +127,11 @@ extension TekcorDataRepo {
         try await api.update(AppDataConfig.self, owner: owner, repo: Self.name, path: "projects/\(slug)/supabase.json", message: "tekcor: app data \(slug)", initial: AppDataConfig(), change: change)
     }
 
+    public func chats(_ slug: String) async throws -> ChatsFile {
+        guard let f = try await api.getFile(owner: owner, repo: Self.name, path: "projects/\(slug)/chats.json") else { return ChatsFile() }
+        return (try? JSONCoding.decoder.decode(ChatsFile.self, from: f.content)) ?? ChatsFile()
+    }
+
     /// A thread's messages from threads/<id>/<n>.jsonl, oldest first (chat history sync).
     public func thread(_ id: String) async throws -> [ChatMessage] {
         let files = try await api.listDirectory(owner: owner, repo: Self.name, path: "threads/\(id)")

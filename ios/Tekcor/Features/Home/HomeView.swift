@@ -125,7 +125,7 @@ struct HomeView: View {
     }
 
     private func lastLine(_ p: Project) -> String {
-        if let m = (model.threads[p.slug] ?? []).last(where: { $0.role == .owner }) { return m.text }
+        if let m = (model.threads[model.chatKey(p.slug)] ?? []).last(where: { $0.role == .owner }) { return m.text }
         return "\(p.mode.title) Build"
     }
 

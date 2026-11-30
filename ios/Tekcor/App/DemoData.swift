@@ -62,6 +62,21 @@ extension AppModel {
             ChatMessage(threadId: "club-scores", parentId: nil, role: .assistant, provenance: .agent,
                         text: "Got it. I've looked around and written a plan in five pieces, starting with the scoreboard."),
         ]
+        if LaunchOptions.screen == "workspace-continued" {
+            chatLists["club-scores"] = [
+                ChatThread(id: "club-scores", projectSlug: "club-scores", title: "First chat", continuedIn: "c2"),
+                ChatThread(id: "c2", projectSlug: "club-scores", title: "First chat (part 2)", continuedFrom: "club-scores",
+                           summary: "Goals: a five-a-side score app."),
+            ]
+            activeChat["club-scores"] = "c2"
+            threads["c2"] = [
+                ChatMessage(threadId: "c2", parentId: nil, role: .summary, provenance: .agent,
+                            text: "Continued from “First chat”.\n\nGoals and instructions: “Make an app for my five-a-side club to keep scores and player stats.” Decisions: scores first, then player pages; green buttons. Work done: scoreboard and the add-a-match form. Open items: player stats."),
+                ChatMessage(threadId: "c2", parentId: nil, role: .owner, provenance: .owner, text: "Now the player pages."),
+                ChatMessage(threadId: "c2", parentId: nil, role: .assistant, provenance: .agent,
+                            text: "Each player now has a page with goals, assists and matches played.", commitSha: "4be1c0a9d2"),
+            ]
+        }
         if let ps = roadmaps["club-scores"]?.milestones.first(where: { $0.status == .inProgress }) {
             var spec = SpecInfo(specSlug: "player-stats")
             spec.text = [

@@ -20,6 +20,8 @@ import { enabledFor, webApiTool, callWebApi, webApiIsWrite, McpClient, mcpToolSp
 import { MIGRATION_TOOL, writeMigration, isDestructive, dataLayout, migrationPrompt } from './features/migrations.js'
 import { exportZip, unpackZip, cloneForImport, commitImport, neutralise, type Unpacked } from './features/zip.js'
 import { scrub } from './security/scrub.js'
+import { withMain, titleFor, cleanHistory, forkBranch, FORK_BRANCH, type ChatsFile, type ChatEntry } from './features/chats.js'
+import { compact } from './ai/harness.js'
 
 const SLUG = /^[a-z0-9][a-z0-9-]{0,60}$/
 const OWNER = /^[A-Za-z0-9-]{1,39}$/
@@ -317,9 +319,23 @@ export function createApp(d: AppDeps): Handlers & { jobs: Map<string, RunningJob
     return id
   }
 
-  async function pushProject(slug: string) {
-    const br = owners.get(slug)?.branch
+  async function pushProject(slug: string, fork?: string) {
+    const br = fork ?? owners.get(slug)?.branch
     await git(projectDir(slug), ['push', '-q', 'origin', br ? `HEAD:refs/heads/${br}` : 'HEAD'], opt)
+  }
+
+  // ---- Chats: continue in a new chat, forks (rule 5, 43) ----
+  const chatsOf = async (slug: string): Promise<ChatsFile> =>
+    withMain(data ? await data.readJson<ChatsFile>(`projects/${slug}/chats.json`, { chats: [] }) : { chats: [] }, slug, isoNow(now()))
+  async function saveChats(slug: string, f: ChatsFile) {
+    if (!data) return
+    await data.apply({ kind: 'write_json', file: `projects/${slug}/chats.json`, value: f })
+    await data.save(`tekcor: chats ${slug}`, { force: true }).catch(() => undefined)
+  }
+  /** The git branch a chat builds on: a fork's own branch, or undefined for the app itself. */
+  async function forkOf(slug: string, threadId: string): Promise<string | undefined> {
+    const c = (await chatsOf(slug)).chats.find((x) => x.id === threadId)
+    return c && c.branch !== 'main' && FORK_BRANCH.test(c.branch) ? c.branch : undefined
   }
 
   async function syncPreview(slug: string, before?: string) {
@@ -333,7 +349,18 @@ export function createApp(d: AppDeps): Handlers & { jobs: Map<string, RunningJob
     d.previews?.url(slug) ? d.previews.run(slug, cmd) : 'Previews are not running for this project, so commands are skipped for now.'
 
   /** A Quick Build turn with the full context, as one commit (rules 23-24 for milestones). */
-  async function buildTurn(b: AiRequest & { message: string; history?: HMessage[]; milestoneId?: string; projectNotes?: string }, c: Parameters<Parameters<typeof startJob>[3]>[0], extraBrief?: string) {
+  async function buildTurn(b: AiRequest & { message: string; history?: HMessage[]; milestoneId?: string; projectNotes?: string; fork?: string }, c: Parameters<Parameters<typeof startJob>[3]>[0], extraBrief?: string) {
+    if (!b.fork) return buildTurnHere(b, c, extraBrief)
+    // A fork builds on its own branch, then the project goes back to the app's own branch.
+    const dir = projectDir(b.slug)
+    const home = await git(dir, ['rev-parse', '--abbrev-ref', 'HEAD'], opt)
+    await git(dir, ['fetch', '-q', 'origin', b.fork], opt)
+    await git(dir, ['checkout', '-q', '-B', b.fork, 'FETCH_HEAD'], opt)
+    try { return await buildTurnHere({ ...b, milestoneId: undefined }, c, extraBrief) }
+    finally { await git(dir, ['checkout', '-q', home], opt).catch(() => undefined) }
+  }
+
+  async function buildTurnHere(b: AiRequest & { message: string; history?: HMessage[]; milestoneId?: string; projectNotes?: string; fork?: string }, c: Parameters<Parameters<typeof startJob>[3]>[0], extraBrief?: string) {
     const dir = projectDir(b.slug)
     const rules = await fs.readFile(path.join(dir, '.tekcor', 'rules.md'), 'utf8').catch(() => '')
     const ctx = await turnContext(b.slug, b.message, b)
@@ -347,7 +374,7 @@ export function createApp(d: AppDeps): Handlers & { jobs: Map<string, RunningJob
       extraProtected: [...(extraBrief ? [extraBrief] : []), ...ctx.extraProtected], extraTools: ctx.extraTools, extraExecute: ctx.extraExecute, mustAsk: ctx.mustAsk,
     })
     await ctx.afterTurn()
-    if (r.commitSha) { await pushProject(b.slug); await syncPreview(b.slug, before) }
+    if (r.commitSha) { await pushProject(b.slug, b.fork); await syncPreview(b.slug, before) }
     if (b.milestoneId && r.commitSha) await saveRoadmap(b.slug, [{ op: 'commit', id: b.milestoneId, sha: r.commitSha }], `tekcor: milestone commit ${b.slug}`)
     return r
   }
@@ -434,12 +461,86 @@ export function createApp(d: AppDeps): Handlers & { jobs: Map<string, RunningJob
             b.images = images
           }
           const ms = b.milestoneId ? (await roadmapOf(b.slug)).milestones.find((x) => x.id === b.milestoneId) : undefined
-          const r = await buildTurn({ ...b, history: (b.history ?? []) as HMessage[] }, c, ms ? milestoneBrief(ms) : undefined)
+          const fork = await forkOf(b.slug, threadId)
+          const r = await buildTurn({ ...b, fork, history: (b.history ?? []) as HMessage[] }, c, ms && !fork ? milestoneBrief(ms) : undefined)
           const text = r.status === 'paused_cap' ? 'Paused: monthly cap reached. Raise the cap to carry on.' : r.text
           const replyId = await recordMessage(threadId, { parentId: ownerId, role: 'assistant', provenance: 'agent', text: text || 'Done.', commitSha: r.commitSha })
           return { status: r.status, text: r.text, message: r.status === 'paused_cap' ? text : undefined, commitSha: r.commitSha, costUsd: r.costUsd, threadId, replyId }
         })
         return { status: 202, body: { jobId: id } }
+      }
+
+      // ---- Chats ----
+      m = p.match(/^\/projects\/([a-z0-9-]+)\/chats$/)
+      if (method === 'GET' && m) return { status: 200, body: await chatsOf(m[1]) }
+
+      if (method === 'POST' && p === '/chats/continue') {
+        if (!SLUG.test(b.slug ?? '') || typeof b.capUsd !== 'number' || b.capUsd <= 0) return { status: 400, body: { error: 'bad request' } }
+        const slug = b.slug
+        const from = ID.test(b.fromThread ?? '') ? b.fromThread : slug
+        const f = await chatsOf(slug)
+        const old: ChatEntry = f.chats.find((x) => x.id === from) ?? { id: from, project_slug: slug, title: 'Chat', branch: 'main', created_at: isoNow(now()) }
+        const hist = cleanHistory(b.history)
+        let summary = ''
+        if (hist.length) {
+          const { model, cheap } = models(b)
+          const budget = await budgetFor(b)
+          // keep=1 with a closing marker: everything the owner and AI said goes into the summary.
+          const c = await compact([...hist, { role: 'user', provenance: 'owner', text: '(continue in a new chat)' }], cheap ?? model, model, budget, 1)
+          if (!c.summary) return { status: 502, body: { error: "tekcor couldn't sum up this chat. Try again.", detail: budget.cap !== null && budget.spent >= budget.cap ? 'The monthly cap is reached.' : 'The summing-up model gave no answer.' } }
+          summary = c.summary
+          if (data) await data.apply({ kind: 'usage', month: monthKey(new Date(now()), b.timeZone ?? 'America/New_York'), entry: { at: isoNow(now()), job: 'continue-chat', model: (cheap ?? model).id, usd: c.usd, approximate: false } })
+        }
+        const id = randomUUID()
+        const title = titleFor(f, old.title.replace(/ \(part \d+\)$/, ''), 'continued')
+        const entry: ChatEntry = { id, project_slug: slug, title, milestone_id: old.milestone_id ?? (ID.test(b.milestoneId ?? '') ? b.milestoneId : null), continued_from: from, branch: old.branch, summary, created_at: isoNow(now()) }
+        const chats = f.chats.some((x) => x.id === from) ? f.chats : [...f.chats, old]
+        await saveChats(slug, { chats: [...chats.map((x) => x.id === from ? { ...x, continued_in: id } : x), entry] })
+        await recordMessage(id, { role: 'summary', provenance: 'agent', text: `Continued from “${old.title}”.${summary ? `\n\n${summary}` : ''}` })
+        await recordMessage(from, { role: 'system', provenance: 'agent', text: `Continued in “${title}”.` })
+        if (entry.milestone_id) await saveRoadmap(slug, [{ op: 'thread', id: entry.milestone_id, thread_id: id }], `tekcor: milestone chat ${slug}`)
+        if (data) await data.save(`tekcor: continue chat ${slug}`, { force: true }).catch(() => undefined)
+        return { status: 200, body: { threadId: id, title, summary, chat: entry } }
+      }
+
+      if (method === 'POST' && p === '/chats/fork') {
+        if (!SLUG.test(b.slug ?? '') || !Array.isArray(b.messages) || !b.messages.length || b.messages.length > 400) return { status: 400, body: { error: 'bad request' } }
+        const slug = b.slug
+        const o = owners.get(slug)
+        if (!o) return { status: 409, body: { error: 'Open the project first.' } }
+        const from = ID.test(b.fromThread ?? '') ? b.fromThread : slug
+        const f = await chatsOf(slug)
+        const old: ChatEntry = f.chats.find((x) => x.id === from) ?? { id: from, project_slug: slug, title: 'Chat', branch: 'main', created_at: isoNow(now()) }
+        const id = randomUUID()
+        const dir = projectDir(slug)
+        let branch = 'main'
+        let note = ''
+        if (o.branch) {
+          note = 'This project is kept inside tekcor-data, so this fork shares the app with its other chats.'
+        } else {
+          // The app as it was at the message the fork starts from.
+          const at = typeof b.at === 'string' && !Number.isNaN(Date.parse(b.at)) ? new Date(b.at).toISOString() : isoNow(now())
+          let base = 'HEAD'
+          if (old.branch !== 'main' && FORK_BRANCH.test(old.branch)) { await git(dir, ['fetch', '-q', 'origin', old.branch], opt); base = 'FETCH_HEAD' }
+          let sha = await git(dir, ['rev-list', '-1', `--before=${at}`, base], opt).catch(() => '')
+          if (!sha) sha = (await git(dir, ['rev-list', '--max-parents=0', base], opt)).split('\n').pop() ?? ''
+          if (!/^[0-9a-f]{40}$/.test(sha)) return { status: 500, body: { error: "tekcor couldn't find the app's state at that message.", detail: sha } }
+          branch = forkBranch(id)
+          await git(dir, ['push', '-q', 'origin', `${sha}:refs/heads/${branch}`], opt)
+        }
+        let parent: string | undefined
+        for (const raw of b.messages) {
+          const role = raw?.role === 'owner' || raw?.role === 'assistant' || raw?.role === 'summary' ? raw.role : undefined
+          const text = String(raw?.text ?? '').slice(0, 40_000)
+          if (!role || !text) continue
+          parent = await recordMessage(id, { parentId: parent ?? null, role, provenance: role === 'owner' ? 'owner' : 'agent', text, commitSha: /^[0-9a-f]{7,40}$/.test(raw?.commitSha ?? '') ? raw.commitSha : undefined })
+        }
+        const title = titleFor(f, old.title, 'fork')
+        await recordMessage(id, { parentId: parent ?? null, role: 'system', provenance: 'agent', text: `Forked from “${old.title}”.${branch !== 'main' ? ' Changes made here stay in this fork.' : ` ${note}`}` })
+        const entry: ChatEntry = { id, project_slug: slug, title, forked_from: from, branch, created_at: isoNow(now()) }
+        const chats = f.chats.some((x) => x.id === from) ? f.chats : [...f.chats, old]
+        await saveChats(slug, { chats: [...chats, entry] })
+        return { status: 200, body: { threadId: id, title, branch, note, chat: entry } }
       }
 
       // ---- Roadmap planning (step 4) ----

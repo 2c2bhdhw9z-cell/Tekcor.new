@@ -27,6 +27,7 @@ final class ScreenshotTests: XCTestCase {
         ("21-composer-photos", ["-screen", "workspace-photos"]),
         ("22-model-picker", ["-screen", "workspace-models"]),
         ("23-new-milestone", ["-screen", "roadmap-new"]),
+        ("24-continued-chat", ["-screen", "workspace-continued"]),
     ]
 
     override func setUp() { continueAfterFailure = true }

@@ -208,12 +208,30 @@ public struct ChatThread: Codable, Equatable, Identifiable, Hashable, Sendable {
     public var continuedIn: String?
     public var branch: String
     public var createdAt: Date
+    /// The chat this one was forked from (its own copy of the app lives on `branch`).
+    public var forkedFrom: String?
+    /// The carried-over summary of the chat this one continues.
+    public var summary: String?
 
     public init(id: String = UUID().uuidString.lowercased(), projectSlug: String, title: String,
                 milestoneId: String? = nil, continuedFrom: String? = nil, continuedIn: String? = nil,
-                branch: String = "main", createdAt: Date = Date()) {
+                branch: String = "main", createdAt: Date = Date(), forkedFrom: String? = nil, summary: String? = nil) {
         self.id = id; self.projectSlug = projectSlug; self.title = title; self.milestoneId = milestoneId
         self.continuedFrom = continuedFrom; self.continuedIn = continuedIn; self.branch = branch; self.createdAt = createdAt
+        self.forkedFrom = forkedFrom; self.summary = summary
+    }
+
+    public var isFork: Bool { forkedFrom != nil }
+}
+
+/// projects/<slug>/chats.json: every chat of a project. The first chat's id is the project slug.
+public struct ChatsFile: Codable, Equatable, Sendable {
+    public var chats: [ChatThread]
+    public init(chats: [ChatThread] = []) { self.chats = chats }
+
+    /// Always lists the first chat, so a project that never continued still has one.
+    public func withFirst(_ slug: String) -> [ChatThread] {
+        chats.contains { $0.id == slug } ? chats : [ChatThread(id: slug, projectSlug: slug, title: "First chat")] + chats
     }
 }
 

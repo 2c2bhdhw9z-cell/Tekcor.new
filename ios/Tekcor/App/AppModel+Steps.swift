@@ -337,12 +337,111 @@ extension AppModel {
 
     func loadThread(_ slug: String) async {
         guard !demo, let repo = dataRepo else { return }
-        if let lines = try? await repo.thread(slug), !lines.isEmpty {
-            let local = threads[slug] ?? []
+        if let f = try? await repo.chats(slug) { chatLists[slug] = f.withFirst(slug) }
+        let key = chatKey(slug)
+        if let lines = try? await repo.thread(key), !lines.isEmpty {
+            let local = threads[key] ?? []
             let known = Set(lines.map(\.text))
             // Keep messages typed on this phone that haven't reached tekcor-data yet.
-            threads[slug] = lines + local.filter { !known.contains($0.text) && $0.createdAt > (lines.last?.createdAt ?? .distantPast) }
+            threads[key] = lines + local.filter { !known.contains($0.text) && $0.createdAt > (lines.last?.createdAt ?? .distantPast) }
         }
+    }
+
+    // MARK: Chats: switch, continue in a new chat, fork, go back to a message
+
+    func openChat(_ slug: String, _ id: String) async {
+        activeChat[slug] = id == slug ? nil : id
+        await loadThread(slug)
+    }
+
+    private func chatHistory(_ key: String) -> [[String: String]] {
+        (threads[key] ?? []).compactMap { m in
+            switch m.role {
+            case .owner: return ["role": "user", "content": m.text]
+            case .assistant, .summary: return ["role": "assistant", "content": m.text]
+            default: return nil
+            }
+        }
+    }
+
+    /// Sums this chat up (cheap model) and opens a fresh chat that starts from that summary.
+    func continueInNewChat(_ slug: String) async -> Bool {
+        guard !demo else { return false }
+        guard let cap = settings.monthlyCapUsd else { problem = FriendlyError("Set your monthly cap first.", action: "OK"); return false }
+        guard await buildComputer.ensureReady(self) else { return false }
+        let key = chatKey(slug)
+        busy = true; defer { busy = false }
+        do {
+            try await ensureOpen(slug)
+            var body: [String: Any] = ["slug": slug, "fromThread": key, "history": chatHistory(key), "capUsd": cap,
+                                       "spentUsd": spentThisMonth, "timeZone": settings.timeZone]
+            if let c = modelPayload(settings.cheapModel) { body["cheap"] = c }
+            if let m = modelPayload(settings.builderModel) { body["model"] = m; body["connection"] = connection(for: settings.builderModel) }
+            let r = try await buildComputer.call("POST", "/chats/continue", body)
+            guard let id = r["threadId"] as? String else { return false }
+            let title = r["title"] as? String ?? "New chat"
+            var old = threads[key] ?? []
+            old.append(ChatMessage(threadId: key, parentId: old.last?.id, role: .system, provenance: .agent, text: "Continued in “\(title)”."))
+            threads[key] = old
+            let from = currentChat(slug)?.title ?? "First chat"
+            threads[id] = [ChatMessage(threadId: id, parentId: nil, role: .summary, provenance: .agent,
+                                       text: "Continued from “\(from)”.\n\n\(r["summary"] as? String ?? "")")]
+            var list = chats(slug)
+            if let i = list.firstIndex(where: { $0.id == key }) { list[i].continuedIn = id }
+            list.append(ChatThread(id: id, projectSlug: slug, title: title, milestoneId: currentChat(slug)?.milestoneId,
+                                   continuedFrom: key, branch: currentChat(slug)?.branch ?? "main", summary: r["summary"] as? String))
+            chatLists[slug] = list
+            activeChat[slug] = id
+            return true
+        } catch { show(error); return false }
+    }
+
+    /// A new chat with this chat's messages up to `message`, and its own copy of the app as it was then.
+    func forkChat(_ slug: String, from message: ChatMessage) async {
+        guard !demo, await buildComputer.ensureReady(self) else { return }
+        let key = chatKey(slug)
+        let all = threads[key] ?? []
+        guard let end = all.firstIndex(where: { $0.id == message.id }) else { return }
+        let copied = Array(all[...end]).filter { [.owner, .assistant, .summary].contains($0.role) }
+        busy = true; defer { busy = false }
+        do {
+            try await ensureOpen(slug)
+            let msgs: [[String: Any]] = copied.map { m in
+                var d: [String: Any] = ["role": m.role.rawValue, "text": m.text]
+                if let c = m.commitSha { d["commitSha"] = c }
+                return d
+            }
+            let r = try await buildComputer.call("POST", "/chats/fork", ["slug": slug, "fromThread": key, "messages": msgs,
+                                                                         "at": ISO8601DateFormatter().string(from: message.createdAt.addingTimeInterval(1))])
+            guard let id = r["threadId"] as? String else { return }
+            let title = r["title"] as? String ?? "Fork"
+            let branch = r["branch"] as? String ?? "main"
+            let from = currentChat(slug)?.title ?? "First chat"
+            threads[id] = copied.map { var c = $0; c.threadId = id; return c } + [
+                ChatMessage(threadId: id, parentId: copied.last?.id, role: .system, provenance: .agent,
+                            text: "Forked from “\(from)”." + (branch == "main" ? " \(r["note"] as? String ?? "")" : " Changes made here stay in this fork."))]
+            var list = chats(slug)
+            list.append(ChatThread(id: id, projectSlug: slug, title: title, branch: branch, forkedFrom: key))
+            chatLists[slug] = list
+            activeChat[slug] = id
+        } catch { show(error) }
+    }
+
+    /// Puts the app's files back as they were at that reply (a new checkpoint, so it can be undone the same way).
+    func goBack(_ slug: String, to message: ChatMessage) async {
+        guard !demo, let sha = message.commitSha else { return }
+        guard await buildComputer.ensureReady(self) else { return }
+        do {
+            try await ensureOpen(slug)
+            let r = try await buildComputer.call("POST", "/projects/\(slug)/restore", ["sha": sha])
+            let new = (r["sha"] as? String).map { String($0.prefix(7)) } ?? ""
+            let key = chatKey(slug)
+            var list = threads[key] ?? []
+            list.append(ChatMessage(threadId: key, parentId: list.last?.id, role: .system, provenance: .agent,
+                                    text: "Went back to the app as it was at checkpoint \(sha.prefix(7)). Saved as checkpoint \(new).", commitSha: r["sha"] as? String))
+            threads[key] = list
+            jobTick[slug, default: 0] += 1
+        } catch { show(error) }
     }
 
     // MARK: Step 6: apps that remember things (Supabase)

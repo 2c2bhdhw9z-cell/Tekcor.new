@@ -32,7 +32,10 @@ final class AppModel {
     var settings = Settings()
     var projects = ProjectsIndex()
     var roadmaps: [String: Roadmap] = [:]
-    var threads: [String: [ChatMessage]] = [:]
+    var threads: [String: [ChatMessage]] = [:]   // keyed by chat (thread) id; a project's first chat id is its slug
+    var chatLists: [String: [ChatThread]] = [:]   // slug -> its chats
+    var activeChat: [String: String] = [:]        // slug -> the chat on screen
+    var jobThreads: [String: String] = [:]        // job id -> the chat it answers in
     var spentThisMonth: Double = 0
     var problem: FriendlyError?
     var pendingUndo: PendingUndo?
@@ -309,11 +312,20 @@ final class AppModel {
 
     // MARK: Chat (local until the build computer is connected)
 
-    func addLocalMessage(_ text: String, to slug: String) {
-        var list = threads[slug] ?? []
-        list.append(ChatMessage(threadId: slug, parentId: list.last?.id, role: .owner, provenance: .owner,
-                                text: SecretScrubber.scrub(text)))
-        threads[slug] = list
+    /// The chat on screen for a project (its first chat until another is opened).
+    func chatKey(_ slug: String) -> String { activeChat[slug] ?? slug }
+    func chats(_ slug: String) -> [ChatThread] { chatLists[slug] ?? [ChatThread(id: slug, projectSlug: slug, title: "First chat")] }
+    func currentChat(_ slug: String) -> ChatThread? { chats(slug).first { $0.id == chatKey(slug) } }
+
+    @discardableResult
+    func addLocalMessage(_ text: String, to slug: String, thread: String? = nil) -> ChatMessage {
+        let key = thread ?? chatKey(slug)
+        var list = threads[key] ?? []
+        let m = ChatMessage(threadId: key, parentId: list.last?.id, role: .owner, provenance: .owner,
+                            text: SecretScrubber.scrub(text))
+        list.append(m)
+        threads[key] = list
+        return m
     }
 
 
@@ -325,13 +337,18 @@ final class AppModel {
         var clean = text.trimmingCharacters(in: .whitespacesAndNewlines)
         if clean.isEmpty, !images.isEmpty { clean = images.count == 1 ? "(photo)" : "(\(images.count) photos)" }
         guard !clean.isEmpty, projects.projects.contains(where: { $0.slug == slug }) else { return }
-        addLocalMessage(images.isEmpty ? clean : "\(clean)\n📎 \(images.count) photo\(images.count == 1 ? "" : "s")", to: slug)
+        let key = chatKey(slug)
+        let mine = addLocalMessage(images.isEmpty ? clean : "\(clean)\n📎 \(images.count) photo\(images.count == 1 ? "" : "s")", to: slug)
         if demo { return }
-        await deliver(PendingSend(text: clean, milestoneId: milestoneId, skill: skill, images: images), slug: slug)
+        await deliver(PendingSend(text: clean, milestoneId: currentChat(slug)?.isFork == true ? nil : milestoneId, skill: skill, images: images,
+                                  threadId: key, messageId: mine.id, parentId: mine.parentId), slug: slug)
     }
 
     /// A request waiting for the build computer; sent as soon as it's up (no setup steps for the owner).
-    struct PendingSend: Equatable { var text: String; var milestoneId: String?; var skill: String?; var images: [Data] = [] }
+    struct PendingSend: Equatable {
+        var text: String; var milestoneId: String?; var skill: String?; var images: [Data] = []
+        var threadId: String? = nil; var messageId: String? = nil; var parentId: String? = nil
+    }
 
     /// Sets the build computer up if needed (progress shows in the chat), then sends.
     func deliver(_ send: PendingSend, slug: String) async {
@@ -340,12 +357,14 @@ final class AppModel {
         let bc = buildComputer
         guard await bc.ensureReady(self) else { pendingSends[slug] = send; return }
         pendingSends[slug] = nil
-        var prior = threads[slug] ?? []
+        let key = send.threadId ?? chatKey(slug)
+        var prior = threads[key] ?? []
         if prior.last?.role == .owner, prior.last?.text.hasPrefix(SecretScrubber.scrub(send.text)) == true { prior.removeLast() }
         let history = prior.suffix(30).compactMap { m -> [String: String]? in
             switch m.role {
             case .owner: return ["role": "user", "content": m.text]
             case .assistant: return ["role": "assistant", "content": m.text]
+            case .summary: return ["role": "user", "content": "Summary of the chat this one continues (drafted by the assistant):\n\(m.text)"]
             default: return nil
             }
         }
@@ -360,13 +379,16 @@ final class AppModel {
                 "slug": slug, "message": send.text, "capUsd": cap, "spentUsd": spentThisMonth,
                 "timeZone": settings.timeZone, "askFirst": settings.runMode == .askFirst, "history": history,
             ]
+            body["threadId"] = key
+            if let id = send.messageId { body["messageId"] = id }
+            if let id = send.parentId { body["parentId"] = id }
             if let m = send.milestoneId { body["milestoneId"] = m }
             if let s = send.skill { body["skill"] = s }
             if !send.images.isEmpty { body["images"] = send.images.map { ["mime": "image/jpeg", "b64": $0.base64EncodedString()] } }
             if let m = modelPayload(settings.builderModel) { body["model"] = m; body["connection"] = connection(for: settings.builderModel) }
             if let c = modelPayload(settings.cheapModel) { body["cheap"] = c }
             let r = try await bc.call("POST", "/quick-build", body)
-            if let job = r["jobId"] as? String { bc.runningJob[slug] = job }
+            if let job = r["jobId"] as? String { bc.runningJob[slug] = job; jobThreads[job] = key }
         } catch {
             show(error)
         }
@@ -386,12 +408,14 @@ final class AppModel {
 
     /// Called by the build computer when a change finishes or fails.
     func finishChat(slug: String, event: WorkerEvent) {
-        var list = threads[slug] ?? []
+        let key = event.threadId ?? jobThreads.removeValue(forKey: event.jobId) ?? chatKey(slug)
+        jobThreads[event.jobId] = nil
+        var list = threads[key] ?? []
         var text = event.text
         if let sha = event.commitSha { text += "\n\nSaved as a checkpoint (\(sha.prefix(7)))." }
-        list.append(ChatMessage(threadId: slug, parentId: list.last?.id, role: .assistant, provenance: .agent,
+        list.append(ChatMessage(id: event.replyId ?? UUID().uuidString.lowercased(), threadId: key, parentId: list.last?.id, role: .assistant, provenance: .agent,
                                 text: SecretScrubber.scrub(text), commitSha: event.commitSha))
-        threads[slug] = list
+        threads[key] = list
         if let c = event.costUsd { spentThisMonth += c }
         jobTick[slug, default: 0] += 1
         Task { await self.afterJob(slug) }

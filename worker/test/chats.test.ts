@@ -1,0 +1,39 @@
+import { describe, it, expect } from 'vitest'
+import { execFileSync } from 'node:child_process'
+import { startApp, scripted, money, show, env } from './helpers.js'
+
+describe('chats', () => {
+  it('continue in a new chat carries a summary, links both chats and records the cost', async () => {
+    const t = await startApp({ model: () => scripted([() => ({ text: 'Goals: a score app.\nDecisions: green buttons.' })]) })
+    const r = await t.call('POST', '/chats/continue', { slug: 'demo', fromThread: 'demo', history: [{ role: 'user', content: 'Make a score app' }, { role: 'assistant', content: 'Built it.' }], ...money })
+    expect(r.status).toBe(200)
+    expect(r.body.summary).toMatch(/green buttons/)
+    const list = await t.call('GET', '/projects/demo/chats')
+    const first = list.body.chats.find((c: any) => c.id === 'demo')
+    const next = list.body.chats.find((c: any) => c.id === r.body.threadId)
+    expect(first.continued_in).toBe(r.body.threadId)
+    expect(next.continued_from).toBe('demo')
+    const thread = show(t.dataBare, `HEAD:threads/${r.body.threadId}/1.jsonl`)
+    expect(thread).toMatch(/Continued from/)
+    expect(show(t.dataBare, 'HEAD:threads/demo/1.jsonl')).toMatch(/Continued in/)
+    t.close()
+  })
+
+  it('a fork gets its own copy of the app; building there never touches the main app', async () => {
+    const t = await startApp({ model: () => scripted([
+      () => ({ calls: [{ name: 'write_file', input: { path: 'fork.txt', content: 'only in the fork\n' } }] }),
+      () => ({ text: 'Added it in the fork.' }),
+    ]) })
+    const r = await t.call('POST', '/chats/fork', { slug: 'demo', fromThread: 'demo', at: new Date().toISOString(), messages: [{ role: 'owner', text: 'Make a score app' }, { role: 'assistant', text: 'Built it.' }] })
+    expect(r.status).toBe(200)
+    expect(r.body.branch).toMatch(/^tekcor-fork-/)
+    const q = await t.call('POST', '/quick-build', { slug: 'demo', threadId: r.body.threadId, message: 'add fork.txt', ...money })
+    const done = await t.waitFor(q.body.jobId)
+    expect(done.type).toBe('done')
+    expect(show(t.projBare, `${r.body.branch}:fork.txt`)).toContain('only in the fork')
+    expect(() => show(t.projBare, 'main:fork.txt')).toThrow()
+    const head = execFileSync('git', ['rev-parse', '--abbrev-ref', 'HEAD'], { cwd: `${t.root}/bc/projects/demo`, env }).toString().trim()
+    expect(head).toBe('main')
+    t.close()
+  })
+})
