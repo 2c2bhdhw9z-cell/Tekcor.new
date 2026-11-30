@@ -1,0 +1,113 @@
+import { generateText, jsonSchema, tool, type ModelMessage, type LanguageModel } from 'ai'
+import { createAnthropic } from '@ai-sdk/anthropic'
+import { createOpenAI } from '@ai-sdk/openai'
+import { createGoogleGenerativeAI } from '@ai-sdk/google'
+import type { HMessage, ModelClient, StepResult } from './harness.js'
+import type { Price } from './spending.js'
+import type { ToolSpec } from './tools.js'
+import { checkPublicHttps } from '../security/urls.js'
+
+/** Rule 10: a connection is a preset or custom, with a protocol and a base URL. */
+export interface Connection {
+  id: string
+  preset: 'oneprovider' | 'openrouter' | 'anthropic' | 'openai' | 'google' | 'custom'
+  protocol: 'anthropic' | 'openai' | 'google'
+  baseURL: string
+}
+
+export const ONEPROVIDER_ANTHROPIC: Connection = { id: 'oneprovider', preset: 'oneprovider', protocol: 'anthropic', baseURL: 'https://api.oneprovider.dev/v1' }
+export const ONEPROVIDER_OPENAI: Connection = { id: 'oneprovider-openai', preset: 'oneprovider', protocol: 'openai', baseURL: 'https://api.oneprovider.dev/v1' }
+
+/**
+ * The key is NOT here. On E2B the egress proxy adds it to every request to the AI host (rule 1),
+ * so the SDK gets a placeholder that the proxy replaces.
+ */
+const PLACEHOLDER_KEY = 'injected-by-e2b-egress-proxy'
+
+export function languageModel(c: Connection, modelId: string, apiKey = process.env.TEKCOR_DEV_AI_KEY ?? PLACEHOLDER_KEY): LanguageModel {
+  const bad = checkPublicHttps(c.baseURL)
+  if (bad) throw new Error(`connection ${c.id}: ${bad}`)
+  switch (c.protocol) {
+    case 'anthropic': return createAnthropic({ baseURL: c.baseURL, apiKey })(modelId)
+    case 'openai': return createOpenAI({ baseURL: c.baseURL, apiKey }).chat(modelId)
+    case 'google': return createGoogleGenerativeAI({ baseURL: c.baseURL, apiKey })(modelId)
+  }
+}
+
+export function toModelMessages(history: HMessage[]): ModelMessage[] {
+  const out: ModelMessage[] = []
+  for (const m of history) {
+    if (m.role === 'user') out.push({ role: 'user', content: m.text })
+    else if (m.role === 'assistant') {
+      const parts: any[] = []
+      if (m.text) parts.push({ type: 'text', text: m.text })
+      for (const c of m.toolCalls ?? []) parts.push({ type: 'tool-call', toolCallId: c.id, toolName: c.name, input: c.input })
+      out.push({ role: 'assistant', content: parts.length ? parts : '' } as ModelMessage)
+    } else {
+      out.push({ role: 'tool', content: [{ type: 'tool-result', toolCallId: m.toolCallId, toolName: m.toolName, output: { type: m.isError ? 'error-text' : 'text', value: m.result } }] } as ModelMessage)
+    }
+  }
+  return out
+}
+
+/** Tools are given to the model without execute, so the harness runs (and checks) every call itself. */
+function sdkTools(tools: ToolSpec[]) {
+  return Object.fromEntries(tools.map((t) => [t.name, tool({ description: t.description, inputSchema: jsonSchema(t.input as any) })]))
+}
+
+export function aiSdkClient(c: Connection, modelId: string, price: Price, contextWindow?: number): ModelClient {
+  const model = languageModel(c, modelId)
+  return {
+    id: modelId,
+    price,
+    contextWindow,
+    async step({ system, messages, tools, maxTokens }): Promise<StepResult> {
+      const r = await generateText({
+        model,
+        system,
+        messages: toModelMessages(messages),
+        tools: tools.length ? sdkTools(tools) : undefined,
+        maxOutputTokens: maxTokens,
+        maxRetries: 1,
+      })
+      const u = r.usage
+      return {
+        text: r.text,
+        toolCalls: r.toolCalls.map((tc: any) => ({ id: tc.toolCallId, name: tc.toolName, input: tc.input })),
+        usage: {
+          input: u.inputTokenDetails?.noCacheTokens ?? u.inputTokens ?? 0,
+          output: u.outputTokens ?? 0,
+          cacheRead: u.inputTokenDetails?.cacheReadTokens ?? 0,
+          cacheWrite: u.inputTokenDetails?.cacheWriteTokens ?? 0,
+        },
+        finish: r.finishReason === 'tool-calls' ? 'tool_calls' : r.finishReason === 'length' ? 'length' : 'stop',
+      }
+    },
+  }
+}
+
+/** Rule 56: OneProvider's errors told apart. */
+export type ProviderProblem = 'balance_empty' | 'rate_limited' | 'key_expired' | 'key_invalid' | 'other'
+
+export function classifyProviderError(status: number, body: any, headers: Record<string, string> = {}): ProviderProblem {
+  const h = Object.fromEntries(Object.entries(headers).map(([k, v]) => [k.toLowerCase(), v]))
+  const err = body?.error ?? {}
+  if (status === 429) {
+    if (err.type === 'insufficient_balance' || err.code === 'insufficient_quota' || h['x-should-retry'] === 'false') return 'balance_empty'
+    return 'rate_limited'
+  }
+  if (status === 403 && String(err.message ?? '').toLowerCase().includes('expired')) return 'key_expired'
+  if (status === 401) return 'key_invalid'
+  return 'other'
+}
+
+export const PLAIN_PROBLEM: Record<ProviderProblem, string> = {
+  balance_empty: 'Your OneProvider balance is empty. Top it up, then tap Carry on.',
+  rate_limited: 'OneProvider asked tekcor to wait a moment. It will try again by itself.',
+  key_expired: 'Your OneProvider key has expired. Extend it in OneProvider\'s cabinet or paste a new one.',
+  key_invalid: 'OneProvider didn\'t accept the key. If you just changed it, open tekcor so it can update the locked copy.',
+  other: 'The AI service had a problem. tekcor will try once more.',
+}
+
+/** Rule 13: roles. */
+export interface Roles { planner: string; builder: string; cheap: string; image?: string; fallback?: string }

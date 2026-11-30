@@ -1,15 +1,15 @@
 {
-  "name": "worker",
+  "name": "tekcor-worker",
   "version": "1.0.0",
-  "description": "",
-  "main": "index.js",
+  "description": "tekcor build computer: runs on E2B, talks to the AI, saves to GitHub.",
   "scripts": {
-    "test": "echo \"Error: no test specified\" && exit 1"
+    "build": "tsc -p .",
+    "typecheck": "tsc -p . --noEmit",
+    "test": "vitest run",
+    "start": "node dist/server.js"
   },
-  "keywords": [],
-  "author": "",
-  "license": "ISC",
-  "type": "commonjs",
+  "license": "UNLICENSED",
+  "type": "module",
   "dependencies": {
     "@ai-sdk/anthropic": "4.0.111",
     "@ai-sdk/google": "4.0.128",
@@ -26,5 +26,9 @@
     "tsx": "4.23.15",
     "typescript": "7.0.2",
     "vitest": "5.1.2"
+  },
+  "private": true,
+  "engines": {
+    "node": ">=24"
   }
 }
