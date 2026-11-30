@@ -194,9 +194,18 @@ public struct E2BAPI: Sendable {
     }
 
     public func secretNames() async throws -> [String] {
-        let r = try await call("GET", "/secrets?limit=100")
+        // 100 a page (E2B's maximum); X-Next-Token points at the next page.
         struct S: Decodable { var name: String }
-        return ((try? JSONDecoder().decode([S].self, from: r.body)) ?? []).map(\.name)
+        var names: [String] = [], next: String? = nil, pages = 0
+        repeat {
+            var path = "/secrets?limit=100"
+            if let next { path += "&nextToken=\(next.addingPercentEncoding(withAllowedCharacters: .alphanumerics) ?? next)" }
+            let r = try await call("GET", path)
+            names += ((try? JSONDecoder().decode([S].self, from: r.body)) ?? []).map(\.name)
+            next = r.headers["x-next-token"].flatMap { $0.isEmpty ? nil : $0 }
+            pages += 1
+        } while next != nil && pages < 50
+        return names
     }
 
     /// Create the secret, or append a new version if it exists (Secret.update).

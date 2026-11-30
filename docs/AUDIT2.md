@@ -29,6 +29,9 @@ Branch `grok-build`. "Fixed" means changed in code and CI "Build iOS" is green o
 ## Files tab
 - File paths weren't encoded, so a name with # or ? broke reading or saving it. **Fixed 23cff4f**.
 
+## Keys / build computer setup
+- Locked keys list read only the first 100 from E2B. **Fixed (this commit)**: follows E2B's next-page token (checked against E2B's published API spec; test added).
+
 ## Solid estimate
 About 60% genuinely solid: the screens build, pass tests and look right in CI screenshots, but almost nothing has run against real GitHub/OneProvider/build-computer accounts from a phone.
 

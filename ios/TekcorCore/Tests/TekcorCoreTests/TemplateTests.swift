@@ -78,3 +78,23 @@ actor LineBox {
     var all: [String] = []
     func add(_ s: String) { all.append(s) }
 }
+
+final class FakeSecrets: HTTPTransport, @unchecked Sendable {
+    var paths: [String] = []
+    func send(_ request: URLRequest) async throws -> HTTPResponse {
+        let q = request.url!.query ?? ""
+        paths.append(q)
+        let page = q.contains("nextToken=p2") ? 2 : 1
+        let names = (0..<(page == 1 ? 100 : 3)).map { ["name": "s\(page)-\($0)"] }
+        return HTTPResponse(status: 200, headers: page == 1 ? ["X-Next-Token": "p2"] : [:], body: try! JSONSerialization.data(withJSONObject: names))
+    }
+}
+
+final class SecretPagingTests: XCTestCase {
+    func testSecretNamesFollowsNextToken() async throws {
+        let fake = FakeSecrets()
+        let names = try await E2BAPI(apiKey: "k", transport: fake).secretNames()
+        XCTAssertEqual(names.count, 103)
+        XCTAssertEqual(fake.paths.count, 2)
+    }
+}
