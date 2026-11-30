@@ -119,3 +119,22 @@ public struct GitHubDeviceFlow: Sendable {
         return t
     }
 }
+
+/// Checks what the owner pasted into the GitHub App Client ID field before device flow starts.
+public enum GitHubClientID {
+    public static let fingerprintMessage = "That's a private key fingerprint, not the Client ID. The Client ID is near the top of the app's page and starts with Iv."
+
+    /// Trimmed value, or a plain-English problem.
+    public static func validate(_ raw: String) -> Result<String, FriendlyError> {
+        let clean = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+        if clean.isEmpty { return .failure(FriendlyError("Paste the Client ID first.", action: "OK")) }
+        if clean.uppercased().hasPrefix("SHA256:") { return .failure(FriendlyError(fingerprintMessage, action: "OK")) }
+        if !clean.hasPrefix("Iv") {
+            return .failure(FriendlyError("That doesn't look like a GitHub App Client ID. It's near the top of the app's page and starts with Iv.", action: "OK"))
+        }
+        if clean.contains(where: { $0.isWhitespace }) || clean.count > 40 {
+            return .failure(FriendlyError("The Client ID is one short word starting with Iv, with no spaces.", action: "OK"))
+        }
+        return .success(clean)
+    }
+}

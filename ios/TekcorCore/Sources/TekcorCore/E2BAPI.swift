@@ -49,17 +49,22 @@ public struct BuildComputerNetwork: Sendable {
     public var aiHosts: [String]
     public var integrationHosts: [String]
     public var integrationSecrets: [IntegrationSecret]
+    public var previewHosts: [String]
 
-    public init(aiHosts: [String] = ["api.oneprovider.dev"], integrationHosts: [String] = [], integrationSecrets: [IntegrationSecret] = []) {
+    public init(aiHosts: [String] = ["api.oneprovider.dev"], integrationHosts: [String] = [], integrationSecrets: [IntegrationSecret] = [],
+                previewHosts: [String] = []) {
         self.aiHosts = aiHosts; self.integrationHosts = integrationHosts; self.integrationSecrets = integrationSecrets
+        self.previewHosts = previewHosts.filter { !$0.contains("*") }
     }
 
     static func fill(_ name: String) -> String { "${e2b.secrets.\(name)}" }
 
     public var allowOut: [String] {
-        var hosts = aiHosts + ["github.com", "api.github.com", "uploads.github.com", "api.e2b.app", "registry.npmjs.org",
-                          // Preview computers' agents (8081-<id>.e2b.app) and canvas file downloads (signed URLs, no key).
-                          "*.e2b.app", "objects.githubusercontent.com", "release-assets.githubusercontent.com"]
+        var hosts = aiHosts + ["github.com", "api.github.com", "uploads.github.com", "api.e2b.app",
+                          // Canvas file downloads redirect to signed URLs (no key is sent there).
+                          "objects.githubusercontent.com", "release-assets.githubusercontent.com"]
+        // Never a *.e2b.app wildcard: each preview's own agent host is added when it exists (rule 2).
+        hosts += previewHosts
         hosts += integrationHosts + integrationSecrets.map(\.host)
         var seen = Set<String>()
         return hosts.map { $0.lowercased() }.filter { seen.insert($0).inserted }

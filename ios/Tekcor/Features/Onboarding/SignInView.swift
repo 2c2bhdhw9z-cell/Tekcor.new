@@ -41,6 +41,10 @@ struct SignInView: View {
                                 .padding(14)
                                 .background(Color(uiColor: .secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 14))
                                 .accessibilityIdentifier("clientId")
+                            if case .failure(let e) = GitHubClientID.validate(model.githubClientId), !model.githubClientId.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                                Label(e.message, systemImage: "exclamationmark.triangle.fill")
+                                    .font(.footnote).foregroundStyle(.orange)
+                            }
                             Button("How do I get this? (2 minutes, tap by tap)") { showSetup = true }
                                 .font(.footnote.weight(.semibold))
                         }
@@ -124,7 +128,12 @@ struct SignInView: View {
     private func start() async {
         status = ""
         do {
-            let flow = GitHubDeviceFlow(clientId: model.githubClientId.trimmingCharacters(in: .whitespaces))
+            let clientId: String
+            switch GitHubClientID.validate(model.githubClientId) {
+            case .success(let c): clientId = c; model.githubClientId = c
+            case .failure(let e): status = e.message; return
+            }
+            let flow = GitHubDeviceFlow(clientId: clientId)
             let c = try await flow.start()
             code = c
             copied = false
@@ -176,7 +185,8 @@ struct GitHubAppSetupSheet: View {
         "Under Webhook, untick “Active”.",
         "Repository permissions: Contents → Read and write. Pages → Read-only. Actions → Read-only. Leave Administration at No access. If you see “Repository creation”, set it to Read and write.",
         "Where can this GitHub App be installed? Choose “Only on this account”.",
-        "Tap “Create GitHub App”. Copy the Client ID near the top (it starts with Iv).",
+        "Tap “Create GitHub App”. Copy the Client ID near the top (it starts with Iv). Not the App ID (a number) and not a fingerprint (starts with SHA256:).",
+        "You don't need a private key or a client secret: skip “Generate a private key” and “Generate a new client secret”. tekcor signs in with device flow only.",
         "Tap “Install App” on the left, choose your account, pick “Only select repositories”, choose any repo for now, and tap Install. tekcor adds its own repos to this list as it makes them.",
         "Come back and paste the Client ID into tekcor, then tap Sign in with GitHub.",
     ]

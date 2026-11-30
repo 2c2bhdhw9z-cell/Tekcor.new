@@ -6,15 +6,19 @@ import { listFiles } from './previewAgent.js'
 import { previewAllowOut } from './previews.js'
 
 /** The build computer's side of previews: one preview computer per active project (rule 3). */
+export class NeedsNetwork extends Error { constructor(readonly host: string) { super(`add ${host} to the build computer's network`) } }
+
 export interface PreviewHost {
   ensure(slug: string): Promise<{ url: string; created: boolean }>
+  /** The preview agent's host, which the phone adds to the build computer's allowOut (never a wildcard). */
+  agentHost?(slug: string): string | null
   sync(slug: string, projectDir: string, changed?: string[]): Promise<void>
   run(slug: string, command: string): Promise<string>
   pause(slug: string): Promise<void>
   url(slug: string): string | null
 }
 
-interface Entry { sandboxId: string; domain: string; agentSecret: string; traffic?: string }
+interface Entry { sandboxId: string; domain: string; agentSecret: string; traffic?: string; claimed?: boolean }
 
 /** Talks to the preview agent over HTTP. `agentBase` turns an entry into the agent's base URL. */
 export abstract class AgentPreviewHost implements PreviewHost {
@@ -36,17 +40,21 @@ export abstract class AgentPreviewHost implements PreviewHost {
     return j
   }
 
-  protected async claim(slug: string) {
+  protected async claim(slug: string, tries = 30) {
     const e = this.entries.get(slug)!
-    for (let i = 0; i < 30; i++) {
+    if (e.claimed) return
+    let healthy = false
+    for (let i = 0; i < tries; i++) {
       try {
         const h = await fetch(this.agentBase(e) + '/health', { headers: e.traffic ? { 'e2b-traffic-access-token': e.traffic } : {} })
-        if (h.ok) break
-      } catch { /* starting */ }
+        if (h.ok) { healthy = true; break }
+      } catch { /* starting, or not reachable yet */ }
       await new Promise((r) => setTimeout(r, 1000))
     }
+    if (!healthy) throw new NeedsNetwork(new URL(this.agentBase(e)).host)
     const r = await fetch(this.agentBase(e) + '/claim', { method: 'POST', headers: { 'x-tekcor-secret': e.agentSecret } })
     if (!r.ok) throw new Error('the preview computer is locked to someone else')
+    e.claimed = true
   }
 
   /** Sync the whole tracked tree (changed = undefined) or only the changed paths. */
@@ -109,8 +117,12 @@ export class E2BPreviewHost extends AgentPreviewHost {
       try {
         const s = await this.call('POST', `/v2/sandboxes/${e.sandboxId}/connect`, { timeout: 900 })
         e.domain = s.domain ?? e.domain
-        return { url: this.url(slug)!, created: false }
       } catch { this.entries.delete(slug) }
+    }
+    if (this.entries.has(slug)) {
+      await this.claim(slug, 5)
+      await this.store()
+      return { url: this.url(slug)!, created: false }
     }
     const s = await this.call('POST', '/sandboxes', {
       templateID: 'tekcor-preview', timeout: 900, autoPause: true,
@@ -118,12 +130,14 @@ export class E2BPreviewHost extends AgentPreviewHost {
       network: { allowPublicTraffic: true, allowOut: previewAllowOut(false), denyOut: ['0.0.0.0/0'], dnsServers: ['1.1.1.1'] },
     })
     this.entries.set(slug, { sandboxId: s.sandboxID, domain: s.domain ?? 'e2b.app', agentSecret: randomBytes(32).toString('base64url') })
-    await this.claim(slug)
+    await this.store()
+    await this.claim(slug, 5)
     await this.store()
     return { url: this.url(slug)!, created: true }
   }
 
   protected agentBase(e: Entry) { return `https://8081-${e.sandboxId}.${e.domain}` }
+  agentHost(slug: string) { const e = this.entries.get(slug); return e ? `8081-${e.sandboxId}.${e.domain}` : null }
   url(slug: string) { const e = this.entries.get(slug); return e ? `https://5173-${e.sandboxId}.${e.domain}` : null }
 
   protected async setInstalling(e: Entry, on: boolean) {

@@ -24,3 +24,12 @@ final class PublicAPITests: XCTestCase {
         XCTAssertTrue(true)
     }
 }
+
+final class ClientIDTests: XCTestCase {
+    func testClientIdValidation() {
+        XCTAssertEqual(try? GitHubClientID.validate("  Iv23liAbC123 \n").get(), "Iv23liAbC123")
+        if case .failure(let e) = GitHubClientID.validate("SHA256:abc+def=") { XCTAssertEqual(e.message, GitHubClientID.fingerprintMessage) } else { XCTFail() }
+        if case .success = GitHubClientID.validate("Ov23abc") { XCTFail() }
+        if case .success = GitHubClientID.validate("") { XCTFail() }
+    }
+}

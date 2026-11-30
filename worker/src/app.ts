@@ -10,7 +10,7 @@ import { aiSdkClient, ONEPROVIDER_ANTHROPIC, type Connection, classifyProviderEr
 import { FileTools, toolsFor, type ToolSpec } from './ai/tools.js'
 import { actionHash, checkApproval, type ApprovalRequest } from './auth.js'
 import type { Handlers } from './server.js'
-import type { PreviewHost } from './previewHost.js'
+import { NeedsNetwork, type PreviewHost } from './previewHost.js'
 import { MilestoneToolbox, PLAN_SYSTEM, MORE_IDEAS, canMarkDone, isoNow, type Roadmap, type Milestone, type RoadmapOp } from './features/roadmap.js'
 import { writeSpecPart, approvePart, startSpec, runNextStep, buildAll, allTasksPassed, readStatus, parseTasks, specDir, specSlug, PARTS, type Part, type StepResult } from './features/guided.js'
 import { prepareUndo, applyUndo, cancelUndo } from './features/undo.js'
@@ -338,9 +338,15 @@ export function createApp(d: AppDeps): Handlers & { jobs: Map<string, RunningJob
       if (method === 'POST' && m) {
         if (!d.previews) return { status: 503, body: { error: 'Previews aren\'t available on this build computer.' } }
         const slug = m[1]
-        const r = await d.previews.ensure(slug)
-        await d.previews.sync(slug, projectDir(slug))
-        return { status: 200, body: { url: r.url, created: r.created } }
+        try {
+          const r = await d.previews.ensure(slug)
+          await d.previews.sync(slug, projectDir(slug))
+          return { status: 200, body: { url: r.url, created: r.created, agentHost: d.previews.agentHost?.(slug) ?? null } }
+        } catch (e) {
+          // The phone adds the preview's own host to this computer's network, then asks again.
+          if (e instanceof NeedsNetwork) return { status: 409, body: { needsNetwork: e.host, error: 'Connecting the preview…' } }
+          throw e
+        }
       }
 
       if (method === 'GET' && p === '/usage') return { status: 200, body: { spentUsd: await spentThisMonth(b.timeZone ?? 'America/New_York') } }
