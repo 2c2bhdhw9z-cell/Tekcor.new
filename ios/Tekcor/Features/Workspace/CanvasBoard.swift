@@ -57,8 +57,8 @@ struct CanvasBoard<ItemMenu: View>: View {
     private func card(_ item: CanvasItem) -> some View {
         let extra = moving == item.id ? moveBy : .zero
         return CanvasCard(item: item)
-            .frame(width: item.w)
-            .offset(x: item.x + extra.width, y: item.y + extra.height)
+            .frame(width: CGFloat(item.w))
+            .offset(x: CGFloat(item.x) + extra.width, y: CGFloat(item.y) + extra.height)
             .zIndex(moving == item.id ? 1 : 0)
             .onTapGesture { open(item) }
             .contextMenu { menu(item) }
@@ -69,8 +69,8 @@ struct CanvasBoard<ItemMenu: View>: View {
                         moveBy = CGSize(width: v.translation.width / scale, height: v.translation.height / scale)
                     }
                     .onEnded { v in
-                        let nx = max(0, item.x + v.translation.width / scale)
-                        let ny = max(0, item.y + v.translation.height / scale)
+                        let nx: Double = max(0, item.x + Double(v.translation.width / scale))
+                        let ny: Double = max(0, item.y + Double(v.translation.height / scale))
                         moving = nil; moveBy = .zero
                         model.updateCanvas(slug, "tekcor: canvas move \(item.title)") { c in
                             if let i = c.items.firstIndex(where: { $0.id == item.id }) {
@@ -105,12 +105,14 @@ struct CanvasBoard<ItemMenu: View>: View {
     /// Shows every card, never bigger than actual size.
     private func fit(_ size: CGSize, animated: Bool) {
         guard !items.isEmpty, size.width > 0 else { return }
-        let maxX = items.map { $0.x + $0.w }.max() ?? size.width
-        let maxY = items.map { $0.y + max($0.h, 150) }.max() ?? size.height
-        let minX = items.map(\.x).min() ?? 0
-        let minY = items.map(\.y).min() ?? 0
+        let maxX = CGFloat(items.map { $0.x + $0.w }.max() ?? 0)
+        let maxY = CGFloat(items.map { $0.y + max($0.h, 150) }.max() ?? 0)
+        let minX = CGFloat(items.map(\.x).min() ?? 0)
+        let minY = CGFloat(items.map(\.y).min() ?? 0)
         let pad: CGFloat = 24
-        let s = min(1, max(Self.minScale, min((size.width - pad * 2) / (maxX - minX), (size.height - pad * 2 - 90) / (maxY - minY))))
+        let fitW = (size.width - pad * 2) / max(1, maxX - minX)
+        let fitH = (size.height - pad * 2 - 90) / max(1, maxY - minY)
+        let s: CGFloat = min(1, max(Self.minScale, min(fitW, fitH)))
         let change = {
             scale = s; baseScale = s
             offset = CGSize(width: pad - minX * s, height: pad - minY * s)
