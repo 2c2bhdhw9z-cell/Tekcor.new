@@ -25,6 +25,7 @@ struct WorkspaceView: View {
     @State private var showSkills = false
     @State private var exported: ExportedZip?
     @State private var exporting = false
+    @State private var confirmPublish = false
 
     @Environment(\.dismiss) private var dismiss
     @Namespace private var ns
@@ -50,9 +51,16 @@ struct WorkspaceView: View {
             }
         }
         .sheet(isPresented: $showSkills) { ProjectSkillsSheet(slug: project.slug) }
+        .confirmationDialog("Publish to the web?", isPresented: $confirmPublish, titleVisibility: .visible) {
+            Button("Publish") { tab = .chat; Task { await model.publish(project.slug) } }
+            Button("Cancel", role: .cancel) {}
+        } message: {
+            Text("tekcor builds the app and puts it at \((model.user?.login.lowercased() ?? "you")).github.io/\(project.slug). The published app's files are public on GitHub, and your other published apps share that address.")
+        }
         .sheet(item: $exported) { z in ExportSheet(zip: z) }
         .task {
             await model.loadRoadmap(project.slug)
+            await model.loadPublished(project.slug)
             if model.demo {
                 if LaunchOptions.screen?.hasPrefix("roadmap") == true { showRoadmap = true }
                 if LaunchOptions.screen == "workspace-preview" || LaunchOptions.screen == "workspace-point" { tab = .preview }
@@ -119,6 +127,10 @@ struct WorkspaceView: View {
             Label(currentProject.pinned ? "Unpin" : "Pin", systemImage: "pin")
         }
         Divider()
+        Button { confirmPublish = true } label: { Label(model.published[project.slug] == nil ? "Publish to the web" : "Publish again", systemImage: "paperplane") }
+        if let u = model.published[project.slug] {
+            Link(destination: u) { Label("Open the published app", systemImage: "safari") }
+        }
         Button { showSkills = true } label: { Label("Skills", systemImage: "wand.and.stars") }
         Button {
             exporting = true

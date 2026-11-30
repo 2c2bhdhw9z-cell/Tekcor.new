@@ -422,6 +422,44 @@ export function createApp(d: AppDeps): Handlers & { jobs: Map<string, RunningJob
         return { status: 200, body: { sha } }
       }
 
+      // ---- Publish to GitHub Pages (step 6): <owner>.github.io/<slug>/ ----
+      m = p.match(/^\/projects\/([a-z0-9-]+)\/publish$/)
+      if (method === 'POST' && m) {
+        const slug = m[1]
+        if (!d.previews?.exportSite) return { status: 503, body: { error: "Publishing needs the app's preview computer, which isn't available here." } }
+        if (!OWNER.test(ownerLogin)) return { status: 409, body: { error: 'Open tekcor-data first.' } }
+        if (!owners.get(slug)) return { status: 409, body: { error: 'Open the project first.' } }
+        const site = `${ownerLogin.toLowerCase()}.github.io`
+        const id = startJob(slug, 'publish', undefined, async (c) => {
+          const say = (text: string) => c.emit({ type: 'progress', event: { type: 'text', text } })
+          say('Building the app for the web…')
+          await d.previews!.ensure(slug)
+          await d.previews!.sync(slug, projectDir(slug))
+          const out = await d.previews!.exportSite!(slug, `/${slug}/`)
+          say(`Putting ${out.files.length} files on GitHub Pages…`)
+          const dir = path.join(d.root, 'pages')
+          try { await fs.access(path.join(dir, '.git')); await git(dir, ['pull', '-q', '--ff-only'], opt) }
+          catch { await fs.rm(dir, { recursive: true, force: true }); await cloneWithRetry(d.root, ['-q', remote(ownerLogin, site), dir], site, opt) }
+          const target = path.join(dir, slug)
+          await fs.rm(target, { recursive: true, force: true })
+          for (const f of out.files) {
+            const full = path.resolve(target, String(f.path))
+            if (!full.startsWith(target + path.sep)) continue
+            await fs.mkdir(path.dirname(full), { recursive: true })
+            await fs.writeFile(full, Buffer.from(String(f.b64), 'base64'))
+          }
+          await fs.writeFile(path.join(dir, '.nojekyll'), '')
+          await git(dir, ['add', '-A'], opt)
+          if (await git(dir, ['status', '--porcelain'], opt)) await git(dir, ['commit', '-q', '-m', `Publish ${slug}`], opt)
+          await git(dir, ['push', '-q', 'origin', 'HEAD'], opt)
+          const sha = await git(dir, ['rev-parse', 'HEAD'], opt)
+          const url = `https://${site}/${slug}/`
+          if (data) await data.apply({ kind: 'write_json', file: `projects/${slug}/published.json`, value: { url, sha, at: isoNow(now()), files: out.files.length, built: out.built } })
+          return { status: 'done', text: `Published at ${url}. GitHub usually takes about a minute to put a new version live.`, url }
+        })
+        return { status: 202, body: { jobId: id } }
+      }
+
       // ---- Previews (step 2) ----
       m = p.match(/^\/projects\/([a-z0-9-]+)\/preview$/)
       if (method === 'POST' && m) {

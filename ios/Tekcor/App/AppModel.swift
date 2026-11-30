@@ -36,6 +36,7 @@ final class AppModel {
     var chatLists: [String: [ChatThread]] = [:]   // slug -> its chats
     var activeChat: [String: String] = [:]        // slug -> the chat on screen
     var jobThreads: [String: String] = [:]        // job id -> the chat it answers in
+    var published: [String: URL] = [:]            // slug -> its web address on GitHub Pages
     var spentThisMonth: Double = 0
     var problem: FriendlyError?
     var pendingUndo: PendingUndo?

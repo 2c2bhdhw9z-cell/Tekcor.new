@@ -43,9 +43,57 @@ export function createPreviewAgent(appDir: string, secrets: SecretStore) {
         })
         return { status: 200, body: r }
       }
+      if (method === 'POST' && p === '/export-site') {
+        // Publishing: build the app for its web address (base like /myapp/) and hand back the files.
+        const base = String(body?.base ?? '/')
+        if (!/^\/[a-z0-9-]{0,61}\/?$/.test(base)) return { status: 400, body: { error: 'bad base path' } }
+        return { status: 200, body: await exportSite(appDir, base) }
+      }
       return { status: 404, body: { error: 'no such endpoint' } }
     },
   })
+}
+
+const run = (bin: string, args: string[], cwd: string) => new Promise<{ code: number; output: string }>((resolve) => {
+  execFile(bin, args, { cwd, timeout: 5 * 60_000, maxBuffer: 8 * 1024 * 1024, env: { ...process.env, CI: '1' } }, (err, stdout, stderr) => {
+    resolve({ code: err ? (typeof (err as any).code === 'number' ? (err as any).code : 1) : 0, output: (stdout + stderr).slice(-8_000) })
+  })
+})
+
+/** Builds the app (Vite gets the right base path) and returns its output, or the plain files of a static site. */
+export async function exportSite(appDir: string, base: string): Promise<{ built: boolean; files: { path: string; b64: string }[]; log?: string }> {
+  const pkg = await fsp.readFile(path.join(appDir, 'package.json'), 'utf8').then(JSON.parse).catch(() => null)
+  const out: { path: string; b64: string }[] = []
+  let bytes = 0
+  const collect = async (root: string, skip: RegExp) => {
+    const walk = async (d: string) => {
+      for (const e of await fsp.readdir(d, { withFileTypes: true })) {
+        const full = path.join(d, e.name)
+        const rel = path.relative(root, full)
+        if (skip.test(rel) || rel.startsWith('.tekcor') || /(^|\/)\.env/.test(rel)) continue
+        if (e.isDirectory()) await walk(full)
+        else if (e.isFile()) {
+          const buf = await fsp.readFile(full)
+          bytes += buf.length
+          if (bytes > 80_000_000) throw new Error('The built app is over 80 MB, too big to publish.')
+          out.push({ path: rel, b64: buf.toString('base64') })
+        }
+      }
+    }
+    await walk(root)
+  }
+  if (pkg?.scripts?.build) {
+    const usesVite = !!(pkg.dependencies?.vite ?? pkg.devDependencies?.vite)
+    const r = usesVite ? await run('npx', ['vite', 'build', '--base', base.endsWith('/') ? base : base + '/'], appDir) : await run('npm', ['run', 'build'], appDir)
+    if (r.code !== 0) throw new Error(`The app didn't build:\n${r.output}`)
+    for (const dir of ['dist', 'build', 'out']) {
+      try { await fsp.access(path.join(appDir, dir, 'index.html')); await collect(path.join(appDir, dir), /^$/); return { built: true, files: out, log: r.output } } catch { /* next */ }
+    }
+    throw new Error('The app built, but tekcor found no index.html in dist/, build/ or out/.')
+  }
+  try { await fsp.access(path.join(appDir, 'index.html')) } catch { throw new Error('This app has no index.html and no build script, so there is nothing to publish yet.') }
+  await collect(appDir, /^(node_modules|\.git)(\/|$)|^package(-lock)?\.json$/)
+  return { built: false, files: out }
 }
 
 export async function listFiles(root: string): Promise<string[]> {

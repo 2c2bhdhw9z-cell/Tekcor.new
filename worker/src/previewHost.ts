@@ -14,6 +14,8 @@ export interface PreviewHost {
   agentHost?(slug: string): string | null
   sync(slug: string, projectDir: string, changed?: string[]): Promise<void>
   run(slug: string, command: string): Promise<string>
+  /** Builds the app for publishing and returns the site's files. */
+  exportSite?(slug: string, base: string): Promise<{ built: boolean; files: { path: string; b64: string }[] }>
   pause(slug: string): Promise<void>
   url(slug: string): string | null
 }
@@ -76,6 +78,10 @@ export abstract class AgentPreviewHost implements PreviewHost {
     await this.agent(slug, '/sync', { files, deletes, full: !changed })
   }
 
+  async exportSite(slug: string, base: string) {
+    return this.agent(slug, '/export-site', { base })
+  }
+
   async run(slug: string, command: string): Promise<string> {
     const e = this.entries.get(slug)
     const installing = command.startsWith('npm install')
@@ -127,7 +133,7 @@ export class E2BPreviewHost extends AgentPreviewHost {
     const s = await this.call('POST', '/sandboxes', {
       templateID: 'tekcor-preview', timeout: 900, autoPause: true,
       metadata: { app: 'tekcor', kind: 'preview', slug },
-      network: { allowPublicTraffic: true, allowOut: previewAllowOut(false), denyOut: ['0.0.0.0/0'], dnsServers: ['1.1.1.1'] },
+      network: { allowPublicTraffic: true, allowOut: previewAllowOut(false), denyOut: ['0.0.0.0/0'], dnsServers: ['8.8.8.8'] },
     })
     this.entries.set(slug, { sandboxId: s.sandboxID, domain: s.domain ?? 'e2b.app', agentSecret: randomBytes(32).toString('base64url') })
     await this.store()
@@ -141,7 +147,7 @@ export class E2BPreviewHost extends AgentPreviewHost {
   url(slug: string) { const e = this.entries.get(slug); return e ? `https://5173-${e.sandboxId}.${e.domain}` : null }
 
   protected async setInstalling(e: Entry, on: boolean) {
-    await this.call('PUT', `/sandboxes/${e.sandboxId}/network`, { allowPublicTraffic: true, allowOut: previewAllowOut(on), denyOut: ['0.0.0.0/0'], dnsServers: ['1.1.1.1'] }).catch(() => undefined)
+    await this.call('PUT', `/sandboxes/${e.sandboxId}/network`, { allowPublicTraffic: true, allowOut: previewAllowOut(on), denyOut: ['0.0.0.0/0'], dnsServers: ['8.8.8.8'] }).catch(() => undefined)
   }
 
   async pause(slug: string) {

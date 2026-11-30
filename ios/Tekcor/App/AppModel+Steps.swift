@@ -125,6 +125,31 @@ extension AppModel {
         } catch { show(error) }
     }
 
+    // MARK: Publish (step 6): <login>.github.io/<slug>/
+
+    func loadPublished(_ slug: String) async {
+        guard !demo, let api, let login = user?.login,
+              let f = try? await api.getFile(owner: login, repo: TekcorDataRepo.name, path: "projects/\(slug)/published.json"),
+              let o = (try? JSONSerialization.jsonObject(with: f.content)) as? [String: Any],
+              let u = (o["url"] as? String).flatMap(URL.init(string:)) else { return }
+        published[slug] = u
+    }
+
+    func publish(_ slug: String) async {
+        guard !demo, let api, let login = user?.login else { return }
+        let site = "\(login.lowercased()).github.io"
+        do {
+            if try await api.repo(owner: login, name: site) == nil {
+                let r = try await api.createPublicRepo(name: site, description: "Apps made with tekcor")
+                try? await api.addRepoToInstallations(repoId: r.id)
+                try? await api.enablePages(owner: login, repo: site)
+            }
+        } catch { show(error); return }
+        if await startJob(slug, "/projects/\(slug)/publish", [:], say: "Publish this app to the web.") {
+            published[slug] = URL(string: "https://\(site)/\(slug)/")
+        }
+    }
+
     func moreIdeas(_ slug: String) async {
         await startJob(slug, "/plan", ["moreIdeas": true], say: "More ideas, please.")
     }

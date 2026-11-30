@@ -214,7 +214,7 @@ struct MessageRow: View {
                         .background(RoundedRectangle(cornerRadius: 22, style: .continuous).fill(t.raised))
                         .contextMenu { menu }
                 } else {
-                    Text(message.text)
+                    Text(Self.rich(message.text))
                         .font(.system(size: 16)).lineSpacing(3)
                         .foregroundStyle(t.text)
                         .contextMenu { menu }
@@ -222,6 +222,24 @@ struct MessageRow: View {
                 }
             }
         }
+    }
+
+    /// The AI's replies may carry simple markdown and links (like a published app's address).
+    static func rich(_ s: String) -> AttributedString {
+        let opts = AttributedString.MarkdownParsingOptions(interpretedSyntax: .inlineOnlyPreservingWhitespace)
+        if var a = try? AttributedString(markdown: s, options: opts) {
+            // Plain addresses become tappable too.
+            if let det = try? NSDataDetector(types: NSTextCheckingResult.CheckingType.link.rawValue) {
+                let plain = String(a.characters)
+                for m in det.matches(in: plain, range: NSRange(plain.startIndex..., in: plain)) {
+                    guard let url = m.url, let r = Range(m.range, in: plain),
+                          let lo = AttributedString.Index(r.lowerBound, within: a), let hi = AttributedString.Index(r.upperBound, within: a) else { continue }
+                    if a[lo..<hi].link == nil { a[lo..<hi].link = url }
+                }
+            }
+            return a
+        }
+        return AttributedString(s)
     }
 
     @ViewBuilder private var menu: some View {

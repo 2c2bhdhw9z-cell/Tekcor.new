@@ -155,6 +155,23 @@ public struct GitHubAPI: Sendable {
         throw RepoCreationError(reason: .other, name: name, status: r.status, githubMessage: msg)
     }
 
+    /// The public repo for published apps (<login>.github.io): GitHub serves it as a website by itself.
+    public func createPublicRepo(name: String, description: String) async throws -> GitHubRepo {
+        let r = try await request("POST", "/user/repos", body: [
+            "name": name, "private": false, "auto_init": true, "description": description,
+        ])
+        if r.ok, let repo = try? JSONCoding.decoder.decode(GitHubRepo.self, from: r.body) { return repo }
+        let msg = Self.githubMessage(r)
+        if r.status == 422 && msg.lowercased().contains("already exists") { throw RepoCreationError(reason: .nameTaken, name: name, status: r.status, githubMessage: msg) }
+        if r.status == 403 || r.status == 404 { throw RepoCreationError(reason: .notAllowed, name: name, status: r.status, githubMessage: msg) }
+        throw RepoCreationError(reason: .other, name: name, status: r.status, githubMessage: msg)
+    }
+
+    /// Turns GitHub Pages on for a repo's main branch (a <login>.github.io repo usually has it on already).
+    public func enablePages(owner: String, repo: String, branch: String = "main") async throws {
+        _ = try await request("POST", "/repos/\(owner)/\(repo)/pages", body: ["source": ["branch": branch, "path": "/"]])
+    }
+
     /// A new branch with no history and only the given files, using GitHub's git data API.
     /// Needs only Contents: Read and write, so it works when repository creation isn't allowed.
     public func createOrphanBranch(owner: String, repo: String, branch: String, files: [String: String], message: String) async throws {
