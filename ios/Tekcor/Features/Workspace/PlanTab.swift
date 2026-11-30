@@ -77,6 +77,7 @@ struct PlanTab: View {
         .task(id: m?.id) {
             if let id = m?.id { await model.loadSpec(project.slug, id) }
             await model.loadDataLayout(project.slug)
+            if model.supabaseProject != nil { await model.loadSupabaseHealth() }
         }
         .onChange(of: model.jobTick[project.slug]) { _, _ in Task { await model.loadDataLayout(project.slug) } }
         .alert("Build All", isPresented: $showBuildAll) {

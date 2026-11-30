@@ -585,6 +585,7 @@ extension AppModel {
             }
             let pending = (dataLayouts[slug]?.migrations ?? []).filter { !cfg.applied.contains($0.name) }
             if pending.isEmpty { return "Everything is up to date." }
+            if supabaseUsage == nil { await loadSupabaseHealth() }
             if supabaseUsage?.level == .block {
                 return "tekcor-apps is over 90% of its free 500 MB, so new database changes wait. Delete old data, or move tekcor-apps to Supabase's paid plan."
             }
