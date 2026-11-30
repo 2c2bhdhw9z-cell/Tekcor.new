@@ -94,7 +94,7 @@ struct ChatTab: View {
             }
             .padding(.horizontal, 12).padding(.bottom, 8)
             .popover(isPresented: $showContext, arrowEdge: .bottom) {
-                ContextPopover(fraction: contextUsed, sumUp: {
+                ContextPopover(fraction: contextUsed, parts: contextBreakdown, sumUp: {
                     showContext = false
                     Task { await model.sendChat("Sum up this chat so far in a short note we can keep building from.", slug: project.slug, milestoneId: openMilestoneId) }
                 }, continueChat: {
@@ -140,6 +140,7 @@ struct ChatTab: View {
         .task {
             await model.loadThread(project.slug)
             await model.loadSkills(project.slug)
+            await model.loadContextParts(project.slug)
         }
     }
 
@@ -149,14 +150,23 @@ struct ChatTab: View {
     private var contextUsed: Double {
         if model.demo, LaunchOptions.screen == "workspace-context" { return 0.72 }
         let text = (model.threads[model.chatKey(project.slug)] ?? []).map(\.text).joined(separator: "\n")
-        let used = Compaction.estimateTokens(text) + 6_000   // rules, notes and the skill list ride along
+        let used = Compaction.estimateTokens(text) + (model.contextParts[project.slug].map { $0.reduce(0) { $0 + $1.tokens } } ?? 6_000)
         return Compaction.meterFill(used: used, point: Compaction.point(context: nil, replyBudget: 16_000))
+    }
+
+    /// The chat itself plus each part the build computer reported, biggest first.
+    private var contextBreakdown: [ContextPart] {
+        let text = (model.threads[model.chatKey(project.slug)] ?? []).map(\.text).joined(separator: "\n")
+        let chat = model.demo && LaunchOptions.screen == "workspace-context" ? 54_000 : Compaction.estimateTokens(text)
+        let parts = [ContextPart(id: "messages", tokens: chat)] + (model.contextParts[project.slug] ?? [])
+        return parts.filter { $0.tokens > 0 }.sorted { $0.tokens > $1.tokens }
     }
 }
 
 /// Tapping the context ring: how full the AI's memory is, and a way to make room.
 struct ContextPopover: View {
     var fraction: Double
+    var parts: [ContextPart] = []
     var sumUp: () -> Void
     var continueChat: (() -> Void)? = nil
     @Environment(Appearance.self) private var appearance
@@ -169,6 +179,24 @@ struct ContextPopover: View {
                     Text("Chat memory").tkFont(15, weight: .semibold)
                     Text("\(Int((fraction * 100).rounded()))% of this chat's memory used").tkFont(12).foregroundStyle(.secondary)
                 }
+            }
+            if parts.count > 1 {
+                let total = max(1, parts.reduce(0) { $0 + $1.tokens })
+                VStack(alignment: .leading, spacing: 7) {
+                    ForEach(parts) { p in
+                        VStack(alignment: .leading, spacing: 3) {
+                            HStack {
+                                Text(p.label).tkFont(12)
+                                Spacer()
+                                Text("\(Int((Double(p.tokens) / Double(total) * 100).rounded()))%").tkFont(12).foregroundStyle(.secondary).monospacedDigit()
+                            }
+                            FuelBar(fraction: Double(p.tokens) / Double(total), tint: appearance.accentColor, height: 4)
+                        }
+                        .accessibilityElement(children: .combine)
+                    }
+                }
+                Text("Shares of what's sent with each message. Everything but the chat comes along every time.")
+                    .tkFont(11).foregroundStyle(.tertiary).fixedSize(horizontal: false, vertical: true)
             }
             Text("Long chats fill up. Summing up keeps what matters and makes room.")
                 .tkFont(12).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)

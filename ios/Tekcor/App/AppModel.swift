@@ -55,6 +55,8 @@ final class AppModel {
     /// The OneProvider key's balance and when it runs out (keys last up to 90 days).
     var keyBalance: KeyBalance? = LaunchOptions.screen == "home-key-expiring"
         ? KeyBalance(balanceUsd: 41.2, expiresAt: Date().addingTimeInterval(4.5 * 86_400), isActive: true) : nil
+    /// What rides along with each chat message, per project (context meter breakdown).
+    var contextParts: [String: [ContextPart]] = [:]
     /// A file shared to tekcor from another app ("Copy to tekcor"), waiting for a project.
     var incomingFile: IncomingFile? = LaunchOptions.screen == "copy-to-tekcor" ? IncomingFile(name: "match-sheet.pdf", data: Data(count: 182_000)) : nil
     /// A phone read waiting for the owner (On this iPhone).

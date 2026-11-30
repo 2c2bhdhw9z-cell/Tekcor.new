@@ -192,3 +192,44 @@ extension AppModel {
         await loadSkills(slug)
     }
 }
+
+
+/// One part of what goes with every chat message, for the context meter's breakdown.
+struct ContextPart: Identifiable, Equatable {
+    var id: String
+    var tokens: Int
+
+    var label: String {
+        switch id {
+        case "messages": return "This chat"
+        case "instructions": return "tekcor's instructions"
+        case "rules": return "Your Rules"
+        case "canvas": return "Canvas list"
+        case "notes": return "Project notes"
+        case "remember": return "Remembered items"
+        case "skills": return "Skills list"
+        case "database": return "Database layout"
+        case "tools": return "Tools tekcor can use"
+        default: return id
+        }
+    }
+}
+
+extension AppModel {
+    /// Everything except the chat itself, measured by the build computer (about 4 characters a token).
+    func loadContextParts(_ slug: String) async {
+        if demo {
+            contextParts[slug] = [.init(id: "instructions", tokens: 180), .init(id: "rules", tokens: 420), .init(id: "canvas", tokens: 610),
+                                  .init(id: "notes", tokens: 1_350), .init(id: "remember", tokens: 2_900), .init(id: "skills", tokens: 380),
+                                  .init(id: "database", tokens: 260), .init(id: "tools", tokens: 2_100)]
+            return
+        }
+        guard bcReady, (try? await ensureOpen(slug)) != nil,
+              let r = try? await buildComputer.call("GET", "/projects/\(slug)/context"),
+              let rows = r["parts"] as? [[String: Any]] else { return }
+        contextParts[slug] = rows.compactMap { row in
+            guard let id = row["id"] as? String, let t = row["tokens"] as? Int else { return nil }
+            return ContextPart(id: id, tokens: t)
+        }
+    }
+}

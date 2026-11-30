@@ -106,3 +106,17 @@ describe('re-testing finished milestones', () => {
     t.close()
   })
 })
+
+describe('context breakdown', () => {
+  it('reports what rides along with each message', async () => {
+    const t = await startApp({ model: () => scripted([() => ({ text: 'ok' })], []) })
+    await t.call('PUT', '/projects/demo/rules', { text: 'Big readable buttons. '.repeat(40) })
+    const r = await t.call('GET', '/projects/demo/context')
+    expect(r.status).toBe(200)
+    const parts = Object.fromEntries(r.body.parts.map((p: any) => [p.id, p.tokens]))
+    expect(parts.instructions).toBeGreaterThan(20)
+    expect(parts.rules).toBeGreaterThan(200)
+    expect(parts.canvas).toBe(0)
+    expect(parts.tools).toBeGreaterThan(100)
+  })
+})

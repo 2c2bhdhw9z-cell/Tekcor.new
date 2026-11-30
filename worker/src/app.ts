@@ -3,8 +3,8 @@ import path from 'node:path'
 import { randomUUID } from 'node:crypto'
 import { git, githubRemote, cloneWithRetry } from './git.js'
 import { DataRepo } from './store/dataRepo.js'
-import { quickBuild, history, restoreTo, type QuickBuildInput } from './runner.js'
-import { runTurn, type HarnessEvent, type HMessage, type ModelClient } from './ai/harness.js'
+import { quickBuild, history, restoreTo, QUICK_SYSTEM, type QuickBuildInput } from './runner.js'
+import { runTurn, BASE_RULES, type HarnessEvent, type HMessage, type ModelClient } from './ai/harness.js'
 import { Budget, monthKey, type Price } from './ai/spending.js'
 import { aiSdkClient, ONEPROVIDER_ANTHROPIC, type Connection, classifyProviderError, PLAIN_PROBLEM } from './ai/providers.js'
 import { FileTools, toolsFor, type ToolSpec } from './ai/tools.js'
@@ -14,7 +14,7 @@ import { NeedsNetwork, type PreviewHost } from './previewHost.js'
 import { MilestoneToolbox, PLAN_SYSTEM, MORE_IDEAS, canMarkDone, isoNow, type Roadmap, type Milestone, type RoadmapOp } from './features/roadmap.js'
 import { writeSpecPart, approvePart, startSpec, runNextStep, buildAll, allTasksPassed, readStatus, parseTasks, specDir, checkCommand, checkPassed, specSlug, PARTS, type Part, type StepResult } from './features/guided.js'
 import { prepareUndo, applyUndo, cancelUndo } from './features/undo.js'
-import { CANVAS_TOOLS, CanvasToolbox, canvasPrompt, applyCanvasOps, type Canvas } from './features/canvas.js'
+import { CANVAS_TOOLS, CanvasToolbox, canvasPrompt, itemContent, applyCanvasOps, type Canvas } from './features/canvas.js'
 import { SKILL_TOOLS, skillsPrompt, openSkill, parseSkill, scanSkill, worksCheck, DRAFT_SKILL_SYSTEM, type Skill } from './features/skills.js'
 import { PHONE_TIMEOUT_MS, checkPhoneInput, phoneResult, phoneToolsFor, photoFolder, type PhoneAnswer } from './features/phone.js'
 import { enabledFor, webApiTool, callWebApi, webApiIsWrite, McpClient, mcpToolSpecs, isAllowed, labelOf, pinOf, relevantTools, type IntegrationsFile, type McpServer, type WebApi } from './features/integrations.js'
@@ -23,6 +23,7 @@ import { exportZip, unpackZip, cloneForImport, commitImport, neutralise, type Un
 import { scrub } from './security/scrub.js'
 import { withMain, titleFor, cleanHistory, forkBranch, FORK_BRANCH, type ChatsFile, type ChatEntry } from './features/chats.js'
 import { compact } from './ai/harness.js'
+import { estimateTokens } from './ai/compaction.js'
 import { drawPictures, needsPicture, PICTURE_ESTIMATE_USD, type DrawPicture } from './features/pictures.js'
 
 const SLUG = /^[a-z0-9][a-z0-9-]{0,60}$/
@@ -494,6 +495,30 @@ export function createApp(d: AppDeps): Handlers & { jobs: Map<string, RunningJob
         await pushProject(m[1])
         await syncPreview(m[1], before)
         return { status: 200, body: { sha } }
+      }
+
+      // ---- What rides along with every chat message, for the context meter's breakdown ----
+      m = p.match(/^\/projects\/([a-z0-9-]+)\/context$/)
+      if (method === 'GET' && m) {
+        const slug = m[1]
+        const rules = await fs.readFile(path.join(projectDir(slug), '.tekcor', 'rules.md'), 'utf8').catch(() => '')
+        const canvas = await canvasOf(slug)
+        const skills = await skillsFor(slug)
+        const sb = await supabaseOf(slug)
+        const notes = canvas.items.find((i) => i.kind === 'project_notes')
+        const [index] = canvasPrompt(canvas)
+        const tok = (t: string) => (t ? estimateTokens(t) : 0)
+        const parts = [
+          { id: 'instructions', tokens: tok(BASE_RULES) + tok(QUICK_SYSTEM) },
+          { id: 'rules', tokens: rules.trim() ? tok(`Owner's Rules:\n${rules}`) : 0 },
+          { id: 'canvas', tokens: canvas.items.length ? tok(index ?? '') : 0 },
+          { id: 'notes', tokens: notes?.text ? tok(itemContent(notes)) : 0 },
+          { id: 'remember', tokens: canvas.items.filter((i) => i.remember && i.kind !== 'project_notes').reduce((a, i) => a + tok(itemContent(i)), 0) },
+          { id: 'skills', tokens: tok(skillsPrompt(skills) ?? '') },
+          { id: 'database', tokens: tok(migrationPrompt(sb.schema ?? null) ?? '') },
+          { id: 'tools', tokens: tok(JSON.stringify([...CANVAS_TOOLS, ...(skills.length ? SKILL_TOOLS : [])])) },
+        ]
+        return { status: 200, body: { parts } }
       }
 
       // ---- Rules: the owner's standing instructions, sent in full with every request ----

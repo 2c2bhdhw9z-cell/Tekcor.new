@@ -51,7 +51,7 @@ Honest headline: only sign-in, key entry and the spending cap screen are proven 
 | Long chats summed up automatically | Built, untested on real services | worker `ai/compaction.ts`, `harness.ts compact()` |
 | "Earlier messages summed up" line, tap to read | Built, untested on real services | `ChatTab.swift` |
 | Sum up now | Built, untested on real services | `ContextPopover` in `ChatTab.swift` |
-| Context meter with breakdown | Built, untested; shows total only, no per-part breakdown | `Composer.swift` memory chip, `ContextPopover` |
+| Context meter with breakdown | Built, untested on real services | `Composer.swift` memory chip, `ContextPopover` (share of each part: this chat, tekcor's instructions, Rules, Canvas list, Project notes, Remembered items, Skills list, Database layout, tools), worker `GET /projects/:slug/context` (estimates at ~4 characters a token; MCP tools not counted); test `phone.test.ts` |
 | Continue in a new chat | Built, untested on real services | `/chats/continue` (cheap-model summary carried over), chat switcher in `ChatTab.swift`; test `chats.test.ts` |
 | Background builds: Dynamic Island / Live Activity | Built, untested on real services (compiles in CI) | `TekcorWidgets` extension, `LiveBuilds.swift`; updates only while the app gets build-computer events (no push server), so a locked phone's card can lag |
 | Notification when done | Built, untested on real services | `Services/BackgroundWork.swift` |
