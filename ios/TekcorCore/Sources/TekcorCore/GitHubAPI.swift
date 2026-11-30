@@ -8,6 +8,10 @@ public struct GitHubUser: Codable, Equatable, Sendable {
     public var id: Int
     public var name: String?
     public var avatarUrl: String?
+
+    public init(login: String, id: Int, name: String? = nil, avatarUrl: String? = nil) {
+        self.login = login; self.id = id; self.name = name; self.avatarUrl = avatarUrl
+    }
 }
 
 public struct GitHubRepo: Codable, Equatable, Sendable {
