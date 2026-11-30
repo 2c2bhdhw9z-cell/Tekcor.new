@@ -54,7 +54,7 @@ struct WorkspaceView: View {
         .task {
             await model.loadRoadmap(project.slug)
             if model.demo {
-                if LaunchOptions.screen == "roadmap" { showRoadmap = true }
+                if LaunchOptions.screen?.hasPrefix("roadmap") == true { showRoadmap = true }
                 if LaunchOptions.screen == "workspace-preview" { tab = .preview }
                 if LaunchOptions.screen == "workspace-plan" { tab = .plan }
                 if LaunchOptions.screen == "workspace-canvas" { tab = .canvas }

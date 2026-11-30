@@ -147,7 +147,7 @@ struct HomeView: View {
     }
 
     private func openDemoScreen() {
-        guard model.demo, path.isEmpty, let s = LaunchOptions.screen, s.hasPrefix("workspace") || s == "roadmap",
+        guard model.demo, path.isEmpty, let s = LaunchOptions.screen, s.hasPrefix("workspace") || s.hasPrefix("roadmap"),
               let p = model.projects.visible.first else { return }
         path.append(p)
     }

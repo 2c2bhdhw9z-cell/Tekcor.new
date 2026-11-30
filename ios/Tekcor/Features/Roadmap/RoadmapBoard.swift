@@ -14,6 +14,7 @@ struct RoadmapBoard: View {
     @State private var expanded: Set<String> = []
     @State private var planText = ""
     @State private var undoPlan: (milestone: Milestone, branch: String, explain: String)?
+    @State private var dragging: String?
 
     static let green = Color(RGB(hex: "#3CD25A")!)
     @ScaledMetric private var inset: CGFloat = 56
@@ -24,63 +25,55 @@ struct RoadmapBoard: View {
             ZStack(alignment: .bottom) {
                 ScrollView {
                     VStack(spacing: 0) {
-                        HStack(alignment: .center) {
-                            VStack(alignment: .leading, spacing: 2) {
-                                Text("Roadmap").font(.system(size: 30, weight: .semibold)).foregroundStyle(.white)
-                                Text("\(project.name) · \(cards.filter { $0.status == .done }.count) of \(cards.count) done")
-                                    .font(.system(size: 14)).foregroundStyle(.white.opacity(0.5))
-                            }
-                            Spacer()
-                            GlassCircle(systemName: "xmark", label: "Close") { dismiss() }
-                        }
-                        .padding(.top, 20).padding(.bottom, 22)
                         if model.buildComputer.runningJob[project.slug] != nil {
                             HStack(spacing: 10) {
                                 ProgressView().tint(.white)
-                                Text("tekcor is working on your roadmap…").font(.subheadline.weight(.medium)).foregroundStyle(.white)
+                                Text("Working on your roadmap…").font(.system(size: 14, weight: .medium)).foregroundStyle(.white.opacity(0.8))
                             }
-                            .padding(14).frame(maxWidth: .infinity)
-                            .background(Color.white.opacity(0.08), in: RoundedRectangle(cornerRadius: 18, style: .continuous))
-                            .padding(.bottom, 16)
+                            .padding(.horizontal, 16).frame(minHeight: 44)
+                            .background(Capsule().fill(Self.cardFill))
+                            .padding(.bottom, 18)
                         }
                         if cards.isEmpty { planCard }
                         ForEach(Array(cards.enumerated()), id: \.element.id) { i, m in
                             card(m, index: i)
-                                .padding(.leading, i.isMultiple(of: 2) ? 0 : inset)
-                                .padding(.trailing, i.isMultiple(of: 2) ? inset : 0)
+                                .containerRelativeFrame(.horizontal) { w, _ in w * 0.80 }
+                                .frame(maxWidth: .infinity, alignment: i.isMultiple(of: 2) ? .leading : .trailing)
                             if i < cards.count - 1 {
                                 DottedConnector(fromLeft: i.isMultiple(of: 2), done: m.status == .done)
-                                    .frame(height: 40)
+                                    .frame(height: 44)
                             }
                         }
                         Button { adding = true } label: {
-                            Image(systemName: "plus").font(.system(size: 26, weight: .medium)).foregroundStyle(.white)
-                                .frame(width: 62, height: 62)
+                            Image(systemName: "plus").font(.system(size: 20, weight: .semibold)).foregroundStyle(.white)
+                                .frame(width: 50, height: 50)
                         }
-                        .glassEffect(.regular.interactive(), in: Circle())
                         .buttonStyle(.plain)
-                        .padding(.top, 28)
+                        .glassEffect(.regular.interactive(), in: Circle())
+                        .padding(.top, 30)
                         .accessibilityLabel("Add a milestone")
-                        if !cards.isEmpty {
+                        if !cards.isEmpty && cards.allSatisfy({ $0.status == .done }) {
                             Button { Task { await model.moreIdeas(project.slug) } } label: {
-                                Label("More Ideas", systemImage: "lightbulb.max.fill")
+                                Label("More ideas", systemImage: "sparkles")
                             }
                             .buttonStyle(AccentPillStyle())
                             .disabled(model.buildComputer.runningJob[project.slug] != nil)
                             .padding(.top, 16)
                         }
                     }
-                    .padding(.horizontal, 18)
+                    .padding(.horizontal, 14)
+                    .padding(.top, 26)
                     .padding(.bottom, 120)
+                    .animation(.snappy, value: cards.map(\.id))
                 }
+                .scrollIndicators(.hidden)
                 if let undo {
                     UndoToast(text: undo.text, undo: undo.undo).environment(\.colorScheme, .dark).padding(.bottom, 20)
                 }
             }
-            .background(Color(RGB(hex: "#121214")!).ignoresSafeArea())
             .toolbar(.hidden, for: .navigationBar)
             .sheet(item: $editing) { m in
-                MilestoneEditor(milestone: m) { updated in
+                MilestoneEditor(milestone: m, isNew: false) { updated in
                     model.updateRoadmap(project.slug, "tekcor: edit milestone") { r in
                         if let i = r.milestones.firstIndex(where: { $0.id == updated.id }) {
                             var u = updated
@@ -99,53 +92,63 @@ struct RoadmapBoard: View {
                 Button("Keep it", role: .cancel) { cancelUndoPlan() }
             } message: { Text(undoPlan?.explain ?? "") }
             .sheet(isPresented: $adding) {
-                MilestoneEditor(milestone: Milestone(position: (cards.last?.position ?? -1) + 1, title: "", description: "")) { new in
+                MilestoneEditor(milestone: Milestone(position: (cards.last?.position ?? -1) + 1, title: "", description: ""), isNew: true) { new in
                     model.updateRoadmap(project.slug, "tekcor: add milestone") { $0.milestones.append(new) }
                 }
             }
+            .background(Color.clear)
         }
         .environment(\.colorScheme, .dark)
         .presentationDetents([.large])
-        .presentationCornerRadius(40)
-        .presentationBackground(Color(RGB(hex: "#121214")!))
+        .presentationDragIndicator(.visible)
+        .presentationCornerRadius(44)
+        .presentationBackground(.ultraThinMaterial)
+        .sensoryFeedback(.impact(weight: .medium), trigger: dragging)
+        .onAppear { if model.demo, LaunchOptions.screen == "roadmap-new" { adding = true } }
     }
+
+    static let cardFill = Color(white: 0.24).opacity(0.82)
 
     @ViewBuilder
     private func card(_ m: Milestone, index: Int) -> some View {
         let current = m.status == .inProgress
-        VStack(alignment: .leading, spacing: 12) {
-            HStack(alignment: .top) {
+        HStack(alignment: .center, spacing: 14) {
+            if let pic = m.mockupPaths.first {
+                MockupImage(project: project, path: pic).frame(width: 92, height: 190)
+            } else {
                 Image(systemName: UIImage(systemName: m.iconName) != nil ? m.iconName : "circle.dashed")
-                    .font(.system(size: 40, weight: .ultraLight))
+                    .font(.system(size: 34, weight: .ultraLight))
                     .foregroundStyle(.white)
-                    .frame(width: 48, height: 48, alignment: .leading)
-                Spacer()
-                CircleIconButton(systemName: "pencil", size: 40, tint: .white, background: .white.opacity(0.10)) { editing = m }
-                    .accessibilityLabel("Edit \(m.title)")
-                CircleIconButton(systemName: "trash", size: 40, tint: .white, background: .white.opacity(0.10)) { delete(m) }
-                    .accessibilityLabel("Delete \(m.title)")
+                    .frame(width: 52)
             }
-            Text(m.title).font(.system(size: 20, weight: .semibold)).foregroundStyle(.white)
-            ClampedText(text: m.description, expanded: expanded.contains(m.id), accent: appearance.accentColor) {
-                expanded.insert(m.id)
-            }
-            if m.mockupStale {
-                Label("Picture out of date", systemImage: "photo.badge.exclamationmark").font(.caption).foregroundStyle(.orange)
-            }
-            HStack {
-                if m.status == .done && m.branch != "main" {
-                    Text("done on fork \(m.branch)").font(.caption).foregroundStyle(.white.opacity(0.6))
+            VStack(alignment: .leading, spacing: 6) {
+                HStack(alignment: .top, spacing: 6) {
+                    Text(m.title).font(.system(size: 15, weight: .semibold)).foregroundStyle(.white)
+                        .lineLimit(2).fixedSize(horizontal: false, vertical: true)
+                    Spacer(minLength: 4)
+                    smallCircle("pencil", "Edit \(m.title)") { editing = m }
+                    smallCircle("trash", "Delete \(m.title)") { delete(m) }
                 }
-                Spacer()
-                statusButton(m)
+                ClampedText(text: m.description, expanded: expanded.contains(m.id), accent: Color(Accent.readable(appearance.accent, on: RGB(hex: "#3A3A3C")!))) {
+                    withAnimation(.snappy) { _ = expanded.insert(m.id) }
+                }
+                if m.mockupStale {
+                    Label("Picture out of date", systemImage: "photo.badge.exclamationmark").font(.system(size: 11)).foregroundStyle(.orange)
+                }
+                HStack {
+                    if m.status == .done && m.branch != "main" {
+                        Text("done on \(m.branch)").font(.system(size: 11)).foregroundStyle(.white.opacity(0.5))
+                    }
+                    Spacer()
+                    statusButton(m)
+                }
             }
         }
-        .padding(18)
-        .background(RoundedRectangle(cornerRadius: 26, style: .continuous).fill(Color(RGB(hex: "#232325")!)))
-        .overlay(RoundedRectangle(cornerRadius: 26, style: .continuous)
-            .strokeBorder(current ? appearance.accentColor.opacity(0.9) : Color.white.opacity(0.07), lineWidth: current ? 2 : 1))
-        .shadow(color: current ? appearance.accentColor.opacity(0.25) : .clear, radius: 18)
-        .contentShape(RoundedRectangle(cornerRadius: 26))
+        .padding(.leading, 16).padding(.trailing, 12).padding(.vertical, 14)
+        .background(RoundedRectangle(cornerRadius: 24, style: .continuous).fill(Self.cardFill))
+        .overlay(RoundedRectangle(cornerRadius: 24, style: .continuous)
+            .strokeBorder(current ? appearance.accentColor : Color.white.opacity(0.06), lineWidth: current ? 1.5 : 1))
+        .contentShape(RoundedRectangle(cornerRadius: 24))
         .contextMenu {
             Button { editing = m } label: { Label("Edit", systemImage: "pencil") }
             if m.status != .done {
@@ -162,11 +165,18 @@ struct RoadmapBoard: View {
             Button(role: .destructive) { delete(m) } label: { Label("Delete", systemImage: "trash") }
         }
         .draggable(m.id) {
-            Text(m.title).padding(12).background(.thinMaterial, in: RoundedRectangle(cornerRadius: 12))
+            HStack(spacing: 10) {
+                Image(systemName: UIImage(systemName: m.iconName) != nil ? m.iconName : "circle.dashed").font(.system(size: 22, weight: .light))
+                Text(m.title).font(.system(size: 15, weight: .semibold)).lineLimit(1)
+            }
+            .foregroundStyle(.white)
+            .padding(.horizontal, 16).frame(height: 56)
+            .background(RoundedRectangle(cornerRadius: 20, style: .continuous).fill(Color(white: 0.26)))
         }
         .dropDestination(for: String.self) { ids, _ in
             guard let id = ids.first, id != m.id else { return false }
-            move(id, to: m.position)
+            dragging = id
+            withAnimation(.snappy) { move(id, to: m.position) }
             return true
         }
         .accessibilityElement(children: .contain)
@@ -176,19 +186,31 @@ struct RoadmapBoard: View {
     private func statusButton(_ m: Milestone) -> some View {
         if m.status == .done {
             Button { uncheck(m) } label: {
-                Image(systemName: "checkmark").font(.system(size: 20, weight: .bold)).foregroundStyle(.white)
-                    .frame(width: 52, height: 52).background(Self.green, in: Circle())
+                Image(systemName: "checkmark").font(.system(size: 14, weight: .bold)).foregroundStyle(.white)
+                    .frame(width: 30, height: 30).background(Self.green, in: Circle())
+                    .frame(width: 44, height: 44)
             }
             .buttonStyle(.plain)
             .accessibilityLabel("Done. Tap to mark not started")
         } else {
             Button { play(m) } label: {
-                Image(systemName: "play.fill").font(.system(size: 20, weight: .bold)).foregroundStyle(appearance.accentColor)
-                    .frame(width: 52, height: 52).background(appearance.mutedAccent, in: Circle())
+                Image(systemName: "play.fill").font(.system(size: 12, weight: .bold)).foregroundStyle(appearance.onAccent)
+                    .frame(width: 30, height: 30).background(appearance.accentColor, in: Circle())
+                    .frame(width: 44, height: 44)
             }
             .buttonStyle(.plain)
             .accessibilityLabel("Start \(m.title)")
         }
+    }
+
+    private func smallCircle(_ icon: String, _ label: String, _ action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Image(systemName: icon).font(.system(size: 11, weight: .semibold)).foregroundStyle(.white.opacity(0.85))
+                .frame(width: 28, height: 28).background(Circle().fill(Color.white.opacity(0.1)))
+                .frame(width: 36, height: 36).contentShape(Circle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(label)
     }
 
     // MARK: Actions
@@ -300,17 +322,18 @@ struct ClampedText: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 4) {
             Text(text)
-                .font(.subheadline)
-                .foregroundStyle(.white.opacity(0.6))
-                .lineLimit(expanded ? nil : 4)
+                .font(.system(size: 12.5))
+                .foregroundStyle(.white.opacity(0.55))
+                .lineSpacing(1.5)
+                .lineLimit(expanded ? nil : 3)
                 .background(GeometryReader { g in Color.clear.onAppear { clampedHeight = g.size.height }.onChange(of: g.size.height) { _, h in clampedHeight = h } })
                 .background(
-                    Text(text).font(.subheadline).fixedSize(horizontal: false, vertical: true).hidden()
+                    Text(text).font(.system(size: 12.5)).lineSpacing(1.5).fixedSize(horizontal: false, vertical: true).hidden()
                         .background(GeometryReader { g in Color.clear.onAppear { fullHeight = g.size.height }.onChange(of: g.size.height) { _, h in fullHeight = h } })
                 )
             if !expanded && fullHeight > clampedHeight + 1 {
-                Button("Read more", action: onMore).font(.subheadline.weight(.semibold)).foregroundStyle(accent)
-                    .frame(minHeight: 32)
+                Button("Read more", action: onMore).font(.system(size: 12.5, weight: .semibold)).foregroundStyle(accent)
+                    .frame(minHeight: 28)
             }
         }
     }
@@ -338,47 +361,127 @@ struct DottedConnector: View {
     }
 }
 
-/// The small "Milestone" panel: Title, Icon, Description and Status.
+/// New Milestone / Milestone: Title, Icon, Description (and Status when editing), on a dark sheet.
 struct MilestoneEditor: View {
     @State var milestone: Milestone
+    var isNew: Bool
     var save: (Milestone) -> Void
     @Environment(\.dismiss) private var dismiss
+    @Environment(Appearance.self) private var appearance
+    @FocusState private var focus: Field?
+    enum Field { case title, icon, description }
 
     var body: some View {
-        NavigationStack {
-            Form {
-                Section("Title") { TextField("Short and concrete", text: $milestone.title) }
-                Section("Icon") {
-                    HStack {
+        let valid = !milestone.title.trimmingCharacters(in: .whitespaces).isEmpty
+        VStack(spacing: 0) {
+            ZStack {
+                Text(isNew ? "New Milestone" : "Milestone").font(.system(size: 17, weight: .semibold))
+                HStack {
+                    GlassCircle(systemName: "xmark", accentGlyph: true, label: "Cancel") { dismiss() }
+                    Spacer()
+                    Button { save(milestone); dismiss() } label: {
+                        Image(systemName: "checkmark").font(.system(size: 16, weight: .bold))
+                            .foregroundStyle(valid ? appearance.onAccent : .white.opacity(0.35))
+                            .frame(width: 44, height: 44)
+                            .background(Circle().fill(valid ? appearance.accentColor : Color.white.opacity(0.08)))
+                    }
+                    .buttonStyle(.plain)
+                    .disabled(!valid)
+                    .accessibilityLabel("Save")
+                }
+            }
+            .padding(.horizontal, 16).padding(.top, 16).padding(.bottom, 10)
+            ScrollView {
+                VStack(alignment: .leading, spacing: 8) {
+                    label("Title")
+                    TextField("What to build", text: $milestone.title)
+                        .focused($focus, equals: .title)
+                        .padding(.horizontal, 14).frame(minHeight: 48).modifier(EditorWell())
+                    label("Icon").padding(.top, 10)
+                    HStack(spacing: 10) {
                         Image(systemName: UIImage(systemName: milestone.iconName) != nil ? milestone.iconName : "circle.dashed")
-                            .font(.system(size: 28, weight: .light)).frame(width: 44)
-                        TextField("SF Symbol name, e.g. trophy", text: $milestone.iconName)
+                            .font(.system(size: 22, weight: .light)).frame(width: 30)
+                        TextField("e.g. trophy", text: $milestone.iconName)
+                            .focused($focus, equals: .icon)
                             .textInputAutocapitalization(.never).autocorrectionDisabled()
                     }
-                }
-                Section("Description") {
-                    TextField("What it does, what you'll see, what done means", text: $milestone.description, axis: .vertical)
-                        .lineLimit(3...10)
-                }
-                Section("Status") {
-                    Picker("Status", selection: $milestone.status) {
-                        Text("Not started").tag(MilestoneStatus.pending)
-                        Text("In progress").tag(MilestoneStatus.inProgress)
-                        Text("Done").tag(MilestoneStatus.done)
+                    .padding(.horizontal, 14).frame(minHeight: 48).modifier(EditorWell())
+                    Text("One simple object, drawn as a line icon for this milestone.")
+                        .font(.system(size: 12)).foregroundStyle(.white.opacity(0.45)).padding(.horizontal, 4)
+                    label("Description").padding(.top, 10)
+                    TextField("", text: $milestone.description, axis: .vertical)
+                        .focused($focus, equals: .description)
+                        .lineLimit(6...14)
+                        .padding(14).modifier(EditorWell())
+                    if !isNew {
+                        HStack {
+                            Text("Status").font(.system(size: 15))
+                            Spacer()
+                            Menu {
+                                Picker("Status", selection: $milestone.status) {
+                                    Text("Not started").tag(MilestoneStatus.pending)
+                                    Text("In progress").tag(MilestoneStatus.inProgress)
+                                    Text("Done").tag(MilestoneStatus.done)
+                                }
+                            } label: {
+                                HStack(spacing: 4) {
+                                    Text(statusTitle)
+                                    Image(systemName: "chevron.up.chevron.down").font(.system(size: 10, weight: .semibold))
+                                }
+                                .font(.system(size: 15)).foregroundStyle(.white.opacity(0.6))
+                            }
+                        }
+                        .padding(.horizontal, 14).frame(minHeight: 52).modifier(EditorWell())
+                        .padding(.top, 18)
                     }
-                    .pickerStyle(.segmented)
                 }
+                .padding(.horizontal, 16).padding(.bottom, 30)
             }
-            .navigationTitle("Milestone")
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
-                ToolbarItem(placement: .confirmationAction) {
-                    Button("Save") { save(milestone); dismiss() }
-                        .disabled(milestone.title.trimmingCharacters(in: .whitespaces).isEmpty)
-                }
-            }
+            .scrollDismissesKeyboard(.interactively)
         }
-        .presentationDetents([.medium, .large])
+        .environment(\.colorScheme, .dark)
+        .presentationDetents([.large])
+        .presentationCornerRadius(40)
+        .presentationBackground(Color(RGB(hex: "#1C1C1E")!))
+        .onAppear { if isNew { focus = .title } }
+    }
+
+    private var statusTitle: String {
+        switch milestone.status {
+        case .pending: return "Not started"
+        case .inProgress: return "In progress"
+        case .done: return "Done"
+        }
+    }
+
+    private func label(_ s: String) -> some View {
+        Text(s).font(.system(size: 13, weight: .semibold)).foregroundStyle(.white.opacity(0.5)).padding(.horizontal, 4)
+    }
+}
+
+private struct EditorWell: ViewModifier {
+    func body(content: Content) -> some View {
+        content.background(RoundedRectangle(cornerRadius: 14, style: .continuous).fill(Color.white.opacity(0.07)))
+    }
+}
+
+/// A milestone picture from the project's repository.
+struct MockupImage: View {
+    let project: Project
+    let path: String
+    @Environment(AppModel.self) private var model
+    @State private var image: UIImage?
+
+    var body: some View {
+        Group {
+            if let image { Image(uiImage: image).resizable().scaledToFit() }
+            else { RoundedRectangle(cornerRadius: 14).fill(Color.white.opacity(0.06)) }
+        }
+        .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+        .task(id: path) {
+            guard !model.demo, let api = model.api, let owner = model.user?.login,
+                  let f = try? await api.getFile(owner: owner, repo: project.repo, path: path, ref: project.branch) else { return }
+            image = UIImage(data: f.content)
+        }
     }
 }
