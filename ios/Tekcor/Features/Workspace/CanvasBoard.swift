@@ -57,7 +57,7 @@ struct CanvasBoard<ItemMenu: View>: View {
     private func card(_ item: CanvasItem) -> some View {
         let extra = moving == item.id ? moveBy : .zero
         return CanvasCard(item: item)
-            .frame(width: CGFloat(item.w))
+            .frame(width: CGFloat(max(item.w, 160)), height: CGFloat(max(item.h, 150)))
             .offset(x: CGFloat(item.x) + extra.width, y: CGFloat(item.y) + extra.height)
             .zIndex(moving == item.id ? 1 : 0)
             .onTapGesture { open(item) }

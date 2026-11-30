@@ -393,7 +393,16 @@ final class AppModel {
         let key = send.threadId ?? chatKey(slug)
         var prior = threads[key] ?? []
         if prior.last?.role == .owner, prior.last?.text.hasPrefix(SecretScrubber.scrub(send.text)) == true { prior.removeLast() }
-        let history = prior.suffix(30).compactMap { m -> [String: String]? in
+        // The whole chat goes; the build computer sums up older turns itself when they near the
+        // model's window. Only a byte budget (under its 5 MB request limit, leaving room for
+        // pictures) drops the oldest turns of a very long chat.
+        var budget = 2_500_000, start = prior.endIndex
+        while start > prior.startIndex {
+            let cost = prior[prior.index(before: start)].text.utf8.count + 64
+            if cost > budget { break }
+            budget -= cost; start = prior.index(before: start)
+        }
+        let history = prior[start...].compactMap { m -> [String: String]? in
             switch m.role {
             case .owner: return ["role": "user", "content": m.text]
             case .assistant: return ["role": "assistant", "content": m.text]

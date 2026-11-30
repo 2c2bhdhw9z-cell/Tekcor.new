@@ -270,6 +270,7 @@ struct GitHubAppSetupSheet: View {
                 }
             }
             .navigationTitle("Set up the GitHub App")
+            .tkOpaqueSheet()
             .navigationBarTitleDisplayMode(.inline)
             .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } } }
         }

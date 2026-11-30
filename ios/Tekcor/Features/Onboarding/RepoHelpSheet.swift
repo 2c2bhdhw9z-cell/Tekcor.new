@@ -45,6 +45,7 @@ struct RepoHelpSheet: View {
             }
             .background(Color(uiColor: .systemGroupedBackground))
             .navigationTitle("Can't create \(error.name)")
+            .tkOpaqueSheet()
             .navigationBarTitleDisplayMode(.inline)
             .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Close") { dismiss() } } }
         }

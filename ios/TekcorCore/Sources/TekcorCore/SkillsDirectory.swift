@@ -20,7 +20,8 @@ public struct SkillsDirectory: Sendable {
     public var transport: HTTPTransport
     public init(transport: HTTPTransport = URLSessionTransport()) { self.transport = transport }
 
-    public func search(_ query: String, limit: Int = 20) async throws -> [Hit] {
+    /// skills.sh answers at most 200 rows and has no next page, so the default asks for all of them.
+    public func search(_ query: String, limit: Int = 200) async throws -> [Hit] {
         let q = query.trimmingCharacters(in: .whitespacesAndNewlines)
         guard q.count >= 2 else { return [] }
         var c = URLComponents(string: "https://skills.sh/api/search")!
@@ -30,6 +31,19 @@ public struct SkillsDirectory: Sendable {
         let r = try await transport.send(req)
         guard r.status == 200 else { throw FriendlyError("skills.sh didn't answer just now.", detail: "status \(r.status)") }
         return Self.parse(r.body)
+    }
+
+    /// "194.3K installs", "1.2M installs", "812 installs", "1 install".
+    public static func installsLabel(_ n: Int) -> String {
+        func short(_ v: Double, _ unit: String) -> String {
+            let r = (v * 10).rounded() / 10
+            return (r == r.rounded() ? String(Int(r)) : String(format: "%.1f", r)) + unit
+        }
+        let text: String
+        if n >= 999_950 { text = short(Double(n) / 1_000_000, "M") }
+        else if n >= 1000 { text = short(Double(n) / 1000, "K") }
+        else { text = String(n) }
+        return text + (n == 1 ? " install" : " installs")
     }
 
     /// Drops the directory's duplicate rows and anything without a GitHub owner/repo.

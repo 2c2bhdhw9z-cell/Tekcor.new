@@ -226,6 +226,7 @@ struct ModelPickerSheet: View {
             }
             .searchable(text: $search, prompt: "Search models")
             .navigationTitle("AI model")
+            .tkOpaqueSheet()
             .navigationBarTitleDisplayMode(.inline)
             .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } } }
             .task { if all.isEmpty, !model.demo { await model.buildComputer.loadModels(model) } }

@@ -37,9 +37,12 @@ export function applyCanvasOps(c: Canvas, ops: CanvasOp[], now = Date.now()): Ca
 }
 
 export function newItem(p: Partial<CanvasItem> & { kind: Kind; title: string; added_by: 'owner' | 'agent' }, existing: CanvasItem[] = [], now = Date.now()): CanvasItem {
-  const n = existing.length
+  // First free spot in a 4-wide grid, so a removed card never makes the next one land on another.
+  let n = 0
+  const spot = (k: number) => ({ x: 40 + (k % 4) * 260, y: 40 + Math.floor(k / 4) * 220 })
+  while (existing.some((i) => Math.abs(i.x - spot(n).x) < 130 && Math.abs(i.y - spot(n).y) < 110)) n++
   return {
-    id: randomUUID(), x: 40 + (n % 4) * 260, y: 40 + Math.floor(n / 4) * 220, w: 240, h: 180,
+    id: randomUUID(), ...spot(n), w: 240, h: 180,
     group: null, remember: false, summary: null, size: null, asset_ref: null, text: null, url: null, versions: [],
     updated_at: isoNow(now), ...p,
   }

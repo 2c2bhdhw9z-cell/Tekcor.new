@@ -70,6 +70,7 @@ struct WatchSitesSheet: View {
                 if let problem { Section { Label(problem, systemImage: "exclamationmark.triangle.fill").foregroundStyle(.orange).tkFont(14) } }
             }
             .navigationTitle("Watch sites")
+            .tkOpaqueSheet()
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } }

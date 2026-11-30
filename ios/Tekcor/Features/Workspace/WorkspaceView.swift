@@ -191,6 +191,7 @@ struct RulesSheet: View {
             }
             .padding(16)
             .navigationTitle("Rules")
+            .tkOpaqueSheet()
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
@@ -316,6 +317,7 @@ struct ProjectSkillsSheet: View {
                 }
             }
             .navigationTitle("Skills")
+            .tkOpaqueSheet()
             .navigationBarTitleDisplayMode(.inline)
             .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } } }
             .task { await model.loadSkills(slug) }

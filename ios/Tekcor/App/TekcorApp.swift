@@ -24,7 +24,9 @@ struct TekcorApp: App {
                 .environment(appearance)
                 .environment(model)
                 .modelContainer(container)
-                .tint(appearance.accentColor)
+                .tint(appearance.accentText)
+                .onAppear { WindowTint.apply(appearance) }
+                .onChange(of: appearance.accent) { WindowTint.apply(appearance) }
                 .preferredColorScheme(forcedScheme ?? appearance.palette.scheme)
                 .onOpenURL { model.handle(url: $0) }
         }
@@ -176,5 +178,17 @@ struct BottomBar: View {
         .sensoryFeedback(.selection, trigger: tab)
         .accessibilityLabel(title)
         .accessibilityAddTraits(tab == t ? .isSelected : [])
+    }
+}
+
+/// UIKit-presented screens (Files picker, share sheet, alerts, menus) follow the window's tint, not
+/// SwiftUI's, so the window gets the readable accent too; otherwise they fall back to system blue.
+@MainActor
+enum WindowTint {
+    static func apply(_ appearance: Appearance) {
+        let c = UIColor(appearance.accentText)
+        for case let scene as UIWindowScene in UIApplication.shared.connectedScenes {
+            for w in scene.windows { w.tintColor = c }
+        }
     }
 }

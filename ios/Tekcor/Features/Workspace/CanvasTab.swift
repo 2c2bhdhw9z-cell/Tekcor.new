@@ -1,6 +1,7 @@
 import SwiftUI
 import UniformTypeIdentifiers
 import PhotosUI
+import QuickLook
 import TekcorCore
 
 /// The Canvas (step 7): the project's board for files, pictures, links and notes. Items marked
@@ -228,10 +229,27 @@ struct CanvasItemSheet: View {
     let item: CanvasItem
     @Environment(AppModel.self) private var model
     @Environment(\.dismiss) private var dismiss
+    @State private var picture: UIImage?
+    @State private var preview: URL?
+    @State private var loading = false
+    @State private var problem: String?
 
     var body: some View {
         NavigationStack {
             List {
+                if item.assetRef != nil {
+                    Section {
+                        if let picture {
+                            Image(uiImage: picture).resizable().scaledToFit().frame(maxWidth: .infinity).clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+                                .onTapGesture { Task { await open() } }
+                        }
+                        Button { Task { await open() } } label: {
+                            HStack { Label("Open \(item.title)", systemImage: "eye"); Spacer(); if loading { ProgressView() } }
+                        }
+                        .disabled(loading)
+                        if let problem { Text(problem).tkFont(13).foregroundStyle(.orange) }
+                    }
+                }
                 Section {
                     LabeledContent("Kind", value: item.kind.rawValue.replacingOccurrences(of: "_", with: " ").capitalized)
                     if let s = item.size { LabeledContent("Size", value: ByteCountFormatter.string(fromByteCount: Int64(s), countStyle: .file)) }
@@ -251,9 +269,22 @@ struct CanvasItemSheet: View {
                 }
             }
             .navigationTitle(item.title)
+            .tkOpaqueSheet()
             .navigationBarTitleDisplayMode(.inline)
             .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } } }
+            .quickLookPreview($preview)
+            .task {
+                guard item.kind == .picture, item.assetRef != nil, !model.demo else { return }
+                if let u = try? await model.canvasFileURL(slug, item), let d = try? Data(contentsOf: u) { picture = UIImage(data: d) }
+            }
         }
         .presentationDetents([.medium, .large])
+    }
+
+    private func open() async {
+        loading = true; problem = nil
+        defer { loading = false }
+        do { preview = try await model.canvasFileURL(slug, item) }
+        catch let f as FriendlyError { problem = f.message } catch { problem = error.localizedDescription }
     }
 }

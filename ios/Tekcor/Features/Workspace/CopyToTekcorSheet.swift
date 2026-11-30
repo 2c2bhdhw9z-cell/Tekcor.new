@@ -46,6 +46,7 @@ struct CopyToTekcorSheet: View {
                 }
             }
             .navigationTitle("Copy to tekcor")
+            .tkOpaqueSheet()
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button("Cancel") { model.incomingFile = nil } }

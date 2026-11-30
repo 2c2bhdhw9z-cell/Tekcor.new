@@ -17,6 +17,22 @@ final class FakeSkillsRepo: HTTPTransport, @unchecked Sendable {
 }
 
 final class SkillsDirectoryTests: XCTestCase {
+    func testCanvasNextSpotSkipsTakenSpots() {
+        var c = Canvas(items: [CanvasItem(kind: .note, title: "a", x: 40, y: 40), CanvasItem(kind: .note, title: "c", x: 560, y: 40)])
+        XCTAssertTrue(c.nextSpot() == (300, 40))   // the gap a removed card left
+        c.items.append(CanvasItem(kind: .note, title: "b", x: 300, y: 40))
+        XCTAssertTrue(c.nextSpot() == (820, 40))
+    }
+
+    func testInstallsLabel() {
+        XCTAssertEqual(SkillsDirectory.installsLabel(194_349), "194.3K installs")
+        XCTAssertEqual(SkillsDirectory.installsLabel(2_000), "2K installs")
+        XCTAssertEqual(SkillsDirectory.installsLabel(1_234_567), "1.2M installs")
+        XCTAssertEqual(SkillsDirectory.installsLabel(999_960), "1M installs")
+        XCTAssertEqual(SkillsDirectory.installsLabel(812), "812 installs")
+        XCTAssertEqual(SkillsDirectory.installsLabel(1), "1 install")
+    }
+
     func testParseDropsDuplicatesAndOddSources() {
         let body = Data(#"{"skills":[{"id":"anthropics/skills/pdf","source":"anthropics/skills","skillId":"pdf","name":"pdf","installs":240974},{"id":"x/y/pdf","source":"x/y","skillId":"pdf","name":"pdf","installs":3,"isDuplicate":true},{"id":"bad","source":"not a repo","skillId":"z","name":"z"}]}"#.utf8)
         let hits = SkillsDirectory.parse(body)

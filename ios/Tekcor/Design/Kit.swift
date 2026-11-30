@@ -36,6 +36,11 @@ extension View {
     func tkPage() -> some View { modifier(TKPage()) }
 }
 
+/// Form sheets: a solid grouped background so the screen underneath never shows through a partial-height sheet.
+extension View {
+    func tkOpaqueSheet() -> some View { presentationBackground(Color(uiColor: .systemGroupedBackground)) }
+}
+
 struct TKPage: ViewModifier {
     @Environment(\.colorScheme) private var scheme
     @Environment(Appearance.self) private var appearance

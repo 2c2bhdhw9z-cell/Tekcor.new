@@ -96,10 +96,10 @@ extension AppModel {
             specs[ps.id] = spec
         }
         canvases["club-scores"] = TekcorCore.Canvas(items: [
-            CanvasItem(kind: .picture, title: "Club badge.png", addedBy: .owner, size: 182_000),
-            CanvasItem(kind: .note, title: "Season rules", remember: true, addedBy: .owner, text: "Matches are 2 × 20 minutes. Draws count as 1 point."),
-            CanvasItem(kind: .link, title: "league.example.com", addedBy: .owner, url: "https://league.example.com"),
-            CanvasItem(kind: .pdf, title: "Fixtures 2027.pdf", summary: "Twelve fixtures from March to June, home games on Tuesdays.", addedBy: .agent, size: 640_000),
+            CanvasItem(kind: .picture, title: "Club badge.png", x: 40, y: 40, addedBy: .owner, size: 182_000),
+            CanvasItem(kind: .note, title: "Season rules", x: 300, y: 40, remember: true, addedBy: .owner, text: "Matches are 2 × 20 minutes. Draws count as 1 point."),
+            CanvasItem(kind: .link, title: "league.example.com", x: 40, y: 260, addedBy: .owner, url: "https://league.example.com"),
+            CanvasItem(kind: .pdf, title: "Fixtures 2027.pdf", x: 300, y: 260, summary: "Twelve fixtures from March to June, home games on Tuesdays.", addedBy: .agent, size: 640_000),
         ])
         skills = [
             SkillInfo(name: "web-react-vite-tailwind", description: "Build web apps with React, Vite and Tailwind.", scope: "builtin", trust: "builtin", off: false),

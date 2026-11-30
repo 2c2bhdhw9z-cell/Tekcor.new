@@ -55,6 +55,7 @@ struct HelpersSheet: View {
             }
             .overlay { if loading { ProgressView() } }
             .navigationTitle("Helpers")
+            .tkOpaqueSheet()
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
@@ -128,6 +129,7 @@ struct AddHelperSheet: View {
                 }
             }
             .navigationTitle("Add a helper")
+            .tkOpaqueSheet()
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }

@@ -93,10 +93,15 @@ public struct Canvas: Codable, Equatable, Sendable {
     public var items: [CanvasItem] = []
     public init(items: [CanvasItem] = []) { self.items = items }
 
-    /// The next free spot in a 4-wide grid.
+    /// The first free spot in a 4-wide grid (a spot is taken when a card's corner sits in it),
+    /// so removing a card never makes the next one land on top of another.
     public func nextSpot() -> (Double, Double) {
-        let n = items.count
-        return (40 + Double(n % 4) * 260, 40 + Double(n / 4) * 220)
+        var n = 0
+        while true {
+            let x = 40 + Double(n % 4) * 260, y = 40 + Double(n / 4) * 220
+            if !items.contains(where: { abs($0.x - x) < 130 && abs($0.y - y) < 110 }) { return (x, y) }
+            n += 1
+        }
     }
 
     /// Rule 35: a file with the same name as an existing item becomes a new version of that card.

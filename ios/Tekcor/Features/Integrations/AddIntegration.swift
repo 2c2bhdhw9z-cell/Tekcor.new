@@ -85,6 +85,7 @@ struct AddServiceSheet: View {
                 }
             }
             .navigationTitle(kind == .mcp ? "Connect a tool" : "Add a web service")
+            .tkOpaqueSheet()
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
@@ -175,18 +176,10 @@ struct AddSkillSheet: View {
     @State private var problem: String?
     @State private var picking = false
     @State private var scope = "global"
-    @State private var query = ""
-    @State private var hits: [SkillsDirectory.Hit] = []
-    @State private var searching = false
+    @State private var showSearch: Bool
 
     init(demoReview: Bool = false, demoSearch: Bool = false) {
-        if demoSearch {
-            _query = State(initialValue: "pdf")
-            _hits = State(initialValue: [
-                .init(id: "anthropics/skills/pdf", source: "anthropics/skills", skillId: "pdf", name: "pdf", installs: 240_974),
-                .init(id: "anthropics/skills/docx", source: "anthropics/skills", skillId: "docx", name: "docx", installs: 228_866),
-            ])
-        }
+        _showSearch = State(initialValue: demoSearch)
         if demoReview {
             _link = State(initialValue: "https://github.com/acme/skills/tree/main/pdf-reports")
             _review = State(initialValue: SkillReview(name: "pdf-reports", description: "Make printable PDF reports from app data.", hasScripts: true,
@@ -198,22 +191,12 @@ struct AddSkillSheet: View {
         NavigationStack {
             Form {
                 Section {
-                    TextField("Search skills.sh", text: $query)
-                        .textInputAutocapitalization(.never).autocorrectionDisabled()
-                        .submitLabel(.search)
-                        .onSubmit { Task { await search() } }
-                    if searching { ProgressView() }
-                    ForEach(hits) { h in
-                        Button { Task { await pick(h) } } label: {
-                            VStack(alignment: .leading, spacing: 2) {
-                                Text(h.name).foregroundStyle(.primary)
-                                Text("\(h.source) · \(h.installs.formatted()) installs").font(.footnote).foregroundStyle(.secondary)
-                            }
-                        }
-                        .disabled(busy)
+                    NavigationLink { SkillSearchView { h in await pick(h) } } label: {
+                        Label("Search skills.sh", systemImage: "magnifyingglass")
                     }
-                } header: { Text("skills.sh") } footer: {
-                    if !hits.isEmpty { Text("Tap one to read it first. Nothing is added until you tap Add.") }
+                    .disabled(busy)
+                } footer: {
+                    Text("Find a skill in the public skills.sh directory. tekcor reads it before anything is added.")
                 }
                 Section {
                     TextField("github.com link to a skill folder", text: $link)
@@ -250,8 +233,15 @@ struct AddSkillSheet: View {
                 if let problem {
                     Section { Label(problem, systemImage: "exclamationmark.triangle.fill").foregroundStyle(.orange).tkFont(14) }
                 }
+                if review == nil, !busy {
+                    Section { Text("Add turns on once tekcor has read a skill. Search skills.sh, paste a GitHub link, or pick one from Files.").tkFont(13).foregroundStyle(.secondary) }
+                } else if busy, review == nil {
+                    Section { HStack(spacing: 10) { ProgressView(); Text("Reading the skill…").tkFont(14).foregroundStyle(.secondary) } }
+                }
             }
             .navigationTitle("Add a skill")
+            .tkOpaqueSheet()
+            .navigationDestination(isPresented: $showSearch) { SkillSearchView(demo: true) { _ in } }
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
@@ -283,16 +273,6 @@ struct AddSkillSheet: View {
             files[rel] = try Data(contentsOf: f)
         }
         return .files(files)
-    }
-
-    private func search() async {
-        guard !model.demo else { return }
-        searching = true; problem = nil
-        defer { searching = false }
-        do {
-            hits = try await SkillsDirectory().search(query)
-            if hits.isEmpty { problem = "skills.sh has nothing for “\(query)”." }
-        } catch let f as FriendlyError { problem = f.message } catch { problem = error.localizedDescription }
     }
 
     /// skills.sh only knows owner/repo and the skill's name: find its folder, then review it as usual.

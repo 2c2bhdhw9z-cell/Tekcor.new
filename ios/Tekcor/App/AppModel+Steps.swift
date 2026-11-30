@@ -286,6 +286,20 @@ extension AppModel {
         } catch { show(error) }
     }
 
+    /// A Canvas file's bytes from the project's "canvas" release, saved to a temporary file to show or open.
+    func canvasFileURL(_ slug: String, _ item: CanvasItem) async throws -> URL {
+        guard let ref = item.assetRef else { throw FriendlyError("This card has no file.", action: "OK") }
+        guard !demo, ref != "demo" else { throw FriendlyError("Demo cards have no real file.", action: "OK") }
+        guard let api, let login = user?.login, let p = project(slug) else { throw FriendlyError("Sign in to GitHub first.", action: "OK") }
+        let dir = FileManager.default.temporaryDirectory.appending(path: "canvas-\(ref)", directoryHint: .isDirectory)
+        let url = dir.appending(path: item.title.replacingOccurrences(of: "/", with: "-"))
+        if FileManager.default.fileExists(atPath: url.path) { return url }
+        let data = try await api.downloadAsset(owner: login, repo: p.repo, id: ref)
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        try data.write(to: url)
+        return url
+    }
+
     func toggleRemember(_ slug: String, _ item: CanvasItem) {
         updateCanvas(slug, "tekcor: canvas remember") { c in
             if let i = c.items.firstIndex(where: { $0.id == item.id }) { c.items[i].remember.toggle() }
