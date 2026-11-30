@@ -255,7 +255,7 @@ export function createApp(d: AppDeps): Handlers & { jobs: Map<string, RunningJob
         if (reads && tainted) return 'Phone reads are blocked in this task because it already read outside content. The owner can ask for it in a new message.'
         const bad = checkPhoneInput(t.name, input)
         if (bad) return bad
-        const answer = await askPhone(t.name, t.name === 'phone_photos_pick' ? { ...input, limit: Math.min(5, Math.max(1, Number(input.limit) || 1)) } : input, emit!)
+        const answer = await askPhone(t.name, t.name === 'phone_photos_pick' || t.name === 'phone_contacts_pick' ? { ...input, limit: Math.min(5, Math.max(1, Number(input.limit) || 1)) } : input, emit!)
         if (data) await data.apply({ kind: 'usage', month: monthKey(new Date(now()), b.timeZone ?? 'America/New_York'), entry: { at: isoNow(now()), phone_tool: t.name, ok: answer.ok, usd: 0 } }).catch(() => undefined)
         if (t.name === 'phone_photos_pick' && answer.ok) {
           const folder = photoFolder(input.folder)

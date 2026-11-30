@@ -7,8 +7,8 @@ import { asData } from '../ai/harness.js'
  * is open on the phone; otherwise the step says why. Reads are blocked once the task has read
  * outside content (rule 52), and the fewest fields come back.
  */
-export type PhoneGroup = 'calendar' | 'reminders' | 'photos'
-export const PHONE_GROUPS: PhoneGroup[] = ['calendar', 'reminders', 'photos']
+export type PhoneGroup = 'calendar' | 'reminders' | 'photos' | 'contacts' | 'location'
+export const PHONE_GROUPS: PhoneGroup[] = ['calendar', 'reminders', 'photos', 'contacts', 'location']
 
 export const PHONE_TOOLS: (ToolSpec & { group: PhoneGroup; reads: boolean; asks: boolean })[] = [
   {
@@ -38,6 +38,20 @@ export const PHONE_TOOLS: (ToolSpec & { group: PhoneGroup; reads: boolean; asks:
   },
 ]
 
+export const CONTACT_FIELDS = ['phone', 'email', 'address', 'birthday'] as const
+PHONE_TOOLS.push(
+  {
+    name: 'phone_contacts_pick', group: 'contacts', reads: true, asks: false, write: false,
+    description: "Ask the owner to pick up to 5 contacts on their iPhone (Apple's contact picker: you only get the ones they pick). Returns each contact's name plus only the fields you ask for (phone, email, address, birthday).",
+    input: { type: 'object', properties: { reason: { type: 'string', description: 'shown to the owner' }, fields: { type: 'array', items: { type: 'string', enum: [...CONTACT_FIELDS] } }, limit: { type: 'number' } }, required: ['reason'], additionalProperties: false },
+  },
+  {
+    name: 'phone_location_now', group: 'location', reads: true, asks: false, write: false,
+    description: "Ask the owner to share where their iPhone is right now, once. They see a \"Share my location now?\" sheet. Returns the town and country, plus coordinates rounded to about 1 km (or about 10 m if you set precise and say why).",
+    input: { type: 'object', properties: { reason: { type: 'string', description: 'shown to the owner' }, precise: { type: 'boolean' } }, required: ['reason'], additionalProperties: false },
+  },
+)
+
 export function phoneToolsFor(on: unknown): typeof PHONE_TOOLS {
   const set = new Set(Array.isArray(on) ? on.filter((x): x is PhoneGroup => PHONE_GROUPS.includes(x)) : [])
   return PHONE_TOOLS.filter((t) => set.has(t.group))
@@ -58,6 +72,8 @@ export function checkPhoneInput(name: string, input: Record<string, any>): strin
     if (!Number.isFinite(Date.parse(String(input.start))) || !Number.isFinite(Date.parse(String(input.end)))) return 'Give start and end as ISO date-times.'
   }
   if (name === 'phone_reminders_add' && !String(input.title ?? '').trim()) return 'The reminder needs a title.'
+  if ((name === 'phone_contacts_pick' || name === 'phone_location_now') && !String(input.reason ?? '').trim()) return 'Say why, in a few words the owner will see.'
+  if (name === 'phone_contacts_pick' && input.fields !== undefined && (!Array.isArray(input.fields) || input.fields.some((f: unknown) => !CONTACT_FIELDS.includes(f as any)))) return `fields can only be ${CONTACT_FIELDS.join(', ')}.`
   if (name === 'phone_reminders_add' && input.due !== undefined && !Number.isFinite(Date.parse(String(input.due)))) return 'Give due as an ISO date-time.'
   return null
 }

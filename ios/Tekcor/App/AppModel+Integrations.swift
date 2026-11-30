@@ -149,8 +149,7 @@ extension AppModel {
     // MARK: On this iPhone
 
     func phoneRequested(_ r: PhoneRequest) {
-        let group: PhoneGroup? = r.tool.contains("calendar") ? .calendar : r.tool.contains("reminders") ? .reminders : r.tool.contains("photos") ? .photos : nil
-        guard let group, PhoneGroup.on.contains(group) else {
+        guard let group = r.group, PhoneGroup.on.contains(group) else {
             answerPhone(r, ok: false, result: nil, error: "That's switched off under On this iPhone.", files: nil); return
         }
         if r.needsSheet { phoneRequest = r; return }

@@ -25,6 +25,14 @@ struct PhoneRequestSheet: View {
                 }
                 Text("Only each event's title, times and calendar name are shared.").font(.system(size: 12)).foregroundStyle(.tertiary)
             }
+            if request.tool == "phone_contacts_pick" {
+                Text(request.fields.isEmpty ? "Only each contact's name is shared." : "Shared for each contact: name, \(request.fields.joined(separator: ", ")).")
+                    .font(.system(size: 12)).foregroundStyle(.tertiary)
+            }
+            if request.tool == "phone_location_now" {
+                Text((request.inputBools["precise"] ?? false) ? "Shares your town and your position to about 10 metres, this once." : "Shares your town and your position to about 1 km, this once.")
+                    .font(.system(size: 12)).foregroundStyle(.tertiary)
+            }
             if request.tool == "phone_photos_pick" {
                 PhotosPicker(selection: $picked, maxSelectionCount: request.limit, matching: .images) {
                     Label(picked.isEmpty ? "Pick \(request.limit == 1 ? "a photo" : "up to \(request.limit) photos")" : "\(picked.count) picked", systemImage: "photo.on.rectangle")
@@ -35,7 +43,7 @@ struct PhoneRequestSheet: View {
             }
             Button {
                 Task { await share() }
-            } label: { Text(busy ? "Sharing…" : "Share").frame(maxWidth: .infinity) }
+            } label: { Text(busy ? "Sharing…" : request.tool == "phone_contacts_pick" ? "Pick contacts" : request.tool == "phone_location_now" ? "Share my location now" : "Share").frame(maxWidth: .infinity) }
             .buttonStyle(AccentPillStyle(height: 44))
             .disabled(busy || (request.tool == "phone_photos_pick" && picked.isEmpty))
             Spacer(minLength: 0)
@@ -48,6 +56,8 @@ struct PhoneRequestSheet: View {
         switch request.tool {
         case "phone_calendar_events": return "Share your calendar?"
         case "phone_reminders_list": return "Share your reminders?"
+        case "phone_contacts_pick": return "Pick contacts for tekcor"
+        case "phone_location_now": return "Share my location now?"
         default: return "Pick photos for tekcor"
         }
     }
@@ -60,6 +70,8 @@ struct PhoneRequestSheet: View {
             return "tekcor wants to read your events from \(a.formatted(date: .abbreviated, time: .omitted)) to \(b.addingTimeInterval(-1).formatted(date: .abbreviated, time: .omitted))."
         case "phone_reminders_list":
             return (request.inputBools["include_done"] ?? false) ? "tekcor wants to read all your reminders, including done ones." : "tekcor wants to read the reminders you haven't done yet."
+        case "phone_contacts_pick":
+            return "For \(request.input["reason"] ?? "your app"). Pick up to \(request.limit)."
         default:
             return "For \(request.input["reason"] ?? "your app")."
         }
@@ -79,6 +91,17 @@ struct PhoneRequestSheet: View {
                 files.append(["name": "photo-\(i + 1)", "b64": jpg.base64EncodedString()])
             }
             answer(true, nil, nil, files)
+        } else if request.tool == "phone_contacts_pick" {
+            let chosen = Array(await ContactPicking.shared.pick().prefix(request.limit))
+            if chosen.isEmpty { answer(false, nil, "The owner picked no contacts.", nil) }
+            else { answer(true, PhoneTools.describe(chosen, fields: request.fields), nil, nil) }
+        } else if request.tool == "phone_location_now" {
+            let precise = request.inputBools["precise"] ?? false
+            if let l = await LocationOnce.shared.current(precise: precise) {
+                answer(true, await LocationOnce.describe(l, precise: precise), nil, nil)
+            } else {
+                answer(false, nil, "The iPhone couldn't get a location (Location may be off for tekcor in Settings).", nil)
+            }
         } else {
             let r = await PhoneTools.run(request)
             answer(r.ok, r.result, r.error, nil)

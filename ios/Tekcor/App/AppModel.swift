@@ -56,7 +56,14 @@ final class AppModel {
     var keyBalance: KeyBalance? = LaunchOptions.screen == "home-key-expiring"
         ? KeyBalance(balanceUsd: 41.2, expiresAt: Date().addingTimeInterval(4.5 * 86_400), isActive: true) : nil
     /// A phone read waiting for the owner (On this iPhone).
-    var phoneRequest: PhoneRequest? = LaunchOptions.screen == "integrations-phone" ? PhoneRequest(demo: "phone_calendar_events") : nil
+    var phoneRequest: PhoneRequest? = {
+        switch LaunchOptions.screen {
+        case "integrations-phone": return PhoneRequest(demo: "phone_calendar_events")
+        case "integrations-phone-contacts": return PhoneRequest(demo: "phone_contacts_pick")
+        case "integrations-phone-location": return PhoneRequest(demo: "phone_location_now")
+        default: return nil
+        }
+    }()
     var jobTick: [String: Int] = [:]             // bumps when a job in that project finishes
     var pendingSends: [String: PendingSend] = [:]
     var dataLayouts: [String: DataLayout] = [:]

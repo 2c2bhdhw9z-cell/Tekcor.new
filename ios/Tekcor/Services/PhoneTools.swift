@@ -1,17 +1,22 @@
 import Foundation
 import EventKit
 import UIKit
+import Contacts
+import ContactsUI
+import CoreLocation
 
 /// On this iPhone (rule 73): the build computer asks, the owner approves here, the phone runs it
 /// with EventKit and answers with the fewest fields. Photos go through Apple's picker (no library access).
 enum PhoneGroup: String, CaseIterable, Identifiable {
-    case calendar, reminders, photos
+    case calendar, reminders, photos, contacts, location
     var id: String { rawValue }
     var title: String {
         switch self {
         case .calendar: return "Calendar"
         case .reminders: return "Reminders"
         case .photos: return "Photos"
+        case .contacts: return "Contacts"
+        case .location: return "Location"
         }
     }
     var detail: String {
@@ -19,6 +24,8 @@ enum PhoneGroup: String, CaseIterable, Identifiable {
         case .calendar: return "Read events you approve, add events after asking"
         case .reminders: return "Read reminders you approve, add after asking"
         case .photos: return "Only the photos you pick"
+        case .contacts: return "Only the contacts you pick"
+        case .location: return "Once, when you say yes"
         }
     }
     var icon: String {
@@ -26,6 +33,8 @@ enum PhoneGroup: String, CaseIterable, Identifiable {
         case .calendar: return "calendar"
         case .reminders: return "checklist"
         case .photos: return "photo.on.rectangle"
+        case .contacts: return "person.crop.circle"
+        case .location: return "location.fill"
         }
     }
 
@@ -40,6 +49,7 @@ struct PhoneRequest: Identifiable, Equatable {
     var tool: String
     var input: [String: String]
     var inputBools: [String: Bool]
+    var fields: [String] = []
     var limit: Int
 
     init?(_ obj: [String: Any]) {
@@ -48,15 +58,30 @@ struct PhoneRequest: Identifiable, Equatable {
         let raw = obj["input"] as? [String: Any] ?? [:]
         input = raw.compactMapValues { $0 as? String }
         inputBools = raw.compactMapValues { $0 as? Bool }
+        fields = (raw["fields"] as? [String]) ?? []
         limit = max(1, min(5, (raw["limit"] as? Int) ?? 1))
     }
     init(demo tool: String) {
         id = "demo"; self.tool = tool; inputBools = [:]; limit = 1
-        input = tool == "phone_photos_pick" ? ["reason": "a photo for the home page"] : ["from": "2026-12-01", "to": "2026-12-07"]
+        switch tool {
+        case "phone_photos_pick": input = ["reason": "a photo for the home page"]
+        case "phone_contacts_pick": input = ["reason": "to invite them to the club app"]; fields = ["email"]; limit = 5
+        case "phone_location_now": input = ["reason": "to show matches near you"]
+        default: input = ["from": "2026-12-01", "to": "2026-12-07"]
+        }
     }
 
     /// Adds happen after the build computer's own approval card, so the phone just runs them.
-    var needsSheet: Bool { tool == "phone_calendar_events" || tool == "phone_reminders_list" || tool == "phone_photos_pick" }
+    var needsSheet: Bool { ["phone_calendar_events", "phone_reminders_list", "phone_photos_pick", "phone_contacts_pick", "phone_location_now"].contains(tool) }
+
+    var group: PhoneGroup? {
+        if tool.contains("calendar") { return .calendar }
+        if tool.contains("reminders") { return .reminders }
+        if tool.contains("photos") { return .photos }
+        if tool.contains("contacts") { return .contacts }
+        if tool.contains("location") { return .location }
+        return nil
+    }
 }
 
 @MainActor
@@ -84,8 +109,26 @@ enum PhoneTools {
         switch g {
         case .calendar: return (try? await store.requestFullAccessToEvents()) ?? false
         case .reminders: return (try? await store.requestFullAccessToReminders()) ?? false
-        case .photos: return true
+        case .photos, .contacts: return true // Apple's pickers need no permission
+        case .location: return await LocationOnce.shared.authorize()
         }
+    }
+
+    /// Only the fields asked for, from the contacts the owner picked.
+    static func describe(_ contacts: [CNContact], fields: [String]) -> String {
+        guard !contacts.isEmpty else { return "The owner picked no contacts." }
+        return contacts.map { c in
+            var parts = [CNContactFormatter.string(from: c, style: .fullName) ?? "(no name)"]
+            if fields.contains("phone"), c.isKeyAvailable(CNContactPhoneNumbersKey) { parts += c.phoneNumbers.prefix(3).map { "phone \($0.value.stringValue)" } }
+            if fields.contains("email"), c.isKeyAvailable(CNContactEmailAddressesKey) { parts += c.emailAddresses.prefix(3).map { "email \($0.value as String)" } }
+            if fields.contains("address"), c.isKeyAvailable(CNContactPostalAddressesKey) {
+                parts += c.postalAddresses.prefix(2).map { "address \(CNPostalAddressFormatter.string(from: $0.value, style: .mailingAddress).replacingOccurrences(of: "\n", with: ", "))" }
+            }
+            if fields.contains("birthday"), c.isKeyAvailable(CNContactBirthdayKey), let b = c.birthday, let m = b.month, let d = b.day {
+                parts.append("birthday \(d)/\(m)\(b.year.map { "/\($0)" } ?? "")")
+            }
+            return parts.joined(separator: " · ")
+        }.joined(separator: "\n")
     }
 
     static func calendarRange(_ r: PhoneRequest) -> (Date, Date)? {
@@ -154,5 +197,95 @@ enum PhoneTools {
         fmt.scale = 1
         let out = UIGraphicsImageRenderer(size: size, format: fmt).image { _ in img.draw(in: CGRect(origin: .zero, size: size)) }
         return out.jpegData(compressionQuality: 0.78)
+    }
+}
+
+
+/// Shows Apple's contact picker from the top screen and waits for the owner's pick.
+@MainActor
+final class ContactPicking: NSObject, CNContactPickerDelegate {
+    static let shared = ContactPicking()
+    private var done: CheckedContinuation<[CNContact], Never>?
+
+    func pick() async -> [CNContact] {
+        guard done == nil, let top = Self.topController() else { return [] }
+        return await withCheckedContinuation { c in
+            done = c
+            let picker = CNContactPickerViewController()
+            picker.delegate = self
+            top.present(picker, animated: true)
+        }
+    }
+
+    private func finish(_ list: [CNContact]) { done?.resume(returning: list); done = nil }
+
+    nonisolated func contactPicker(_ picker: CNContactPickerViewController, didSelect contacts: [CNContact]) {
+        MainActor.assumeIsolated { finish(contacts) }
+    }
+    nonisolated func contactPickerDidCancel(_ picker: CNContactPickerViewController) {
+        MainActor.assumeIsolated { finish([]) }
+    }
+
+    static func topController() -> UIViewController? {
+        let scene = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first { $0.activationState == .foregroundActive }
+        var top = scene?.keyWindow?.rootViewController
+        while let next = top?.presentedViewController { top = next }
+        return top
+    }
+}
+
+/// One location fix, only after the owner says yes (rule 73).
+@MainActor
+final class LocationOnce: NSObject, CLLocationManagerDelegate {
+    static let shared = LocationOnce()
+    private let manager = CLLocationManager()
+    private var auth: CheckedContinuation<Bool, Never>?
+    private var fix: CheckedContinuation<CLLocation?, Never>?
+
+    override init() {
+        super.init()
+        manager.delegate = self
+    }
+
+    var allowed: Bool { [.authorizedWhenInUse, .authorizedAlways].contains(manager.authorizationStatus) }
+
+    func authorize() async -> Bool {
+        if allowed { return true }
+        guard manager.authorizationStatus == .notDetermined else { return false }
+        return await withCheckedContinuation { c in
+            auth = c
+            manager.requestWhenInUseAuthorization()
+        }
+    }
+
+    func current(precise: Bool) async -> CLLocation? {
+        guard await authorize(), fix == nil else { return nil }
+        manager.desiredAccuracy = precise ? kCLLocationAccuracyNearestTenMeters : kCLLocationAccuracyKilometer
+        return await withCheckedContinuation { c in
+            fix = c
+            manager.requestLocation()
+        }
+    }
+
+    nonisolated func locationManagerDidChangeAuthorization(_ m: CLLocationManager) {
+        MainActor.assumeIsolated {
+            guard m.authorizationStatus != .notDetermined else { return }
+            auth?.resume(returning: allowed); auth = nil
+        }
+    }
+    nonisolated func locationManager(_ m: CLLocationManager, didUpdateLocations locations: [CLLocation]) {
+        MainActor.assumeIsolated { fix?.resume(returning: locations.last); fix = nil }
+    }
+    nonisolated func locationManager(_ m: CLLocationManager, didFailWithError error: Error) {
+        MainActor.assumeIsolated { fix?.resume(returning: nil); fix = nil }
+    }
+
+    /// Town and country, plus coordinates rounded to about 1 km (or 10 m when precise).
+    static func describe(_ l: CLLocation, precise: Bool) async -> String {
+        let digits = precise ? 4 : 2
+        let lat = String(format: "%.\(digits)f", l.coordinate.latitude), lon = String(format: "%.\(digits)f", l.coordinate.longitude)
+        let place = try? await CLGeocoder().reverseGeocodeLocation(l).first
+        let town = [place?.locality, place?.administrativeArea, place?.country].compactMap { $0 }.joined(separator: ", ")
+        return "\(town.isEmpty ? "Unknown place" : town) · \(lat), \(lon)"
     }
 }

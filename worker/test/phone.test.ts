@@ -15,6 +15,9 @@ describe('On this iPhone', () => {
   it('only switched-on groups are offered, and inputs are checked before the phone sees them', () => {
     expect(phoneToolsFor(['calendar']).map((t) => t.name)).toEqual(['phone_calendar_events', 'phone_calendar_add'])
     expect(phoneToolsFor(['nope'])).toEqual([])
+    expect(phoneToolsFor(['contacts', 'location']).map((t) => t.name)).toEqual(['phone_contacts_pick', 'phone_location_now'])
+    expect(checkPhoneInput('phone_contacts_pick', { reason: 'invite', fields: ['notes'] })).toMatch(/fields/)
+    expect(checkPhoneInput('phone_location_now', { reason: '' })).toMatch(/why/)
     expect(checkPhoneInput('phone_calendar_events', { from: '2026-12-01', to: '2027-03-01' })).toMatch(/31 days/)
     expect(checkPhoneInput('phone_calendar_events', { from: '2026-12-01', to: '2026-12-07' })).toBeNull()
     expect(photoFolder('../../etc/.ssh')).toBe('etc')

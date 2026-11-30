@@ -36,6 +36,8 @@ final class ScreenshotTests: XCTestCase {
         ("30-key-expiring", ["-screen", "home-key-expiring"]),
         ("31-rules", ["-screen", "workspace-rules"]),
         ("32-roadmap-broken", ["-screen", "roadmap-broken"]),
+        ("33-phone-contacts", ["-screen", "integrations-phone-contacts"]),
+        ("34-phone-location", ["-screen", "integrations-phone-location"]),
     ]
 
     override func setUp() { continueAfterFailure = true }
