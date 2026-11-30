@@ -1,4 +1,5 @@
 import SwiftUI
+import UniformTypeIdentifiers
 import TekcorCore
 
 struct HomeView: View {
@@ -10,6 +11,7 @@ struct HomeView: View {
     @State private var renaming: Project?
     @State private var newName = ""
     @State private var creating = false
+    @State private var importing = LaunchOptions.screen == "home-import"
 
     var body: some View {
         NavigationStack(path: $path) {
@@ -53,6 +55,16 @@ struct HomeView: View {
             .scrollContentBackground(.hidden)
             .navigationTitle("tekcor")
             .navigationDestination(for: Project.self) { WorkspaceView(project: $0) }
+            .toolbar {
+                ToolbarItem(placement: .topBarTrailing) {
+                    Button { importing = true } label: { Image(systemName: "square.and.arrow.down") }
+                        .frame(minWidth: 44, minHeight: 44)
+                        .accessibilityLabel("Bring in a project")
+                }
+            }
+            .sheet(isPresented: $importing) {
+                ImportSheet { p in importing = false; path.append(p) }
+            }
             .alert("Rename project", isPresented: Binding(get: { renaming != nil }, set: { if !$0 { renaming = nil } })) {
                 TextField("Name", text: $newName)
                 Button("Save") { if let r = renaming { model.rename(r, to: newName) }; renaming = nil }
@@ -208,5 +220,95 @@ struct ProjectBadge: View {
             .foregroundStyle(.white)
             .frame(width: 42, height: 42)
             .background(tint.gradient, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+    }
+}
+
+/// Step 8: bring in a project from a ZIP or a GitHub address. The build computer unpacks it with
+/// strict checks; its own rules, hooks and workflows are switched off until the owner looks at them.
+struct ImportSheet: View {
+    var done: (Project) -> Void
+    @Environment(AppModel.self) private var model
+    @Environment(Appearance.self) private var appearance
+    @Environment(\.dismiss) private var dismiss
+    enum Source: String, CaseIterable { case zip = "ZIP file", github = "GitHub" }
+    @State private var source: Source = .zip
+    @State private var name = ""
+    @State private var url = ""
+    @State private var zip: (name: String, data: Data)?
+    @State private var picking = false
+    @State private var working = false
+
+    var body: some View {
+        NavigationStack {
+            ScrollView {
+                VStack(alignment: .leading, spacing: 18) {
+                    ScreenHeader(icon: "square.and.arrow.down.fill", title: "Bring in a project",
+                                 subtitle: "From a ZIP in Files, or a public GitHub repository. tekcor checks it first and keeps a copy in your own GitHub.")
+                    Picker("From", selection: $source) { ForEach(Source.allCases, id: \.self) { Text($0.rawValue).tag($0) } }
+                        .pickerStyle(.segmented)
+                    VStack(alignment: .leading, spacing: 12) {
+                        Label("Name", systemImage: "character.cursor.ibeam").font(.subheadline.weight(.semibold))
+                        TextField("My imported app", text: $name).fieldWell()
+                        if source == .zip {
+                            Button { picking = true } label: {
+                                Label(zip?.name ?? "Choose a ZIP", systemImage: zip == nil ? "folder" : "doc.zipper")
+                            }
+                            .buttonStyle(SecondaryButtonStyle())
+                            Text("Up to 100 MB. Links and files that would land outside the project are refused.")
+                                .font(.caption).foregroundStyle(.secondary)
+                        } else {
+                            Label("GitHub address", systemImage: "link").font(.subheadline.weight(.semibold))
+                            TextField("https://github.com/owner/repo", text: $url)
+                                .keyboardType(.URL).textInputAutocapitalization(.never).autocorrectionDisabled().fieldWell()
+                        }
+                    }
+                    .card()
+                    Button {
+                        working = true
+                        Task {
+                            let p = await model.importProject(name: finalName, zip: source == .zip ? zip?.data : nil,
+                                                              githubURL: source == .github ? url.trimmingCharacters(in: .whitespaces) : nil)
+                            working = false
+                            if let p { done(p) }
+                        }
+                    } label: {
+                        if working { ProgressView().tint(appearance.onAccent) } else { Label("Bring it in", systemImage: "arrow.down.circle.fill") }
+                    }
+                    .buttonStyle(AccentButtonStyle(enabled: ready && !working))
+                    .disabled(!ready || working)
+                    if !model.buildComputer.isReady && !model.demo {
+                        Label("Your build computer needs to be running to unpack it.", systemImage: "cpu")
+                            .font(.footnote).foregroundStyle(.secondary)
+                    }
+                }
+                .padding(20)
+            }
+            .background(GlowBackground())
+            .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Close") { dismiss() } } }
+            .fileImporter(isPresented: $picking, allowedContentTypes: [.zip]) { result in
+                guard case .success(let u) = result else { return }
+                let ok = u.startAccessingSecurityScopedResource()
+                defer { if ok { u.stopAccessingSecurityScopedResource() } }
+                guard let d = try? Data(contentsOf: u) else { return }
+                if d.count > 100 * 1024 * 1024 { model.problem = FriendlyError("That ZIP is over 100 MB.", action: "OK"); return }
+                zip = (u.lastPathComponent, d)
+                if name.isEmpty { name = u.deletingPathExtension().lastPathComponent.replacingOccurrences(of: "-", with: " ").capitalized }
+            }
+        }
+    }
+
+    private var finalName: String {
+        let n = name.trimmingCharacters(in: .whitespaces)
+        if !n.isEmpty { return n }
+        return url.split(separator: "/").last.map { String($0).replacingOccurrences(of: ".git", with: "") } ?? "Imported app"
+    }
+
+    private var ready: Bool {
+        switch source {
+        case .zip: return zip != nil
+        case .github:
+            let u = url.trimmingCharacters(in: .whitespaces).lowercased()
+            return u.hasPrefix("https://github.com/") && u.split(separator: "/").count >= 4
+        }
     }
 }

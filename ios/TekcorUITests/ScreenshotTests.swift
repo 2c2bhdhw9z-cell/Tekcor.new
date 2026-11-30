@@ -17,6 +17,9 @@ final class ScreenshotTests: XCTestCase {
         ("11-roadmap", ["-screen", "roadmap"]),
         ("12-settings", ["-screen", "settings"]),
         ("13-colour-picker", ["-screen", "settings-accent"]),
+        ("14-import", ["-screen", "home-import"]),
+        ("15-skill-picker", ["-screen", "workspace-skills"]),
+        ("16-project-skills", ["-screen", "workspace-project-skills"]),
     ]
 
     override func setUp() { continueAfterFailure = true }

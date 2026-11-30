@@ -81,7 +81,7 @@ final class BuildComputer {
             if !claimed {
                 status = .working("Starting your build computer…")
                 let s = try await e2b.createBuildComputer(
-                    templateID: Self.templateID, network: BuildComputerNetwork(),
+                    templateID: Self.templateID, network: network,
                     env: [:], metadata: ["app": "tekcor", "kind": "build-computer"])
                 sandbox = s
                 sandboxId = s.sandboxID
@@ -161,10 +161,30 @@ final class BuildComputer {
         return req
     }
 
+    /// The worker asks for one preview host to be allowed out before it can reach the preview (rule 2).
+    struct NeedsNetwork: Error { var host: String }
+
+    var previewHosts: [String] {
+        get { UserDefaults.standard.stringArray(forKey: "bc.previewHosts") ?? [] }
+        set { UserDefaults.standard.set(newValue, forKey: "bc.previewHosts") }
+    }
+
+    var network: BuildComputerNetwork { BuildComputerNetwork(previewHosts: previewHosts) }
+
+    /// Adds exactly this host (never a wildcard) and replaces the build computer's internet rules.
+    func allowPreviewHost(_ host: String) async throws {
+        let h = host.lowercased()
+        guard !h.contains("*"), h.hasSuffix(".e2b.app") || h.hasSuffix(".e2b.dev") else { throw FriendlyError("That preview address doesn't look right.") }
+        guard let key = Keychain.get(.e2bKeysProjectKey), let id = sandboxId else { throw FriendlyError("Your build computer isn't connected.") }
+        if !previewHosts.contains(h) { previewHosts = Array((previewHosts + [h]).suffix(20)) }
+        try await E2BAPI(apiKey: key).updateNetwork(id, network)
+    }
+
     @discardableResult
     func call(_ method: String, _ path: String, _ body: Any? = nil) async throws -> [String: Any] {
         let r = try await URLSessionTransport().send(try request(method, path, body))
         let obj = (try? JSONSerialization.jsonObject(with: r.body)) as? [String: Any] ?? [:]
+        if r.status == 409, let host = obj["needsNetwork"] as? String { throw NeedsNetwork(host: host) }
         if !r.ok { throw FriendlyError((obj["error"] as? String) ?? "Your build computer had a problem.", detail: "HTTP \(r.status)") }
         return obj
     }
@@ -253,6 +273,11 @@ final class BuildComputer {
             ev.commitSha = obj["commitSha"] as? String
             ev.costUsd = obj["costUsd"] as? Double
             app.finishChat(slug: slug, event: ev)
+        case "step":
+            let n = obj["n"] as? Int
+            let task = obj["task"] as? String ?? "a step"
+            let left = obj["remaining"] as? Int
+            ev.text = "\(obj["status"] as? String == "passed" ? "✓" : "•") Step \(n.map(String.init) ?? ""): \(task)\(left.map { " · \($0) left" } ?? "")"
         case "failed":
             runningJob[slug] = nil
             ev.text = obj["message"] as? String ?? "That didn't work."

@@ -56,6 +56,35 @@ extension AppModel {
             ChatMessage(threadId: "club-scores", parentId: nil, role: .assistant, provenance: .agent,
                         text: "Got it. I've looked around and written a plan in five pieces, starting with the scoreboard."),
         ]
+        if let ps = roadmaps["club-scores"]?.milestones.first(where: { $0.status == .inProgress }) {
+            var spec = SpecInfo(specSlug: "player-stats")
+            spec.text = [
+                "requirements": "## What It Does\n- Each player has a page with **goals**, **assists** and **matches played**.\n- Numbers come from saved matches only.",
+                "design": "## How It Looks & Works\n- A list of players sorted by goals.\n- Tapping a player opens their page with three big numbers.",
+                "tasks": "- [x] 1. Add a players table\n- [x] 2. Work out goals and assists\n- [ ] 3. Player list screen\n- [ ] 4. Player page",
+            ]
+            spec.approved = ["requirements", "design", "tasks"]
+            spec.tasks = [.init(n: 1, title: "Add a players table", done: true), .init(n: 2, title: "Work out goals and assists", done: true),
+                          .init(n: 3, title: "Player list screen", done: false), .init(n: 4, title: "Player page", done: false)]
+            specs[ps.id] = spec
+        }
+        canvases["club-scores"] = TekcorCore.Canvas(items: [
+            CanvasItem(kind: .picture, title: "Club badge.png", addedBy: .owner, size: 182_000),
+            CanvasItem(kind: .note, title: "Season rules", remember: true, addedBy: .owner, text: "Matches are 2 × 20 minutes. Draws count as 1 point."),
+            CanvasItem(kind: .link, title: "league.example.com", addedBy: .owner, url: "https://league.example.com"),
+            CanvasItem(kind: .pdf, title: "Fixtures 2027.pdf", summary: "Twelve fixtures from March to June, home games on Tuesdays.", addedBy: .agent, size: 640_000),
+        ])
+        skills = [
+            SkillInfo(name: "web-react-vite-tailwind", description: "Build web apps with React, Vite and Tailwind.", scope: "builtin", trust: "builtin", off: false),
+            SkillInfo(name: "supabase-logins", description: "Email-code logins and saved data with Supabase.", scope: "builtin", trust: "builtin", off: false),
+            SkillInfo(name: "games", description: "Small browser games with a game loop and touch controls.", scope: "builtin", trust: "builtin", off: true),
+            SkillInfo(name: "roadmaps-and-checklists", description: "Turn a big idea into milestones and checklists.", scope: "builtin", trust: "builtin", off: false),
+            SkillInfo(name: "club-colours", description: "Use the club's green and gold everywhere.", scope: "project", trust: "owner", off: false),
+        ]
+        dataLayouts["club-scores"] = DataLayout(tables: [.init(name: "matches", columns: ["home", "away", "played_on", "score"]),
+                                                         .init(name: "players", columns: ["name", "number"])],
+                                                migrations: [.init(name: "20270301_matches.sql", sql: "", destructive: false)])
+        supabaseProject = SupabaseProject(id: "demo", name: "tekcor-apps", region: "us-east-2", status: "ACTIVE_HEALTHY", organizationId: nil)
         switch LaunchOptions.phase {
         case "signIn": phase = .signIn
         case "keys": phase = .keys

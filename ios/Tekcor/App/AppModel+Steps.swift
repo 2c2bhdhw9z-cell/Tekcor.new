@@ -1,0 +1,410 @@
+import Foundation
+import Security
+import TekcorCore
+
+/// A Guided Build spec as the build computer reports it (step 5).
+struct SpecInfo: Equatable {
+    struct Step: Equatable, Identifiable { var n: Int; var title: String; var done: Bool; var id: Int { n } }
+    static let parts = ["requirements", "design", "tasks"]
+    static func title(_ part: String) -> String {
+        switch part {
+        case "requirements": return "What It Does"
+        case "design": return "How It Looks & Works"
+        default: return "Build Checklist"
+        }
+    }
+    var specSlug: String
+    var text: [String: String] = [:]
+    var approved: Set<String> = []
+    var kind = "feature"
+    var tasks: [Step] = []
+
+    /// The first part not yet approved: the only one that can be approved next.
+    var nextToApprove: String? { Self.parts.first { !approved.contains($0) } }
+    var allApproved: Bool { nextToApprove == nil }
+    var remaining: Int { tasks.filter { !$0.done }.count }
+
+    init(specSlug: String) { self.specSlug = specSlug }
+
+    init?(json: [String: Any]) {
+        guard let slug = json["specSlug"] as? String else { return nil }
+        specSlug = slug
+        for (k, v) in (json["parts"] as? [String: Any]) ?? [:] { if let t = v as? String { text[k] = t } }
+        let st = json["status"] as? [String: Any] ?? [:]
+        approved = Set(((st["approved"] as? [String: Any]) ?? [:]).keys)
+        kind = st["kind"] as? String ?? "feature"
+        tasks = ((json["tasks"] as? [[String: Any]]) ?? []).compactMap { t in
+            guard let n = t["n"] as? Int, let title = t["title"] as? String else { return nil }
+            return Step(n: n, title: title, done: t["done"] as? Bool ?? false)
+        }
+    }
+}
+
+struct SkillInfo: Equatable, Identifiable {
+    var name: String
+    var description: String
+    var scope: String
+    var trust: String
+    var off: Bool
+    var id: String { name }
+}
+
+struct DataLayout: Equatable {
+    struct Table: Equatable, Identifiable { var name: String; var columns: [String]; var id: String { name } }
+    struct Migration: Equatable, Identifiable { var name: String; var sql: String; var destructive: Bool; var id: String { name } }
+    var tables: [Table] = []
+    var migrations: [Migration] = []
+}
+
+/// Steps 4-9 on the phone. Every AI action goes through the build computer; the phone keeps the
+/// money rules (cap first), the tokens, and the approvals.
+extension AppModel {
+    var bcReady: Bool { buildComputer.isReady }
+
+    func project(_ slug: String) -> Project? { projects.projects.first { $0.slug == slug } }
+
+    /// Opens the project on the build computer once per session.
+    func ensureOpen(_ slug: String) async throws {
+        guard !openedProjects.contains(slug), let p = project(slug) else { return }
+        var open: [String: Any] = ["owner": user?.login ?? "", "repo": p.repo, "slug": slug]
+        if let b = p.branch { open["branch"] = b }
+        try await buildComputer.call("POST", "/projects/open", open)
+        openedProjects.insert(slug)
+    }
+
+    /// The common money and model fields every AI job carries (rule 7).
+    func aiBody(_ slug: String, _ extra: [String: Any] = [:]) throws -> [String: Any] {
+        guard let cap = settings.monthlyCapUsd else { throw FriendlyError("Set your monthly cap first.", action: "OK") }
+        var body: [String: Any] = ["slug": slug, "capUsd": cap, "spentUsd": spentThisMonth, "timeZone": settings.timeZone,
+                                   "askFirst": settings.runMode == .askFirst]
+        if let m = modelPayload(settings.builderModel) { body["model"] = m; body["connection"] = connection(for: settings.builderModel) }
+        if let c = modelPayload(settings.cheapModel) { body["cheap"] = c }
+        for (k, v) in extra { body[k] = v }
+        return body
+    }
+
+    /// Starts a job and remembers it so the chat shows its live lines.
+    @discardableResult
+    func startJob(_ slug: String, _ path: String, _ extra: [String: Any], say: String? = nil) async -> Bool {
+        guard !demo else { if let say { addLocalMessage(say, to: slug) }; return false }
+        guard bcReady else { problem = FriendlyError("Start your build computer first (Settings → Build computer).", action: "OK"); return false }
+        do {
+            try await ensureOpen(slug)
+            let r = try await buildComputer.call("POST", path, try aiBody(slug, extra))
+            if let say { addLocalMessage(say, to: slug) }
+            if let job = r["jobId"] as? String { buildComputer.runningJob[slug] = job }
+            return true
+        } catch { show(error); return false }
+    }
+
+    func afterJob(_ slug: String) async {
+        await loadRoadmap(slug)
+        for m in roadmap(for: slug).milestones where m.specSlug != nil { await loadSpec(slug, m.id) }
+        await loadCanvas(slug)
+    }
+
+    // MARK: Step 4: roadmap with AI
+
+    func planWithAI(_ slug: String, message: String) async {
+        let clean = message.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !clean.isEmpty else { return }
+        await startJob(slug, "/plan", ["message": clean], say: clean)
+    }
+
+    func moreIdeas(_ slug: String) async {
+        await startJob(slug, "/plan", ["moreIdeas": true], say: "More ideas, please.")
+    }
+
+    func playMilestone(_ slug: String, _ m: Milestone, mode: BuildMode, bugfix: Bool = false) async {
+        await startJob(slug, "/milestones/play", ["id": m.id, "mode": mode == .guided ? "guided" : "quick", "bugfix": bugfix],
+                       say: "Start “\(m.title)”.")
+    }
+
+    /// Undo this milestone: the build computer prepares it on a side branch; the owner approves (rule 25).
+    func prepareMilestoneUndo(_ slug: String, _ m: Milestone) async -> (branch: String, explain: String)? {
+        guard !demo, bcReady else { problem = FriendlyError("Start your build computer first.", action: "OK"); return nil }
+        do {
+            try await ensureOpen(slug)
+            let r = try await buildComputer.call("POST", "/milestones/undo", ["slug": slug, "id": m.id])
+            guard let b = r["branch"] as? String else { return nil }
+            return (b, r["explain"] as? String ?? "Undo this milestone?")
+        } catch { show(error); return nil }
+    }
+
+    func finishMilestoneUndo(_ slug: String, _ m: Milestone, branch: String, approve: Bool) async {
+        do {
+            _ = try await buildComputer.call("POST", "/milestones/undo/apply", ["slug": slug, "id": m.id, "branch": branch, "approve": approve])
+            if approve { addLocalMessage("Undid “\(m.title)”. It's a new checkpoint you can restore past.", to: slug) }
+            await loadRoadmap(slug)
+        } catch { show(error) }
+    }
+
+    // MARK: Step 5: Guided specs
+
+    func loadSpec(_ slug: String, _ milestoneId: String) async {
+        guard !demo, bcReady else { return }
+        do {
+            try await ensureOpen(slug)
+            let r = try await buildComputer.call("GET", "/specs/\(slug)/\(milestoneId)")
+            if let s = SpecInfo(json: r) { specs[milestoneId] = s }
+        } catch {}
+    }
+
+    func approveSpecPart(_ slug: String, _ milestoneId: String, part: String) async {
+        if demo { specs[milestoneId]?.approved.insert(part); return }
+        do {
+            _ = try await buildComputer.call("POST", "/specs/approve", ["slug": slug, "milestoneId": milestoneId, "part": part])
+            await loadSpec(slug, milestoneId)
+            // The next part is written straight after an approval.
+            if specs[milestoneId]?.allApproved == false {
+                await startJob(slug, "/specs/write", ["milestoneId": milestoneId])
+            }
+        } catch { show(error) }
+    }
+
+    func reviseSpec(_ slug: String, _ milestoneId: String, feedback: String) async {
+        await startJob(slug, "/specs/write", ["milestoneId": milestoneId, "feedback": feedback], say: feedback)
+    }
+
+    func nextStep(_ slug: String, _ milestoneId: String) async {
+        await startJob(slug, "/specs/next-step", ["milestoneId": milestoneId, "autoRun": settings.runMode != .askFirst], say: "Next step.")
+    }
+
+    func buildAll(_ slug: String, _ milestoneId: String, limitUsd: Double) async {
+        await startJob(slug, "/specs/build-all", ["milestoneId": milestoneId, "limitUsd": limitUsd, "autoRun": settings.runMode != .askFirst],
+                       say: String(format: "Build all, up to $%.2f.", limitUsd))
+    }
+
+    // MARK: Live previews
+
+    func startPreview(_ slug: String) async {
+        guard !demo else { return }
+        guard bcReady else { previewState[slug] = "Start your build computer to see the preview."; return }
+        previewState[slug] = "Starting your preview…"
+        do {
+            try await ensureOpen(slug)
+            for _ in 0..<3 {
+                do {
+                    let r = try await buildComputer.call("POST", "/projects/\(slug)/preview")
+                    if let u = (r["url"] as? String).flatMap(URL.init(string:)) { previewURLs[slug] = u; previewState[slug] = nil; return }
+                } catch let e as BuildComputer.NeedsNetwork {
+                    // Rule 2: add exactly this preview's host to the build computer's internet rules, then ask again.
+                    previewState[slug] = "Connecting the preview…"
+                    try await buildComputer.allowPreviewHost(e.host)
+                }
+            }
+            previewState[slug] = "The preview didn't start. Try again."
+        } catch {
+            previewState[slug] = (error as? FriendlyError)?.message ?? "The preview didn't start."
+        }
+    }
+
+    // MARK: Step 7: Canvas
+
+    func loadCanvas(_ slug: String) async {
+        guard !demo, let repo = dataRepo else { return }
+        if let c = try? await repo.canvas(slug) { canvases[slug] = c }
+    }
+
+    func updateCanvas(_ slug: String, _ message: String, _ change: @escaping (inout TekcorCore.Canvas) -> Void) {
+        var c = canvases[slug] ?? TekcorCore.Canvas()
+        change(&c)
+        canvases[slug] = c
+        guard !demo, let repo = dataRepo else { return }
+        Task {
+            do { canvases[slug] = try await repo.updateCanvas(slug, message, change) } catch { show(error) }
+        }
+    }
+
+    func addNote(_ slug: String, title: String, text: String) {
+        updateCanvas(slug, "tekcor: canvas note") { c in
+            let (x, y) = c.nextSpot()
+            c.items.append(CanvasItem(kind: .note, title: title.isEmpty ? "Note" : title, x: x, y: y, addedBy: .owner, text: text))
+        }
+    }
+
+    func addLink(_ slug: String, url: String) {
+        let clean = url.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard let u = URL(string: clean.hasPrefix("http") ? clean : "https://\(clean)"), u.host != nil else {
+            problem = FriendlyError("That doesn't look like a web address.", action: "OK"); return
+        }
+        updateCanvas(slug, "tekcor: canvas link") { c in
+            let (x, y) = c.nextSpot()
+            c.items.append(CanvasItem(kind: .link, title: u.host ?? clean, x: x, y: y, addedBy: .owner, url: u.absoluteString))
+        }
+    }
+
+    /// Files go to the project's "canvas" release as assets, never into the code (rule 31).
+    func addFile(_ slug: String, name: String, data: Data) async {
+        if demo { updateCanvas(slug, "") { _ = $0.addFile(title: name, assetRef: "demo", size: data.count) }; return }
+        guard let api, let login = user?.login, let p = project(slug) else { return }
+        do {
+            let rel = try await api.canvasRelease(owner: login, repo: p.repo)
+            let safe = name.replacingOccurrences(of: " ", with: "_")
+            let asset = try await api.uploadAsset(release: rel, name: "\(UUID().uuidString.prefix(8))-\(safe)", data: data, contentType: "application/octet-stream")
+            updateCanvas(slug, "tekcor: canvas file \(name)") { _ = $0.addFile(title: name, assetRef: String(asset.id), size: data.count) }
+        } catch { show(error) }
+    }
+
+    func toggleRemember(_ slug: String, _ item: CanvasItem) {
+        updateCanvas(slug, "tekcor: canvas remember") { c in
+            if let i = c.items.firstIndex(where: { $0.id == item.id }) { c.items[i].remember.toggle() }
+        }
+    }
+
+    func removeCanvasItem(_ slug: String, _ item: CanvasItem) {
+        updateCanvas(slug, "tekcor: canvas remove") { $0.items.removeAll { $0.id == item.id } }
+        pendingUndo = PendingUndo(text: "Removed “\(item.title)”", undo: { [weak self] in
+            self?.updateCanvas(slug, "tekcor: canvas undo remove") { $0.items.append(item) }
+            self?.pendingUndo = nil
+        })
+    }
+
+    // MARK: Step 8: own it (ZIP export and import)
+
+    func exportZip(_ slug: String) async -> URL? {
+        guard bcReady else { problem = FriendlyError("Start your build computer first.", action: "OK"); return nil }
+        do {
+            try await ensureOpen(slug)
+            let r = try await buildComputer.call("POST", "/projects/\(slug)/export")
+            guard let b64 = r["b64"] as? String, let data = Data(base64Encoded: b64) else { throw FriendlyError("The ZIP didn't arrive.") }
+            let url = FileManager.default.temporaryDirectory.appendingPathComponent(r["name"] as? String ?? "\(slug).zip")
+            try data.write(to: url)
+            return url
+        } catch { show(error); return nil }
+    }
+
+    /// Import: make a fresh project, then the build computer unpacks and checks the ZIP or GitHub copy.
+    func importProject(name: String, zip: Data?, githubURL: String?) async -> Project? {
+        guard demo || bcReady else { problem = FriendlyError("Start your build computer first (Settings → Build computer).", action: "OK"); return nil }
+        guard let p = await createProject(name: name, mode: .guided, firstMessage: nil) else { return nil }
+        if demo { return p }
+        do {
+            try await ensureOpen(p.slug)
+            var body: [String: Any] = ["owner": user?.login ?? "", "repo": p.repo, "slug": p.slug, "name": name]
+            if let b = p.branch { body["branch"] = b }
+            if let zip { body["zipB64"] = zip.base64EncodedString() }
+            if let githubURL { body["githubUrl"] = githubURL }
+            let r = try await buildComputer.call("POST", "/import", body)
+            let files = r["files"] as? Int ?? 0
+            let skipped = (r["skipped"] as? [Any])?.count ?? 0
+            addLocalMessage("Imported \(files) files\(skipped > 0 ? " (\(skipped) skipped for safety)" : ""). Its own rules, hooks and workflows are switched off until you look at them.", to: p.slug)
+            await loadRoadmap(p.slug)
+            await loadCanvas(p.slug)
+            return p
+        } catch { show(error); return p }
+    }
+
+    // MARK: Step 9: skills
+
+    func loadSkills(_ slug: String?) async {
+        guard !demo, bcReady else { return }
+        do {
+            var body: [String: Any] = [:]
+            if let slug { body["slug"] = slug }
+            let r = try await buildComputer.call("POST", "/skills/list", body)
+            let off = Set((r["off"] as? [String]) ?? [])
+            skills = ((r["skills"] as? [[String: Any]]) ?? []).compactMap { s in
+                guard let n = s["name"] as? String else { return nil }
+                return SkillInfo(name: n, description: s["description"] as? String ?? "", scope: s["scope"] as? String ?? "builtin",
+                                 trust: s["trust"] as? String ?? "builtin", off: off.contains(n))
+            }
+        } catch {}
+    }
+
+    func setSkill(_ slug: String, _ name: String, on: Bool) {
+        if let i = skills.firstIndex(where: { $0.name == name }) { skills[i].off = !on }
+        guard !demo, let repo = dataRepo else { return }
+        Task {
+            do { _ = try await repo.updateSwitches(slug) { s in
+                var off = Set(s.skillsOff)
+                if on { off.remove(name) } else { off.insert(name) }
+                s.skillsOff = off.sorted()
+            } } catch { show(error) }
+        }
+    }
+
+    // MARK: Chat history from tekcor-data
+
+    func loadThread(_ slug: String) async {
+        guard !demo, let repo = dataRepo else { return }
+        if let lines = try? await repo.thread(slug), !lines.isEmpty {
+            let local = threads[slug] ?? []
+            let known = Set(lines.map(\.text))
+            // Keep messages typed on this phone that haven't reached tekcor-data yet.
+            threads[slug] = lines + local.filter { !known.contains($0.text) && $0.createdAt > (lines.last?.createdAt ?? .distantPast) }
+        }
+    }
+
+    // MARK: Step 6: apps that remember things (Supabase)
+
+    func loadDataLayout(_ slug: String) async {
+        guard !demo, bcReady else { return }
+        do {
+            try await ensureOpen(slug)
+            let r = try await buildComputer.call("GET", "/projects/\(slug)/data-layout")
+            var l = DataLayout()
+            l.tables = ((r["tables"] as? [[String: Any]]) ?? []).compactMap { t in
+                guard let n = t["table"] as? String ?? t["name"] as? String else { return nil }
+                return DataLayout.Table(name: n, columns: t["columns"] as? [String] ?? [])
+            }
+            l.migrations = ((r["migrations"] as? [[String: Any]]) ?? []).compactMap { m in
+                guard let n = m["name"] as? String else { return nil }
+                return DataLayout.Migration(name: n, sql: m["sql"] as? String ?? "", destructive: m["destructive"] as? Bool ?? false)
+            }
+            dataLayouts[slug] = l
+        } catch {}
+    }
+
+    func connectSupabase(token: String) async {
+        let t = token.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !t.isEmpty else { return }
+        Keychain.set(t, for: .supabaseToken)
+        await findSupabase()
+    }
+
+    func findSupabase() async {
+        guard let t = Keychain.get(.supabaseToken) else { return }
+        do { supabaseProject = try await SupabaseAPI(token: t).findTekcorApps() } catch { show(error) }
+    }
+
+    /// One shared Supabase project ("tekcor-apps") holds every app, each in its own schema (rule 17).
+    func createSupabaseProject() async {
+        guard let t = Keychain.get(.supabaseToken) else { return }
+        let api = SupabaseAPI(token: t)
+        do {
+            guard let org = try await api.organizations().first else { throw FriendlyError("Your Supabase account has no organization yet. Make one on supabase.com first.") }
+            var bytes = [UInt8](repeating: 0, count: 24)
+            _ = SecRandomCopyBytes(kSecRandomDefault, bytes.count, &bytes)
+            let pw = Data(bytes).base64EncodedString()
+            supabaseProject = try await api.createTekcorApps(organizationId: org.id, dbPassword: pw)
+        } catch { show(error) }
+    }
+
+    /// The phone applies migrations itself, so the Supabase token never leaves it. Destructive ones need a yes first.
+    func applyMigrations(_ slug: String, allowDestructive: Bool) async -> String {
+        guard let t = Keychain.get(.supabaseToken), let ref = supabaseProject?.id, let repo = dataRepo else { return "Connect Supabase first." }
+        let api = SupabaseAPI(token: t)
+        let appId = AppDataSQL.appId(for: slug)
+        do {
+            var cfg = try await repo.appData(slug)
+            if cfg.appId == nil {
+                _ = try await api.query(ref: ref, AppDataSQL.setup(appId: appId))
+                try await api.exposeSchemas(ref: ref, [AppDataSQL.schema(appId)])
+                cfg = try await repo.updateAppData(slug) { $0.appId = appId; $0.schema = AppDataSQL.schema(appId) }
+            }
+            let pending = (dataLayouts[slug]?.migrations ?? []).filter { !cfg.applied.contains($0.name) }
+            if pending.isEmpty { return "Everything is up to date." }
+            if !allowDestructive, let bad = pending.first(where: \.destructive) {
+                return "“\(bad.name)” deletes data. Approve it to apply."
+            }
+            for m in pending {
+                _ = try await api.query(ref: ref, AppDataSQL.apply(appId: appId, name: m.name, sql: m.sql))
+                cfg = try await repo.updateAppData(slug) { $0.applied.append(m.name) }
+            }
+            return "Applied \(pending.count) change\(pending.count == 1 ? "" : "s") to your app's data."
+        } catch {
+            return (error as? FriendlyError)?.message ?? "The database refused that change."
+        }
+    }
+}

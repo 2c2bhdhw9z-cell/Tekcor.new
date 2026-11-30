@@ -24,6 +24,10 @@ public struct SupabaseProject: Codable, Equatable, Sendable {
     public var region: String?
     public var status: String?
     public var organizationId: String?
+
+    public init(id: String, name: String, region: String? = nil, status: String? = nil, organizationId: String? = nil) {
+        self.id = id; self.name = name; self.region = region; self.status = status; self.organizationId = organizationId
+    }
 }
 
 public struct SupabaseOrg: Codable, Equatable, Sendable { public var id: String; public var name: String }

@@ -88,6 +88,8 @@ struct SettingsView: View {
                     Text("The builder starts on a mid-priced model; pick a top model here when you want it. Your build computer pauses itself when idle.")
                 }
 
+                SupabaseSection()
+
                 Section {
                     keyRow(.oneproviderKey)
                     keyRow(.e2bKeysProjectKey)
@@ -297,5 +299,59 @@ struct SettingsRow: View {
                 .background(tint.gradient, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
             Text(title)
         }
+    }
+}
+
+/// Step 6: one shared Supabase project ("tekcor-apps") gives apps logins and saved data.
+/// The token stays on this phone; tekcor applies each app's database changes itself.
+struct SupabaseSection: View {
+    @Environment(AppModel.self) private var model
+    @Environment(\.openURL) private var openURL
+    @State private var token = ""
+    @State private var working = false
+
+    var body: some View {
+        Section {
+            if let p = model.supabaseProject {
+                HStack {
+                    SettingsRow("tekcor-apps", "cylinder.split.1x2.fill", .green)
+                    Spacer()
+                    Text(p.status?.replacingOccurrences(of: "_", with: " ").capitalized ?? "Ready").font(.footnote).foregroundStyle(.secondary)
+                }
+                LabeledContent("Region", value: p.region ?? SupabaseAPI.region)
+            } else if model.demo || Keychain.has(.supabaseToken) {
+                HStack {
+                    SettingsRow("Supabase", "cylinder.split.1x2.fill", .green)
+                    Spacer()
+                    Label("Connected", systemImage: "lock.fill").font(.footnote).foregroundStyle(.green)
+                }
+                Button {
+                    working = true
+                    Task { await model.createSupabaseProject(); working = false }
+                } label: { Label(working ? "Making tekcor-apps…" : "Make the shared tekcor-apps project", systemImage: "plus.circle.fill") }
+                .disabled(working || model.demo)
+            } else {
+                SecureField("Supabase access token (sbp_…)", text: $token)
+                    .textInputAutocapitalization(.never).autocorrectionDisabled()
+                HStack {
+                    Button("Paste") { token = UIPasteboard.general.string ?? "" }
+                    Spacer()
+                    Button("Connect") {
+                        working = true
+                        Task { await model.connectSupabase(token: token); token = ""; working = false }
+                    }
+                    .fontWeight(.semibold)
+                    .disabled(token.count < 20 || working)
+                }
+                Button { openURL(URL(string: "https://supabase.com/dashboard/account/tokens")!) } label: {
+                    Label("Get a token from Supabase", systemImage: "arrow.up.right.square")
+                }
+            }
+        } header: {
+            Label("Apps that remember things", systemImage: "cylinder.split.1x2.fill").font(.footnote.weight(.semibold)).textCase(nil)
+        } footer: {
+            Text("Optional. Logins and saved data for the apps you build, all in one free Supabase project. Each app gets its own private space.")
+        }
+        .task { if model.supabaseProject == nil, Keychain.has(.supabaseToken) { await model.findSupabase() } }
     }
 }

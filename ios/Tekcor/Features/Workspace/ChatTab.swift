@@ -9,6 +9,7 @@ struct ChatTab: View {
     @Environment(Appearance.self) private var appearance
     @State private var draft = ""
     @State private var mode: BuildMode = .guided
+    @State private var skill: String?
 
     var body: some View {
         let milestone = model.roadmap(for: project.slug).milestones.first { $0.id == openMilestoneId }
@@ -53,13 +54,43 @@ struct ChatTab: View {
                     .background(appearance.accentColor.opacity(0.9), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
                     .padding(.horizontal, 12)
             }
-            ChatBar(draft: $draft, mode: $mode, canSend: buildComputerReady && model.buildComputer.runningJob[project.slug] == nil) {
+            if draft.hasPrefix("/") {
+                SkillPicker(query: String(draft.dropFirst())) { picked in
+                    skill = picked
+                    draft = ""
+                }
+                .padding(.horizontal, 12).padding(.bottom, 6)
+                .transition(.move(edge: .bottom).combined(with: .opacity))
+            }
+            if let skill {
+                HStack(spacing: 6) {
+                    Image(systemName: "wand.and.stars").font(.caption.weight(.bold))
+                    Text("Using the skill “\(skill)”").font(.caption.weight(.semibold))
+                    Button { self.skill = nil } label: { Image(systemName: "xmark.circle.fill") }
+                        .frame(minWidth: 32, minHeight: 32).accessibilityLabel("Stop using \(skill)")
+                }
+                .foregroundStyle(appearance.accentText)
+                .padding(.horizontal, 12).padding(.vertical, 4)
+                .background(appearance.accentColor.opacity(0.14), in: Capsule())
+                .padding(.bottom, 4)
+            }
+            ChatBar(draft: $draft, mode: $mode, canSend: buildComputerReady && model.buildComputer.runningJob[project.slug] == nil && !draft.hasPrefix("/")) {
                 let text = draft
+                let use = skill
                 draft = ""
-                Task { await model.sendChat(text, slug: project.slug, milestoneId: openMilestoneId) }
+                skill = nil
+                Task { await model.sendChat(text, slug: project.slug, milestoneId: openMilestoneId, skill: use) }
             }
         }
-        .onAppear { mode = project.mode }
+        .animation(.snappy, value: draft.hasPrefix("/"))
+        .onAppear {
+            mode = project.mode
+            if model.demo, LaunchOptions.screen == "workspace-skills" { draft = "/" }
+        }
+        .task {
+            await model.loadThread(project.slug)
+            await model.loadSkills(project.slug)
+        }
     }
 
     private var buildComputerReady: Bool { model.buildComputer.isReady }
@@ -114,7 +145,7 @@ struct ChatBar: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
-            TextField("Ask for a change…", text: $draft, axis: .vertical)
+            TextField("Ask for a change… (type / for skills)", text: $draft, axis: .vertical)
                 .lineLimit(1...5)
                 .accessibilityIdentifier("chatField")
             HStack(spacing: 10) {
@@ -206,5 +237,50 @@ struct BuildComputerCard: View {
         .padding(12)
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(Color(uiColor: .secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 14))
+    }
+}
+
+/// Typing "/" in the chat bar lists the skills that are switched on for this project (step 9).
+struct SkillPicker: View {
+    var query: String
+    var pick: (String) -> Void
+    @Environment(AppModel.self) private var model
+    @Environment(Appearance.self) private var appearance
+
+    var body: some View {
+        let q = query.lowercased()
+        let list = model.skills.filter { !$0.off && (q.isEmpty || $0.name.contains(q) || $0.description.lowercased().contains(q)) }
+        VStack(alignment: .leading, spacing: 0) {
+            Label("Skills", systemImage: "wand.and.stars").font(.caption.weight(.bold)).foregroundStyle(.secondary)
+                .padding(.horizontal, 14).padding(.top, 12).padding(.bottom, 6)
+            if list.isEmpty {
+                Text(model.skills.isEmpty ? "Skills show here once your build computer is running." : "No skill matches “\(query)”.")
+                    .font(.footnote).foregroundStyle(.secondary).padding(14)
+            }
+            ScrollView {
+                VStack(spacing: 0) {
+                    ForEach(list.prefix(8)) { s in
+                        Button { pick(s.name) } label: {
+                            HStack(spacing: 12) {
+                                IconTile(systemName: s.scope == "builtin" ? "sparkles" : "person.crop.square", size: 32,
+                                         tint: s.scope == "builtin" ? nil : .indigo)
+                                VStack(alignment: .leading, spacing: 2) {
+                                    Text("/\(s.name)").font(.subheadline.weight(.semibold).monospaced()).foregroundStyle(.primary)
+                                    Text(s.description).font(.caption).foregroundStyle(.secondary).lineLimit(2)
+                                }
+                                Spacer(minLength: 0)
+                            }
+                            .padding(.horizontal, 14).padding(.vertical, 8)
+                            .frame(minHeight: 52)
+                            .contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain)
+                    }
+                }
+            }
+            .frame(maxHeight: 260)
+        }
+        .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 22, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: 22, style: .continuous).strokeBorder(Color.primary.opacity(0.06)))
     }
 }

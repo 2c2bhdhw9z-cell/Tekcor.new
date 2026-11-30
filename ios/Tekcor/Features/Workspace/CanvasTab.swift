@@ -1,0 +1,187 @@
+import SwiftUI
+import UniformTypeIdentifiers
+import PhotosUI
+import TekcorCore
+
+/// The Canvas (step 7): the project's board for files, pictures, links and notes. Items marked
+/// "Remember" are read by the AI on every turn; the rest only when it looks something up.
+struct CanvasTab: View {
+    let project: Project
+    @Environment(AppModel.self) private var model
+    @Environment(Appearance.self) private var appearance
+    @State private var search = ""
+    @State private var addingNote = false
+    @State private var addingLink = false
+    @State private var importingFile = false
+    @State private var photo: PhotosPickerItem?
+    @State private var showPhotos = false
+    @State private var noteTitle = ""
+    @State private var noteText = ""
+    @State private var linkText = ""
+    @State private var open: CanvasItem?
+
+    private let columns = [GridItem(.flexible(), spacing: 14), GridItem(.flexible(), spacing: 14)]
+
+    var body: some View {
+        let canvas = model.canvases[project.slug] ?? TekcorCore.Canvas()
+        let items = canvas.search(search)
+        ZStack(alignment: .bottomTrailing) {
+            DotGrid().ignoresSafeArea(edges: .bottom)
+            if canvas.items.isEmpty {
+                EmptyStateCard(icon: "square.on.square.dashed", title: "Your Canvas is empty",
+                               text: "Drop in pictures, PDFs, links and notes about this project. Tap + to add one; mark it Remember and the AI keeps it in mind.")
+            } else {
+                ScrollView {
+                    if canvas.items.count > 6 {
+                        HStack {
+                            Image(systemName: "magnifyingglass").foregroundStyle(.secondary)
+                            TextField("Search the Canvas", text: $search)
+                        }
+                        .fieldWell().padding(.horizontal, 16).padding(.top, 8)
+                    }
+                    LazyVGrid(columns: columns, spacing: 14) {
+                        ForEach(items) { item in
+                            CanvasCard(item: item)
+                                .onTapGesture { open = item }
+                                .contextMenu {
+                                    Button { model.toggleRemember(project.slug, item) } label: {
+                                        Label(item.remember ? "Stop remembering" : "Remember this", systemImage: item.remember ? "brain" : "brain.head.profile")
+                                    }
+                                    if let u = item.url.flatMap(URL.init(string:)) { Link(destination: u) { Label("Open link", systemImage: "safari") } }
+                                    Button(role: .destructive) { model.removeCanvasItem(project.slug, item) } label: { Label("Remove", systemImage: "trash") }
+                                }
+                        }
+                    }
+                    .padding(16)
+                    .padding(.bottom, 90)
+                }
+            }
+            Menu {
+                Button { addingNote = true } label: { Label("Note", systemImage: "note.text") }
+                Button { addingLink = true } label: { Label("Link", systemImage: "link") }
+                Button { showPhotos = true } label: { Label("Picture", systemImage: "photo") }
+                Button { importingFile = true } label: { Label("File from Files", systemImage: "folder") }
+            } label: {
+                Image(systemName: "plus").font(.system(size: 24, weight: .semibold))
+                    .foregroundStyle(appearance.onAccent)
+                    .frame(width: 60, height: 60)
+                    .background(appearance.accentGradient, in: Circle())
+                    .shadow(color: appearance.accentColor.opacity(0.45), radius: 14, y: 6)
+            }
+            .padding(20)
+            .accessibilityLabel("Add to Canvas")
+        }
+        .task { await model.loadCanvas(project.slug) }
+        .photosPicker(isPresented: $showPhotos, selection: $photo, matching: .images)
+        .onChange(of: photo) { _, item in
+            guard let item else { return }
+            Task {
+                if let data = try? await item.loadTransferable(type: Data.self) {
+                    await model.addFile(project.slug, name: "Picture \(Date().formatted(date: .abbreviated, time: .shortened)).jpg", data: data)
+                }
+                photo = nil
+            }
+        }
+        .fileImporter(isPresented: $importingFile, allowedContentTypes: [.item]) { result in
+            guard case .success(let url) = result else { return }
+            let ok = url.startAccessingSecurityScopedResource()
+            defer { if ok { url.stopAccessingSecurityScopedResource() } }
+            guard let data = try? Data(contentsOf: url) else { return }
+            if data.count > 100 * 1024 * 1024 { model.problem = FriendlyError("That file is over 100 MB. Pick a smaller one.", action: "OK"); return }
+            Task { await model.addFile(project.slug, name: url.lastPathComponent, data: data) }
+        }
+        .alert("New note", isPresented: $addingNote) {
+            TextField("Title", text: $noteTitle)
+            TextField("Note", text: $noteText, axis: .vertical)
+            Button("Add") { model.addNote(project.slug, title: noteTitle, text: noteText); noteTitle = ""; noteText = "" }
+            Button("Cancel", role: .cancel) { noteTitle = ""; noteText = "" }
+        }
+        .alert("Add a link", isPresented: $addingLink) {
+            TextField("https://…", text: $linkText).keyboardType(.URL).textInputAutocapitalization(.never)
+            Button("Add") { model.addLink(project.slug, url: linkText); linkText = "" }
+            Button("Cancel", role: .cancel) { linkText = "" }
+        }
+        .sheet(item: $open) { item in CanvasItemSheet(slug: project.slug, item: item) }
+    }
+}
+
+struct CanvasCard: View {
+    let item: CanvasItem
+    @Environment(Appearance.self) private var appearance
+
+    private var tint: Color {
+        switch item.kind {
+        case .picture, .video: return .purple
+        case .pdf: return .red
+        case .link: return .blue
+        case .note, .projectNotes: return .orange
+        case .ipa, .apk, .zip: return .teal
+        case .file: return .gray
+        }
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            HStack {
+                IconTile(systemName: item.kind.symbol, size: 34, tint: tint)
+                Spacer()
+                if item.remember {
+                    Image(systemName: "brain").font(.caption.weight(.bold)).foregroundStyle(appearance.accentText)
+                        .padding(6).background(appearance.accentColor.opacity(0.15), in: Circle())
+                        .accessibilityLabel("Remembered")
+                }
+            }
+            Text(item.title).font(.subheadline.weight(.semibold)).lineLimit(2)
+            Text(item.summary ?? item.text ?? item.url ?? sizeText).font(.caption).foregroundStyle(.secondary).lineLimit(3)
+            Spacer(minLength: 0)
+            HStack(spacing: 4) {
+                Image(systemName: item.addedBy == .agent ? "sparkles" : "person.fill").font(.caption2)
+                Text(item.addedBy == .agent ? "Added by tekcor" : "Added by you").font(.caption2)
+                if !item.versions.isEmpty { Text("· v\(item.versions.count + 1)").font(.caption2) }
+            }
+            .foregroundStyle(.tertiary)
+        }
+        .frame(maxWidth: .infinity, minHeight: 150, alignment: .topLeading)
+        .card(padding: 14, radius: 20)
+    }
+
+    private var sizeText: String {
+        guard let s = item.size else { return item.kind.rawValue.capitalized }
+        return ByteCountFormatter.string(fromByteCount: Int64(s), countStyle: .file)
+    }
+}
+
+struct CanvasItemSheet: View {
+    let slug: String
+    let item: CanvasItem
+    @Environment(AppModel.self) private var model
+    @Environment(\.dismiss) private var dismiss
+
+    var body: some View {
+        NavigationStack {
+            List {
+                Section {
+                    LabeledContent("Kind", value: item.kind.rawValue.replacingOccurrences(of: "_", with: " ").capitalized)
+                    if let s = item.size { LabeledContent("Size", value: ByteCountFormatter.string(fromByteCount: Int64(s), countStyle: .file)) }
+                    LabeledContent("Added", value: item.updatedAt.formatted(date: .abbreviated, time: .shortened))
+                    if let u = item.url.flatMap(URL.init(string:)) { Link(destination: u) { Label(u.absoluteString, systemImage: "safari") } }
+                }
+                if let t = item.text, !t.isEmpty { Section("Note") { Text(t).textSelection(.enabled) } }
+                if let s = item.summary { Section("What tekcor noted") { Text(s).font(.subheadline) } }
+                Section {
+                    Toggle(isOn: Binding(get: { model.canvases[slug]?.items.first { $0.id == item.id }?.remember ?? item.remember },
+                                         set: { _ in model.toggleRemember(slug, item) })) {
+                        Label("Remember this", systemImage: "brain")
+                    }
+                } footer: { Text("Remembered items are read by the AI on every turn in this project.") }
+                Section {
+                    Button("Remove from Canvas", role: .destructive) { model.removeCanvasItem(slug, item); dismiss() }
+                }
+            }
+            .navigationTitle(item.title)
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } } }
+        }
+        .presentationDetents([.medium, .large])
+    }
+}

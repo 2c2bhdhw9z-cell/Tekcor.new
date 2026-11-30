@@ -41,6 +41,15 @@ final class AppModel {
     /// GitHub refused to make a repo: the help sheet with the fix and the make-it-yourself fallback.
     var repoBlocked: GitHubAPI.RepoCreationError?
     let buildComputer = BuildComputer()
+    // Steps 4-9 (see AppModel+Steps.swift)
+    var specs: [String: SpecInfo] = [:]          // milestone id -> its Guided spec
+    var canvases: [String: TekcorCore.Canvas] = [:]
+    var previewURLs: [String: URL] = [:]
+    var previewState: [String: String] = [:]     // slug -> "Starting…" etc.
+    var skills: [SkillInfo] = []
+    var jobTick: [String: Int] = [:]             // bumps when a job in that project finishes
+    var dataLayouts: [String: DataLayout] = [:]
+    var supabaseProject: SupabaseProject?
 
     /// Brett's own GitHub App (tekcor-tterb). A client ID isn't a secret; built in so sign-in is one tap.
     static let builtInClientId = "Iv23liVtujUOdcurDdtw"
@@ -309,9 +318,9 @@ final class AppModel {
 
     // MARK: Quick Build through the build computer (build step 3)
 
-    private var openedProjects: Set<String> = []
+    var openedProjects: Set<String> = []
 
-    func sendChat(_ text: String, slug: String, milestoneId: String?) async {
+    func sendChat(_ text: String, slug: String, milestoneId: String?, skill: String? = nil) async {
         let clean = text.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !clean.isEmpty, let p = projects.projects.first(where: { $0.slug == slug }) else { return }
         guard let cap = settings.monthlyCapUsd else { problem = FriendlyError("Set your monthly cap first.", action: "OK"); return }
@@ -336,6 +345,7 @@ final class AppModel {
                 "timeZone": settings.timeZone, "askFirst": settings.runMode == .askFirst, "history": history,
             ]
             if let milestoneId { body["milestoneId"] = milestoneId }
+            if let skill { body["skill"] = skill }
             if let m = modelPayload(settings.builderModel) { body["model"] = m; body["connection"] = connection(for: settings.builderModel) }
             if let c = modelPayload(settings.cheapModel) { body["cheap"] = c }
             let r = try await bc.call("POST", "/quick-build", body)
@@ -359,10 +369,12 @@ final class AppModel {
                                 text: SecretScrubber.scrub(text), commitSha: event.commitSha))
         threads[slug] = list
         if let c = event.costUsd { spentThisMonth += c }
+        jobTick[slug, default: 0] += 1
+        Task { await self.afterJob(slug) }
         saveCache()
     }
 
-    private func modelPayload(_ id: String?) -> [String: Any]? {
+    func modelPayload(_ id: String?) -> [String: Any]? {
         guard let id else { return nil }
         var m: [String: Any] = ["id": id]
         if let found = buildComputer.models.first(where: { $0.id == id }) {
@@ -378,7 +390,7 @@ final class AppModel {
     }
 
     /// Claude models use OneProvider's Anthropic-style endpoint (prompt caching); others the OpenAI-style one.
-    private func connection(for id: String?) -> [String: Any] {
+    func connection(for id: String?) -> [String: Any] {
         let claude = (id ?? "").lowercased().contains("claude")
         return ["id": claude ? "oneprovider" : "oneprovider-openai", "preset": "oneprovider",
                 "protocol": claude ? "anthropic" : "openai", "baseURL": "https://api.oneprovider.dev/v1"]
@@ -413,7 +425,7 @@ final class AppModel {
 
     // MARK: Cache
 
-    private func saveCache() {
+    func saveCache() {
         guard let ctx = modelContext, !demo else { return }
         func put(_ key: String, _ data: Data?) {
             guard let data else { return }

@@ -13,6 +13,9 @@ struct WorkspaceView: View {
     @State private var tab: WorkspaceTab = .chat
     @State private var showRoadmap = false
     @State private var openMilestoneId: String?
+    @State private var showSkills = false
+    @State private var exported: ExportedZip?
+    @State private var exporting = false
 
     var body: some View {
         VStack(spacing: 0) {
@@ -27,7 +30,7 @@ struct WorkspaceView: View {
             case .preview: PreviewTab(project: project)
             case .chat: ChatTab(project: project, openMilestoneId: $openMilestoneId, showRoadmap: $showRoadmap)
             case .plan: PlanTab(project: project, openMilestoneId: openMilestoneId, showRoadmap: $showRoadmap)
-            case .canvas: CanvasTab()
+            case .canvas: CanvasTab(project: project)
             }
         }
         .background(Color(uiColor: .systemGroupedBackground))
@@ -43,7 +46,26 @@ struct WorkspaceView: View {
                     Button { model.togglePin(currentProject) } label: {
                         Label(currentProject.pinned ? "Unpin" : "Pin", systemImage: "pin")
                     }
-                } label: { Image(systemName: "ellipsis.circle").frame(minWidth: 44, minHeight: 44) }
+                    Divider()
+                    Button { showSkills = true } label: { Label("Skills", systemImage: "wand.and.stars") }
+                    if model.buildComputer.isReady {
+                        Button {
+                            exporting = true
+                            Task {
+                                if let u = await model.exportZip(project.slug) { exported = ExportedZip(url: u) }
+                                exporting = false
+                            }
+                        } label: { Label("Download as ZIP", systemImage: "arrow.down.doc") }
+                    }
+                    if let login = model.user?.login, let u = URL(string: "https://github.com/\(login)/\(currentProject.repo)\(currentProject.branch.map { "/tree/\($0)" } ?? "")") {
+                        Link(destination: u) { Label("Open on GitHub", systemImage: "arrow.up.right.square") }
+                    }
+                } label: {
+                    Group {
+                        if exporting { ProgressView() } else { Image(systemName: "ellipsis.circle") }
+                    }
+                    .frame(minWidth: 44, minHeight: 44)
+                }
                 .accessibilityLabel("Project menu")
             }
         }
@@ -54,6 +76,8 @@ struct WorkspaceView: View {
                 showRoadmap = false
             }
         }
+        .sheet(isPresented: $showSkills) { ProjectSkillsSheet(slug: project.slug) }
+        .sheet(item: $exported) { z in ExportSheet(zip: z) }
         .task {
             await model.loadRoadmap(project.slug)
             if model.demo {
@@ -61,6 +85,7 @@ struct WorkspaceView: View {
                 if LaunchOptions.screen == "workspace-preview" { tab = .preview }
                 if LaunchOptions.screen == "workspace-plan" { tab = .plan }
                 if LaunchOptions.screen == "workspace-canvas" { tab = .canvas }
+                if LaunchOptions.screen == "workspace-project-skills" { showSkills = true }
                 if LaunchOptions.screen == "workspace-milestone" {
                     openMilestoneId = model.roadmap(for: project.slug).milestones.first { $0.status == .inProgress }?.id
                 }
@@ -71,27 +96,9 @@ struct WorkspaceView: View {
     private var currentProject: Project { model.projects.projects.first { $0.slug == project.slug } ?? project }
 }
 
-struct PreviewTab: View {
-    let project: Project
-    var body: some View {
-        EmptyStateCard(icon: "iphone.gen3", title: "No preview yet",
-                       text: "Your app shows here, live, once your build computer is running. Then “Open in Safari” appears too.")
-    }
-}
-
-struct CanvasTab: View {
-    var body: some View {
-        ZStack {
-            DotGrid().ignoresSafeArea(edges: .bottom)
-            EmptyStateCard(icon: "square.on.square.dashed", title: "Your Canvas is empty",
-                           text: "This is the project's endless board for files, pictures, PDFs, .ipa and .apk files, links and notes.")
-        }
-    }
-}
-
 struct DotGrid: View {
     var body: some View {
-        Canvas { ctx, size in
+        SwiftUI.Canvas { ctx, size in
             let step: CGFloat = 22
             var y: CGFloat = 0
             while y < size.height {
@@ -101,53 +108,6 @@ struct DotGrid: View {
                     x += step
                 }
                 y += step
-            }
-        }
-    }
-}
-
-struct PlanTab: View {
-    let project: Project
-    var openMilestoneId: String?
-    @Binding var showRoadmap: Bool
-    @Environment(AppModel.self) private var model
-    @Environment(Appearance.self) private var appearance
-
-    var body: some View {
-        let roadmap = model.roadmap(for: project.slug)
-        List {
-            Section {
-                Button { showRoadmap = true } label: {
-                    HStack {
-                        IconTile(systemName: "map.fill", size: 38)
-                        VStack(alignment: .leading) {
-                            Text("Roadmap").font(.headline)
-                            let done = roadmap.milestones.filter { $0.status == .done }.count
-                            Text(roadmap.milestones.isEmpty ? "No milestones yet" : "\(done) of \(roadmap.milestones.count) milestones done")
-                                .font(.caption).foregroundStyle(.secondary)
-                        }
-                        Spacer()
-                        Image(systemName: "chevron.up").foregroundStyle(.secondary)
-                    }
-                    .frame(minHeight: 44)
-                }
-                .buttonStyle(.plain)
-            }
-            if let m = roadmap.milestones.first(where: { $0.id == openMilestoneId }) ?? roadmap.milestones.first(where: { $0.status == .inProgress }) {
-                Section {
-                    Text(m.title).font(.headline)
-                    Text(m.description).font(.subheadline).foregroundStyle(.secondary)
-                } header: { Label("Open milestone", systemImage: "flag.fill").textCase(nil) }
-                Section {
-                    Label("What It Does, How It Looks & Works, and the Build Checklist are written here when Guided Build plans this milestone.",
-                          systemImage: "doc.text")
-                        .font(.subheadline).foregroundStyle(.secondary)
-                } header: { Label("Plan", systemImage: "checklist").textCase(nil) }
-            } else {
-                Section {
-                    Text("Open a milestone from the Roadmap to see its plan and checklist here.")
-                        .font(.subheadline).foregroundStyle(.secondary)
-                }
             }
         }
     }
@@ -173,5 +133,73 @@ struct EmptyStateCard: View {
         .frame(maxWidth: 380)
         .padding(24)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
+    }
+}
+
+struct ExportedZip: Identifiable { let url: URL; var id: String { url.path } }
+
+/// "Own it" (step 8): the whole project as one ZIP, ready to save to Files or send anywhere.
+struct ExportSheet: View {
+    let zip: ExportedZip
+    @Environment(\.dismiss) private var dismiss
+
+    var body: some View {
+        VStack(spacing: 18) {
+            IconTile(systemName: "doc.zipper", size: 64)
+            Text("Your ZIP is ready").font(.system(.title2, design: .rounded, weight: .bold))
+            Text("It holds all the code plus the roadmap and Canvas list, so you can open it anywhere or bring it back into tekcor later.")
+                .font(.subheadline).foregroundStyle(.secondary).multilineTextAlignment(.center)
+            ShareLink(item: zip.url) { Label("Save or share \(zip.url.lastPathComponent)", systemImage: "square.and.arrow.up") }
+                .buttonStyle(AccentButtonStyle())
+            Button("Done") { dismiss() }.frame(minHeight: 44)
+        }
+        .padding(28)
+        .presentationDetents([.medium])
+    }
+}
+
+/// Step 9: which skills this project uses. Built-in ones ship with tekcor; yours live in tekcor-data.
+struct ProjectSkillsSheet: View {
+    let slug: String
+    @Environment(AppModel.self) private var model
+    @Environment(\.dismiss) private var dismiss
+
+    var body: some View {
+        NavigationStack {
+            List {
+                if model.skills.isEmpty {
+                    Section {
+                        Text(model.buildComputer.isReady ? "Loading skills…" : "Skills show here once your build computer is running.")
+                            .font(.subheadline).foregroundStyle(.secondary)
+                    }
+                }
+                ForEach(["builtin", "global", "project"], id: \.self) { scope in
+                    let title = scope == "builtin" ? "Built in" : scope == "global" ? "Yours, every project" : "This project only"
+                    let list = model.skills.filter { $0.scope == scope }
+                    if !list.isEmpty {
+                        Section(title) {
+                            ForEach(list) { s in
+                                Toggle(isOn: Binding(get: { !(model.skills.first { $0.name == s.name }?.off ?? false) },
+                                                     set: { model.setSkill(slug, s.name, on: $0) })) {
+                                    VStack(alignment: .leading, spacing: 2) {
+                                        Text("/\(s.name)").font(.subheadline.weight(.semibold).monospaced())
+                                        Text(s.description).font(.caption).foregroundStyle(.secondary).lineLimit(3)
+                                    }
+                                }
+                                .frame(minHeight: 44)
+                            }
+                        }
+                    }
+                }
+                Section {
+                    Text("Type / in the chat bar to use one for a single message. Switched-off skills are never offered to the AI in this project.")
+                        .font(.footnote).foregroundStyle(.secondary)
+                }
+            }
+            .navigationTitle("Skills")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } } }
+            .task { await model.loadSkills(slug) }
+        }
     }
 }
