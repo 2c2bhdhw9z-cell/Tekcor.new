@@ -11,6 +11,8 @@ struct IntegrationsView: View {
     @State private var adding: Integration.Kind? = LaunchOptions.screen == "integrations-add-tool" ? .mcp : nil
     @State private var addingSkill = LaunchOptions.screen == "integrations-add-skill"
     @State private var opened: String?
+    @State private var phoneOn = PhoneGroup.on
+    @State private var phoneProblem: String?
 
     var body: some View {
         let t = TK(scheme: scheme, appearance: appearance)
@@ -69,8 +71,27 @@ struct IntegrationsView: View {
 
                 TKCaps("On this iPhone")
                 group(t) {
+                    ForEach(PhoneGroup.allCases) { g in
+                        HStack(spacing: 14) {
+                            tile(g.icon, g == .calendar ? .red : g == .reminders ? .orange : .pink)
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text(g.title).font(.system(size: 15, weight: .medium))
+                                Text(g.detail).font(.system(size: 12)).foregroundStyle(t.secondary)
+                            }
+                            Spacer()
+                            Toggle(g.title, isOn: Binding(get: { phoneOn.contains(g) }, set: { on in Task { await setPhone(g, on) } }))
+                                .labelsHidden().tint(appearance.accentColor)
+                        }
+                        .padding(.horizontal, 16).frame(minHeight: 64)
+                        Rectangle().fill(t.hairline).frame(height: 1).padding(.leading, 62)
+                    }
                     item("Notifications", "Done and needs-you alerts", "bell.badge.fill", .red, on: notificationsOn, value: notificationsOn ? "On" : "Off", last: true)
                 }
+                if let phoneProblem {
+                    Text(phoneProblem).font(.system(size: 12)).foregroundStyle(.orange).padding(.horizontal, 4)
+                }
+                Text("tekcor's AI can use these only while tekcor is open on this iPhone. Reads show you what's shared first; adding anything asks first.")
+                    .font(.system(size: 12)).foregroundStyle(t.secondary).padding(.horizontal, 4).fixedSize(horizontal: false, vertical: true)
                 Spacer(minLength: 120)
             }
             .padding(.horizontal, 18)
@@ -124,6 +145,18 @@ struct IntegrationsView: View {
                 .padding(.horizontal, 4).frame(height: 36)
         }
         .padding(.bottom, 4)
+    }
+
+    private func setPhone(_ g: PhoneGroup, _ on: Bool) async {
+        phoneProblem = nil
+        if on, !model.demo, !(await PhoneTools.requestAccess(g)) {
+            phoneProblem = "iOS didn't give tekcor \(g.title) access. Turn it on in the iPhone's Settings › tekcor."
+            return
+        }
+        var s = PhoneGroup.on
+        if on { s.insert(g) } else { s.remove(g) }
+        PhoneGroup.on = s
+        phoneOn = s
     }
 
     private func group<C: View>(_ t: TK, @ViewBuilder _ c: () -> C) -> some View {

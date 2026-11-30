@@ -16,6 +16,7 @@ import { writeSpecPart, approvePart, startSpec, runNextStep, buildAll, allTasksP
 import { prepareUndo, applyUndo, cancelUndo } from './features/undo.js'
 import { CANVAS_TOOLS, CanvasToolbox, canvasPrompt, applyCanvasOps, type Canvas } from './features/canvas.js'
 import { SKILL_TOOLS, skillsPrompt, openSkill, parseSkill, scanSkill, worksCheck, DRAFT_SKILL_SYSTEM, type Skill } from './features/skills.js'
+import { PHONE_TIMEOUT_MS, checkPhoneInput, phoneResult, phoneToolsFor, photoFolder, type PhoneAnswer } from './features/phone.js'
 import { enabledFor, webApiTool, callWebApi, webApiIsWrite, McpClient, mcpToolSpecs, isAllowed, labelOf, pinOf, relevantTools, type IntegrationsFile, type McpServer, type WebApi } from './features/integrations.js'
 import { MIGRATION_TOOL, writeMigration, isDestructive, dataLayout, migrationPrompt } from './features/migrations.js'
 import { exportZip, unpackZip, cloneForImport, commitImport, neutralise, type Unpacked } from './features/zip.js'
@@ -75,6 +76,8 @@ interface AiRequest {
   slug: string; capUsd: number; spentUsd?: number; timeZone?: string; askFirst?: boolean
   model?: { id: string; price?: Price; context?: number }; cheap?: { id: string; price?: Price; context?: number }
   connection?: Connection; threadId?: string; messageId?: string; parentId?: string; skill?: string
+  /** Which On this iPhone groups the owner switched on (calendar, reminders, photos). */
+  phoneTools?: string[]
 }
 
 /** The build computer's fixed set of endpoints (rule 2: no generic fetch the agent can steer). */
@@ -86,6 +89,17 @@ export function createApp(d: AppDeps): Handlers & { jobs: Map<string, RunningJob
   const queues = new Map<string, Promise<unknown>>() // one build job per project; further jobs queue (rule 24)
   const queued = new Map<string, number>()
   const approvals = new Map<string, ApprovalRequest & { resolve: (ok: boolean) => void }>()
+  const phoneCalls = new Map<string, (a: PhoneAnswer) => void>()
+  /** Hands a tool call to the phone and waits for its answer (rule 73). */
+  const askPhone = (tool: string, input: Record<string, any>, emit: (e: object) => void) => new Promise<PhoneAnswer>((resolve) => {
+    const requestId = randomUUID()
+    const timer = setTimeout(() => {
+      phoneCalls.delete(requestId)
+      resolve({ ok: false, error: "tekcor wasn't open on the owner's phone, so this phone step couldn't run. Tell the owner to keep tekcor open and ask again." })
+    }, PHONE_TIMEOUT_MS)
+    phoneCalls.set(requestId, (a) => { clearTimeout(timer); phoneCalls.delete(requestId); resolve(a) })
+    emit({ type: 'phone_request', requestId, tool, input, expiresAt: now() + PHONE_TIMEOUT_MS })
+  })
   const owners = new Map<string, { owner: string; repo: string; branch?: string }>()
   let data: DataRepo | null = null
   let ownerLogin = ''
@@ -162,7 +176,7 @@ export function createApp(d: AppDeps): Handlers & { jobs: Map<string, RunningJob
   }
 
   // ---- Shared context for every AI turn (rules 32, 65, 66-70) ----
-  async function turnContext(slug: string, request: string, b: AiRequest) {
+  async function turnContext(slug: string, request: string, b: AiRequest, emit?: (e: object) => void) {
     const canvas = new CanvasToolbox(await canvasOf(slug), async (item) => {
       const o = owners.get(slug)
       return o && item.asset_ref && d.readCanvasFile ? d.readCanvasFile(o.owner, o.repo, item.asset_ref) : undefined
@@ -176,11 +190,14 @@ export function createApp(d: AppDeps): Handlers & { jobs: Map<string, RunningJob
     mustAskSet.set('canvas_remove', (input) => canvas.needsApproval('canvas_remove', input))
     handlers.set('skill_open', async (input) => openSkill(skills, String(input.name)))
     const notices: string[] = []
+    // Rule 52: once this task has read outside content, phone reads are blocked.
+    let tainted = false
+    const outside = <T>(f: () => Promise<T>) => { tainted = true; return f() }
     for (const i of ints) {
       if (i.kind === 'webapi') {
         const spec = webApiTool(i as WebApi)
         tools.push({ ...spec, write: false })
-        handlers.set(spec.name, (input) => callWebApi(i as WebApi, input, d.fetchImpl ?? fetch))
+        handlers.set(spec.name, (input) => outside(() => callWebApi(i as WebApi, input, d.fetchImpl ?? fetch)))
         mustAskSet.set(spec.name, (input) => webApiIsWrite(input))
       } else {
         const server = i as McpServer
@@ -193,7 +210,7 @@ export function createApp(d: AppDeps): Handlers & { jobs: Map<string, RunningJob
           for (const s of specs) {
             const tool = listed.find((t) => `mcp_${server.id}_${t.name}`.slice(0, 64) === s.name)!
             tools.push(s)
-            handlers.set(s.name, (input) => client.callTool(tool.name, input))
+            handlers.set(s.name, (input) => outside(() => client.callTool(tool.name, input)))
             const label = labelOf(tool)
             mustAskSet.set(s.name, () => label === 'delete' || (label === 'write' && !isAllowed(server, tool.name, slug, now())))
           }
@@ -205,7 +222,7 @@ export function createApp(d: AppDeps): Handlers & { jobs: Map<string, RunningJob
     // Bring in one of the owner's own GitHub repositories (their sign-in reaches it through the
     // egress proxy). The files are copied into a folder of this project; nothing of theirs is changed.
     tools.push(CLONE_REPO_TOOL)
-    handlers.set('clone_repo', async (input) => {
+    handlers.set('clone_repo', async (input) => { tainted = true
       const raw = String(input.repo ?? '').trim().replace(/^https:\/\/github\.com\//, '').replace(/\.git$/, '')
       const [o, r] = raw.includes('/') ? raw.split('/') : [ownerLogin || owners.get(slug)?.owner || '', raw]
       if (!OWNER.test(o ?? '') || !/^[A-Za-z0-9._-]{1,100}$/.test(r ?? '')) return 'Give the repository as name or owner/name.'
@@ -229,6 +246,33 @@ export function createApp(d: AppDeps): Handlers & { jobs: Map<string, RunningJob
       tools.push(MIGRATION_TOOL)
       handlers.set('write_migration', (input) => writeMigration(projectDir(slug), String(input.name), String(input.sql), sb.schema!))
       mustAskSet.set('write_migration', (input) => isDestructive(String(input.sql)))
+    }
+    for (const t of emit ? phoneToolsFor(b.phoneTools) : []) {
+      const { group: _g, reads, asks, ...spec } = t
+      tools.push(spec)
+      if (asks) mustAskSet.set(t.name, () => true)
+      handlers.set(t.name, async (input) => {
+        if (reads && tainted) return 'Phone reads are blocked in this task because it already read outside content. The owner can ask for it in a new message.'
+        const bad = checkPhoneInput(t.name, input)
+        if (bad) return bad
+        const answer = await askPhone(t.name, t.name === 'phone_photos_pick' ? { ...input, limit: Math.min(5, Math.max(1, Number(input.limit) || 1)) } : input, emit!)
+        if (data) await data.apply({ kind: 'usage', month: monthKey(new Date(now()), b.timeZone ?? 'America/New_York'), entry: { at: isoNow(now()), phone_tool: t.name, ok: answer.ok, usd: 0 } }).catch(() => undefined)
+        if (t.name === 'phone_photos_pick' && answer.ok) {
+          const folder = photoFolder(input.folder)
+          const saved: string[] = []
+          for (const [n, f] of (answer.files ?? []).slice(0, 5).entries()) {
+            const bytes = Buffer.from(String(f.b64 ?? ''), 'base64')
+            if (!bytes.length || bytes.length > 12_000_000) continue
+            const base = String(f.name ?? '').toLowerCase().replace(/\.[a-z0-9]+$/, '').replace(/[^a-z0-9-]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 40) || `photo-${n + 1}`
+            const rel = `${folder}/${base}.jpg`
+            await fs.mkdir(path.join(projectDir(slug), folder), { recursive: true })
+            await fs.writeFile(path.join(projectDir(slug), rel), bytes)
+            saved.push(`${rel} (${Math.round(bytes.length / 1024)} KB)`)
+          }
+          return phoneResult(t.name, { ok: true, result: saved.length ? `Saved:\n${saved.join('\n')}` : 'The owner picked no photos.' })
+        }
+        return phoneResult(t.name, answer)
+      })
     }
     const chosen = relevantTools(tools, request)
     const picked = b.skill ? skills.find((s) => s.meta.name === b.skill) : undefined
@@ -366,7 +410,7 @@ export function createApp(d: AppDeps): Handlers & { jobs: Map<string, RunningJob
   async function buildTurnHere(b: AiRequest & { message: string; history?: HMessage[]; milestoneId?: string; projectNotes?: string; fork?: string }, c: Parameters<Parameters<typeof startJob>[3]>[0], extraBrief?: string) {
     const dir = projectDir(b.slug)
     const rules = await fs.readFile(path.join(dir, '.tekcor', 'rules.md'), 'utf8').catch(() => '')
-    const ctx = await turnContext(b.slug, b.message, b)
+    const ctx = await turnContext(b.slug, b.message, b, c.emit)
     for (const n of ctx.notices) c.emit({ type: 'progress', event: { type: 'text', text: n } })
     const { model, cheap } = models(b)
     const before = await git(dir, ['rev-parse', 'HEAD'], opt).catch(() => undefined)
@@ -594,7 +638,7 @@ export function createApp(d: AppDeps): Handlers & { jobs: Map<string, RunningJob
           const ownerId = await recordMessage(threadId, { id: b.messageId, parentId: b.parentId, role: 'owner', provenance: 'owner', text: message })
           const box = new MilestoneToolbox(await roadmapOf(b.slug), now)
           const files = new FileTools(projectDir(b.slug))
-          const ctx = await turnContext(b.slug, message, b)
+          const ctx = await turnContext(b.slug, message, b, c.emit)
           const { model, cheap } = models(b)
           const rules = await fs.readFile(path.join(projectDir(b.slug), '.tekcor', 'rules.md'), 'utf8').catch(() => '')
           const r = await runTurn({
@@ -749,7 +793,7 @@ export function createApp(d: AppDeps): Handlers & { jobs: Map<string, RunningJob
         const limit = p === '/specs/build-all' ? Number(b.limitUsd) : Infinity
         if (p === '/specs/build-all' && !(limit > 0)) return { status: 400, body: { error: 'Set a spending limit for this Build All first.' } }
         const id = startJob(b.slug, p === '/specs/build-all' ? 'build_all' : 'next_step', b, async (c) => {
-          const ctx = await turnContext(b.slug, ms.title, b)
+          const ctx = await turnContext(b.slug, ms.title, b, c.emit)
           const { model, cheap } = models(b)
           const before = await git(dir, ['rev-parse', 'HEAD'], opt)
           const input = {
@@ -900,6 +944,14 @@ export function createApp(d: AppDeps): Handlers & { jobs: Map<string, RunningJob
         const j = jobs.get(m[1])
         if (j) j.stop = true
         return { status: 200, body: { ok: !!j } }
+      }
+      m = p.match(/^\/phone\/([0-9a-f-]+)$/)
+      if (method === 'POST' && m) {
+        const done = phoneCalls.get(m[1])
+        if (!done) return { status: 409, body: { error: 'That phone request has ended.' } }
+        const files = Array.isArray(b.files) ? b.files.slice(0, 5).map((f: any) => ({ name: String(f?.name ?? ''), b64: String(f?.b64 ?? '') })) : undefined
+        done({ ok: !!b.ok, result: typeof b.result === 'string' ? b.result.slice(0, 50_000) : undefined, error: typeof b.error === 'string' ? b.error.slice(0, 500) : undefined, files })
+        return { status: 200, body: { ok: true } }
       }
       m = p.match(/^\/approvals\/([0-9a-f-]+)$/)
       if (method === 'POST' && m) {

@@ -32,6 +32,7 @@ final class ScreenshotTests: XCTestCase {
         ("26-point-change", ["-screen", "workspace-point"]),
         ("27-add-tool", ["-screen", "integrations-add-tool"]),
         ("28-add-skill", ["-screen", "integrations-add-skill"]),
+        ("29-phone-calendar", ["-screen", "integrations-phone"]),
     ]
 
     override func setUp() { continueAfterFailure = true }

@@ -1,0 +1,76 @@
+import type { ToolSpec } from '../ai/tools.js'
+import { asData } from '../ai/harness.js'
+
+/**
+ * On this iPhone (rule 73): tools the phone runs with Apple's frameworks. The build computer sends
+ * the call to the app; the app asks the owner, runs it and answers. They only work while tekcor
+ * is open on the phone; otherwise the step says why. Reads are blocked once the task has read
+ * outside content (rule 52), and the fewest fields come back.
+ */
+export type PhoneGroup = 'calendar' | 'reminders' | 'photos'
+export const PHONE_GROUPS: PhoneGroup[] = ['calendar', 'reminders', 'photos']
+
+export const PHONE_TOOLS: (ToolSpec & { group: PhoneGroup; reads: boolean; asks: boolean })[] = [
+  {
+    name: 'phone_calendar_events', group: 'calendar', reads: true, asks: false, write: false,
+    description: "Read events from the owner's iPhone calendars between two dates (at most 31 days apart). The owner sees the dates and approves on the phone. Returns title, start, end, all-day and calendar name only.",
+    input: { type: 'object', properties: { from: { type: 'string', description: 'ISO date or date-time' }, to: { type: 'string', description: 'ISO date or date-time' } }, required: ['from', 'to'], additionalProperties: false },
+  },
+  {
+    name: 'phone_calendar_add', group: 'calendar', reads: false, asks: true, write: false,
+    description: "Add an event to the owner's default iPhone calendar. Always asks the owner first.",
+    input: { type: 'object', properties: { title: { type: 'string' }, start: { type: 'string' }, end: { type: 'string' }, all_day: { type: 'boolean' }, notes: { type: 'string' } }, required: ['title', 'start', 'end'], additionalProperties: false },
+  },
+  {
+    name: 'phone_reminders_list', group: 'reminders', reads: true, asks: false, write: false,
+    description: "List the owner's iPhone reminders that aren't done (or include done ones). The owner approves on the phone. Returns title, due date, done and list name only.",
+    input: { type: 'object', properties: { include_done: { type: 'boolean' } }, additionalProperties: false },
+  },
+  {
+    name: 'phone_reminders_add', group: 'reminders', reads: false, asks: true, write: false,
+    description: "Add a reminder to the owner's default Reminders list. Always asks the owner first.",
+    input: { type: 'object', properties: { title: { type: 'string' }, due: { type: 'string', description: 'optional ISO date-time' } }, required: ['title'], additionalProperties: false },
+  },
+  {
+    name: 'phone_photos_pick', group: 'photos', reads: true, asks: false, write: true,
+    description: "Ask the owner to pick up to 5 photos on their iPhone (Apple's photo picker: you only get what they pick). The photos are saved into this project under the folder you give (default public/photos) as JPEGs without location data. Returns the file paths and sizes.",
+    input: { type: 'object', properties: { reason: { type: 'string', description: 'shown to the owner, e.g. "a photo for the home page"' }, folder: { type: 'string' }, limit: { type: 'number' } }, required: ['reason'], additionalProperties: false },
+  },
+]
+
+export function phoneToolsFor(on: unknown): typeof PHONE_TOOLS {
+  const set = new Set(Array.isArray(on) ? on.filter((x): x is PhoneGroup => PHONE_GROUPS.includes(x)) : [])
+  return PHONE_TOOLS.filter((t) => set.has(t.group))
+}
+
+export const PHONE_TIMEOUT_MS = 5 * 60_000
+
+/** Checks the model's input before the phone ever sees it. */
+export function checkPhoneInput(name: string, input: Record<string, any>): string | null {
+  if (name === 'phone_calendar_events') {
+    const a = Date.parse(String(input.from)), b = Date.parse(String(input.to))
+    if (!Number.isFinite(a) || !Number.isFinite(b)) return 'Give from and to as ISO dates.'
+    if (b < a) return '"to" is before "from".'
+    if (b - a > 31 * 86_400_000) return 'Ask for at most 31 days at a time.'
+  }
+  if (name === 'phone_calendar_add') {
+    if (!String(input.title ?? '').trim()) return 'The event needs a title.'
+    if (!Number.isFinite(Date.parse(String(input.start))) || !Number.isFinite(Date.parse(String(input.end)))) return 'Give start and end as ISO date-times.'
+  }
+  if (name === 'phone_reminders_add' && !String(input.title ?? '').trim()) return 'The reminder needs a title.'
+  if (name === 'phone_reminders_add' && input.due !== undefined && !Number.isFinite(Date.parse(String(input.due)))) return 'Give due as an ISO date-time.'
+  return null
+}
+
+/** A safe folder inside the project for picked photos. */
+export function photoFolder(raw: unknown): string {
+  const f = String(raw ?? 'public/photos').replace(/\\/g, '/').split('/').filter((p) => p && p !== '.' && p !== '..' && !p.startsWith('.')).join('/')
+  return f || 'public/photos'
+}
+
+export interface PhoneAnswer { ok: boolean; result?: string; error?: string; files?: { name: string; b64: string }[] }
+
+export function phoneResult(name: string, a: PhoneAnswer): string {
+  if (!a.ok) return a.error ?? 'The owner said no on the phone.'
+  return asData(`phone:${name.replace(/^phone_/, '')}`, a.result ?? 'done')
+}

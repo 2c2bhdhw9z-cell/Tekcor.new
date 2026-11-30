@@ -390,6 +390,10 @@ final class BuildComputer {
             runningJob[slug] = nil
             ev.text = obj["message"] as? String ?? "That didn't work."
             app.finishChat(slug: slug, event: ev)
+        case "phone_request":
+            guard let r = PhoneRequest(obj) else { return }
+            ev.text = "Asking your iPhone (\(r.tool.replacingOccurrences(of: "phone_", with: "").replacingOccurrences(of: "_", with: " ")))"
+            app.phoneRequested(r)
         default: return
         }
         switch type {

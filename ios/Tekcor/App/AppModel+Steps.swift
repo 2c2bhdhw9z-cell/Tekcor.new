@@ -79,7 +79,7 @@ extension AppModel {
     func aiBody(_ slug: String, _ extra: [String: Any] = [:]) throws -> [String: Any] {
         guard let cap = settings.monthlyCapUsd else { throw FriendlyError("Set your monthly cap first.", action: "OK") }
         var body: [String: Any] = ["slug": slug, "capUsd": cap, "spentUsd": spentThisMonth, "timeZone": settings.timeZone,
-                                   "askFirst": settings.runMode == .askFirst]
+                                   "askFirst": settings.runMode == .askFirst, "phoneTools": PhoneGroup.on.map(\.rawValue)]
         if let m = modelPayload(settings.builderModel) { body["model"] = m; body["connection"] = connection(for: settings.builderModel) }
         if let c = modelPayload(settings.cheapModel) { body["cheap"] = c }
         for (k, v) in extra { body[k] = v }

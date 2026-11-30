@@ -52,6 +52,8 @@ final class AppModel {
     var previewState: [String: String] = [:]     // slug -> "Starting…" etc.
     var skills: [SkillInfo] = []
     var integrations = IntegrationsFile()
+    /// A phone read waiting for the owner (On this iPhone).
+    var phoneRequest: PhoneRequest? = LaunchOptions.screen == "integrations-phone" ? PhoneRequest(demo: "phone_calendar_events") : nil
     var jobTick: [String: Int] = [:]             // bumps when a job in that project finishes
     var pendingSends: [String: PendingSend] = [:]
     var dataLayouts: [String: DataLayout] = [:]
@@ -392,6 +394,7 @@ final class AppModel {
             var body: [String: Any] = [
                 "slug": slug, "message": send.text, "capUsd": cap, "spentUsd": spentThisMonth,
                 "timeZone": settings.timeZone, "askFirst": settings.runMode == .askFirst, "history": history,
+                "phoneTools": PhoneGroup.on.map(\.rawValue),
             ]
             body["threadId"] = key
             if let id = send.messageId { body["messageId"] = id }

@@ -124,6 +124,27 @@ extension AppModel {
         } catch { show(error) }
     }
 
+    // MARK: On this iPhone
+
+    func phoneRequested(_ r: PhoneRequest) {
+        let group: PhoneGroup? = r.tool.contains("calendar") ? .calendar : r.tool.contains("reminders") ? .reminders : r.tool.contains("photos") ? .photos : nil
+        guard let group, PhoneGroup.on.contains(group) else {
+            answerPhone(r, ok: false, result: nil, error: "That's switched off under On this iPhone.", files: nil); return
+        }
+        if r.needsSheet { phoneRequest = r; return }
+        Task { let out = await PhoneTools.run(r); answerPhone(r, ok: out.ok, result: out.result, error: out.error, files: nil) }
+    }
+
+    func answerPhone(_ r: PhoneRequest, ok: Bool, result: String?, error: String?, files: [[String: String]]?) {
+        if phoneRequest?.id == r.id { phoneRequest = nil }
+        guard !demo else { return }
+        var body: [String: Any] = ["ok": ok]
+        if let result { body["result"] = result }
+        if let error { body["error"] = error }
+        if let files { body["files"] = files }
+        Task { do { try await buildComputer.call("POST", "/phone/\(r.id)", body) } catch { show(error) } }
+    }
+
     // MARK: Skills
 
     func reviewSkill(_ source: SkillSource) async throws -> SkillReview {

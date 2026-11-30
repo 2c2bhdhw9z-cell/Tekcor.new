@@ -68,6 +68,10 @@ struct RootView: View {
                 Text(SecretScrubber.scrub(String(d.prefix(300))))
             }
         }
+        .sheet(item: Binding(get: { model.phoneRequest }, set: { if $0 == nil, let r = model.phoneRequest { model.answerPhone(r, ok: false, result: nil, error: "The owner closed the request on the phone.", files: nil) } })) { r in
+            PhoneRequestSheet(request: r) { ok, result, error, files in model.answerPhone(r, ok: ok, result: result, error: error, files: files) }
+                .presentationDetents([.medium])
+        }
         .sheet(item: Binding(get: { model.repoBlocked.map { RepoHelpItem(error: $0) } }, set: { if $0 == nil { model.repoBlocked = nil } })) { item in
             RepoHelpSheet(error: item.error)
         }

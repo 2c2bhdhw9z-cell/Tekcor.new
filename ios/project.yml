@@ -45,6 +45,8 @@ targets:
         NSPhotoLibraryUsageDescription: tekcor lets you attach screenshots and pictures you pick.
         NSCameraUsageDescription: tekcor lets you take a photo to put on a project's Canvas.
         NSFaceIDUsageDescription: tekcor asks for Face ID before approving a build step from the Lock Screen.
+        NSCalendarsFullAccessUsageDescription: With Calendar switched on under On this iPhone, tekcor's AI can read the events you approve and add events after asking you.
+        NSRemindersFullAccessUsageDescription: With Reminders switched on under On this iPhone, tekcor's AI can read the reminders you approve and add reminders after asking you.
         NSSupportsLiveActivities: true
         CFBundleURLTypes:
           - CFBundleURLName: com.tekcor.app
