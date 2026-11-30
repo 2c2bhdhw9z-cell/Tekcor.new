@@ -1,7 +1,7 @@
 import fs from 'node:fs/promises'
 import path from 'node:path'
 import { randomUUID } from 'node:crypto'
-import { git, githubRemote } from './git.js'
+import { git, githubRemote, cloneWithRetry } from './git.js'
 import { DataRepo } from './store/dataRepo.js'
 import { quickBuild, history, restoreTo, type QuickBuildInput } from './runner.js'
 import { runTurn, type HarnessEvent, type HMessage, type ModelClient } from './ai/harness.js'
@@ -18,10 +18,32 @@ import { CANVAS_TOOLS, CanvasToolbox, canvasPrompt, applyCanvasOps, type Canvas 
 import { SKILL_TOOLS, skillsPrompt, openSkill, parseSkill, scanSkill, worksCheck, DRAFT_SKILL_SYSTEM, type Skill } from './features/skills.js'
 import { enabledFor, webApiTool, callWebApi, webApiIsWrite, McpClient, mcpToolSpecs, isAllowed, labelOf, pinOf, relevantTools, type IntegrationsFile, type McpServer, type WebApi } from './features/integrations.js'
 import { MIGRATION_TOOL, writeMigration, isDestructive, dataLayout, migrationPrompt } from './features/migrations.js'
-import { exportZip, unpackZip, cloneForImport, commitImport, type Unpacked } from './features/zip.js'
+import { exportZip, unpackZip, cloneForImport, commitImport, neutralise, type Unpacked } from './features/zip.js'
+import { scrub } from './security/scrub.js'
 
 const SLUG = /^[a-z0-9][a-z0-9-]{0,60}$/
 const OWNER = /^[A-Za-z0-9-]{1,39}$/
+
+/** Owner photos: up to 6 JPEG/PNG/HEIC/WebP, each under 5 MB of base64. null means refuse. */
+function cleanImages(raw: unknown): { mime: string; b64: string }[] | null {
+  if (raw === undefined || raw === null) return []
+  if (!Array.isArray(raw) || raw.length > 6) return null
+  const out: { mime: string; b64: string }[] = []
+  for (const r of raw) {
+    const mime = String((r as any)?.mime ?? '')
+    const b64 = String((r as any)?.b64 ?? '')
+    if (!/^image\/(jpeg|png|heic|webp)$/.test(mime) || !b64 || b64.length > 7_000_000 || !/^[A-Za-z0-9+/=]+$/.test(b64)) return null
+    out.push({ mime, b64 })
+  }
+  return out
+}
+
+const CLONE_REPO_TOOL: ToolSpec = {
+  name: 'clone_repo',
+  description: "Copy one of the owner's GitHub repositories into a folder of this project so you can read and change it. repo is 'name' (the owner's) or 'owner/name'. Use when they ask to clone, bring in or work on another repo.",
+  write: true,
+  input: { type: 'object', properties: { repo: { type: 'string' }, folder: { type: 'string' } }, required: ['repo'], additionalProperties: false },
+}
 const REPO = /^[A-Za-z0-9._-]{1,100}$/
 /** Projects that live on their own branch of tekcor-data (when GitHub won't let tekcor make repos). */
 const BRANCH = /^project\/[a-z0-9][a-z0-9-]{0,60}$/
@@ -76,7 +98,7 @@ export function createApp(d: AppDeps): Handlers & { jobs: Map<string, RunningJob
       await fs.mkdir(path.dirname(dir), { recursive: true })
       // A branch project gets only its own branch: never tekcor-data's main.
       const pick = branch ? ['--branch', branch, '--single-branch'] : []
-      await git(path.dirname(dir), ['clone', '-q', ...pick, remote(owner, repo), dir], opt)
+      await cloneWithRetry(path.dirname(dir), ['-q', ...pick, remote(owner, repo), dir], repo, opt)
     }
     return dir
   }
@@ -175,6 +197,28 @@ export function createApp(d: AppDeps): Handlers & { jobs: Map<string, RunningJob
         }
       }
     }
+    // Bring in one of the owner's own GitHub repositories (their sign-in reaches it through the
+    // egress proxy). The files are copied into a folder of this project; nothing of theirs is changed.
+    tools.push(CLONE_REPO_TOOL)
+    handlers.set('clone_repo', async (input) => {
+      const raw = String(input.repo ?? '').trim().replace(/^https:\/\/github\.com\//, '').replace(/\.git$/, '')
+      const [o, r] = raw.includes('/') ? raw.split('/') : [ownerLogin || owners.get(slug)?.owner || '', raw]
+      if (!OWNER.test(o ?? '') || !/^[A-Za-z0-9._-]{1,100}$/.test(r ?? '')) return 'Give the repository as name or owner/name.'
+      const folder = String(input.folder ?? r).replace(/[^A-Za-z0-9._-]/g, '-').replace(/^\.+/, '') || r
+      const target = path.join(projectDir(slug), folder)
+      try { await fs.access(target); return `The folder ${folder}/ already exists in this project. Pick another folder name.` } catch { /* free */ }
+      const tmp = await fs.mkdtemp(path.join(d.root, 'clone-'))
+      try {
+        await cloneWithRetry(d.root, ['-q', '--depth=1', remote(o, r), tmp], `${o}/${r}`, opt)
+        await fs.rm(path.join(tmp, '.git'), { recursive: true, force: true })
+        await neutralise(tmp)
+        await fs.cp(tmp, target, { recursive: true })
+        const count = (await fs.readdir(target, { recursive: true })).length
+        return `Copied ${o}/${r} into ${folder}/ (${count} files and folders). Its GitHub workflows are switched off inside this project.`
+      } catch (e) {
+        return (e as any)?.friendly ? `${(e as any).friendly}` : `Couldn't copy ${o}/${r}: ${scrub((e as Error).message).slice(0, 300)}`
+      } finally { await fs.rm(tmp, { recursive: true, force: true }) }
+    })
     const sb = await supabaseOf(slug)
     if (sb.schema) {
       tools.push(MIGRATION_TOOL)
@@ -297,7 +341,7 @@ export function createApp(d: AppDeps): Handlers & { jobs: Map<string, RunningJob
     const { model, cheap } = models(b)
     const before = await git(dir, ['rev-parse', 'HEAD'], opt).catch(() => undefined)
     const r = await quickBuild({
-      projectDir: dir, message: b.message, history: b.history ?? [], rules, projectNotes: b.projectNotes ?? '',
+      projectDir: dir, message: b.message, history: b.history ?? [], images: (b as any).images, rules, projectNotes: b.projectNotes ?? '',
       milestoneId: b.milestoneId, model, cheap, budget: await budgetFor(b), askFirst: !!b.askFirst, allowFileProtocol: d.allowFileProtocol,
       approve: c.approve, runCommand: runCommandFor(b.slug), onEvent: c.onEvent, onLedger: c.onLedger,
       extraProtected: [...(extraBrief ? [extraBrief] : []), ...ctx.extraProtected], extraTools: ctx.extraTools, extraExecute: ctx.extraExecute, mustAsk: ctx.mustAsk,
@@ -372,8 +416,23 @@ export function createApp(d: AppDeps): Handlers & { jobs: Map<string, RunningJob
         if (!SLUG.test(b.slug ?? '') || typeof b.message !== 'string' || !b.message.trim()) return { status: 400, body: { error: 'bad request' } }
         if (typeof b.capUsd !== 'number' || b.capUsd <= 0) return { status: 400, body: { error: 'Set a monthly spending cap first.' } }
         const threadId = ID.test(b.threadId ?? '') ? b.threadId : b.slug
+        const images = cleanImages(b.images)
+        if (images === null) return { status: 400, body: { error: 'Attach up to 6 photos, each under 5 MB.' } }
         const id = startJob(b.slug, 'quick', b, async (c) => {
           const ownerId = await recordMessage(threadId, { id: b.messageId, parentId: b.parentId, role: 'owner', provenance: 'owner', text: b.message })
+          if (images.length) {
+            // Also saved in the project so the AI can use them as files (a logo, a screenshot to match).
+            const dir = path.join(projectDir(b.slug), '.tekcor', 'attachments')
+            await fs.mkdir(dir, { recursive: true })
+            const names: string[] = []
+            for (const im of images) {
+              const name = `${Date.now()}-${names.length + 1}.${im.mime === 'image/png' ? 'png' : 'jpg'}`
+              await fs.writeFile(path.join(dir, name), Buffer.from(im.b64, 'base64'))
+              names.push(`.tekcor/attachments/${name}`)
+            }
+            b.message = `${b.message}\n\n(Attached ${names.length} photo${names.length > 1 ? 's' : ''}, also saved in the project at: ${names.join(', ')})`
+            b.images = images
+          }
           const ms = b.milestoneId ? (await roadmapOf(b.slug)).milestones.find((x) => x.id === b.milestoneId) : undefined
           const r = await buildTurn({ ...b, history: (b.history ?? []) as HMessage[] }, c, ms ? milestoneBrief(ms) : undefined)
           const text = r.status === 'paused_cap' ? 'Paused: monthly cap reached. Raise the cap to carry on.' : r.text

@@ -27,23 +27,23 @@ struct IntegrationsView: View {
                     item("GitHub", "Projects, history and files", "chevron.left.forwardslash.chevron.right", .gray,
                          on: model.user != nil, value: model.user.map { "@\($0.login)" })
                     item("AI models", "OneProvider key", "sparkles", .purple, on: model.demo || Keychain.has(.oneproviderKey))
-                    item("Build computer", "E2B sandboxes", "cpu", .blue,
+                    item("Building", "Where tekcor writes and runs your code", "hammer.fill", .blue,
                          on: model.demo || Keychain.has(.e2bSandboxesProjectKey), value: model.buildComputer.isReady ? "Running" : nil)
                     item("Supabase", "Logins and saved data", "cylinder.split.1x2.fill", .green,
                          on: model.demo || Keychain.has(.supabaseToken), last: true)
                 }
 
-                TKCaps("MCP servers")
-                empty(t, "server.rack", "No servers yet",
-                      "Ask in any chat, like “use the Linear MCP server”. tekcor adds it here and asks before each new tool.")
+                TKCaps("Connected tools")
+                empty(t, "server.rack", "No tools connected yet",
+                      "Ask in any chat, like “connect my Linear”. tekcor adds it here and asks before using it.")
 
-                TKCaps("Web APIs")
-                empty(t, "network", "No APIs yet",
-                      "Paste an API's docs link in a chat. tekcor saves the key on this phone and only sends it to that site.")
+                TKCaps("Web services")
+                empty(t, "network", "No services yet",
+                      "Paste a service's docs link in a chat. Any key stays on this phone and only goes to that site.")
 
                 TKCaps("Skills")
                 if model.skills.isEmpty {
-                    empty(t, "wand.and.stars", "Skills load with the build computer", "Built-in skills teach tekcor how to build web apps, games and more.")
+                    empty(t, "wand.and.stars", "Skills show up after your first message", "Built-in skills teach tekcor how to build web apps, games and more.")
                 } else {
                     group(t) {
                         ForEach(Array(model.skills.enumerated()), id: \.element.id) { i, s in
@@ -77,7 +77,7 @@ struct IntegrationsView: View {
         .alert("Connect a service", isPresented: $adding) {
             Button("OK", role: .cancel) {}
         } message: {
-            Text("Open a project and ask in the chat, for example “connect the Stripe API” or “use the Notion MCP server”. tekcor sets it up and asks before using it.")
+            Text("Open a project and ask in the chat, for example “connect the Stripe API” or “connect my Notion”. tekcor sets it up and asks before using it.")
         }
     }
 

@@ -95,8 +95,9 @@ public struct BuildComputerNetwork: Sendable {
             "allowPublicTraffic": false,
             "allowOut": allowOut,
             "denyOut": ["0.0.0.0/0"],
-            // Explicit DNS so 8.8.8.8 isn't silently open (rule 2).
-            "dnsServers": ["1.1.1.1"],
+            // The sandbox's /etc/resolv.conf always points at 8.8.8.8, and dnsServers only opens the
+            // firewall: listing any other server blocked every name lookup (git clone failed → HTTP 500).
+            "dnsServers": ["8.8.8.8"],
             "rules": rules,
         ]
     }

@@ -179,8 +179,8 @@ extension AppModel {
 
     func startPreview(_ slug: String) async {
         guard !demo else { return }
-        previewState[slug] = "Getting your build computer ready…"
-        guard await buildComputer.ensureReady(self) else { previewState[slug] = "Your build computer didn't start. See the chat for why, then try again."; return }
+        previewState[slug] = "Getting ready…"
+        guard await buildComputer.ensureReady(self) else { previewState[slug] = "Couldn't get ready. See the chat, then try again."; return }
         previewState[slug] = "Starting your preview…"
         do {
             try await ensureOpen(slug)
@@ -277,8 +277,13 @@ extension AppModel {
 
     /// Import: make a fresh project, then the build computer unpacks and checks the ZIP or GitHub copy.
     func importProject(name: String, zip: Data?, githubURL: String?) async -> Project? {
-        if !demo { guard await buildComputer.ensureReady(self) else { return nil } }
-        guard let p = await createProject(name: name, mode: .guided, firstMessage: nil) else { return nil }
+        if !demo {
+            guard await buildComputer.ensureReady(self) else {
+                problem = FriendlyError("tekcor couldn't get ready to bring it in. Try again.", detail: buildComputer.failureDetail ?? "")
+                return nil
+            }
+        }
+        guard let p = await createProject(name: name, mode: .quick, firstMessage: nil) else { return nil }
         if demo { return p }
         do {
             try await ensureOpen(p.slug)

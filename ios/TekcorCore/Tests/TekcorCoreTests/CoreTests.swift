@@ -291,7 +291,7 @@ final class NetworkTests: XCTestCase {
         XCTAssertFalse(n.allowOut.contains { $0.contains("*") }, "never a wildcard")
         let json = n.json
         XCTAssertEqual(json["allowPublicTraffic"] as? Bool, false)
-        XCTAssertEqual(json["dnsServers"] as? [String], ["1.1.1.1"])
+        XCTAssertEqual(json["dnsServers"] as? [String], ["8.8.8.8"]) // must match resolv.conf
         let gh = (n.rules["github.com"]?.first?["transform"] as? [String: Any])?["headers"] as? [String: String]
         XCTAssertEqual(gh?["Authorization"], "Basic ${e2b.secrets.tekcor_github_basic}")
         XCTAssertLessThan(SecretName.all.count, SecretName.warnAt)

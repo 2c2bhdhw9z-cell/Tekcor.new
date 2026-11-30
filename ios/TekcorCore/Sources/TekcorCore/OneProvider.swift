@@ -51,6 +51,12 @@ public struct ProviderModel: Codable, Equatable, Identifiable, Sendable {
     public var supportsTools: Bool?
     public var supportsVision: Bool?
     public var supportsImages: Bool?
+
+    public init(id: String, contextLength: Int? = nil, price: ModelPrice? = nil, supportsTools: Bool? = nil,
+                supportsVision: Bool? = nil, supportsImages: Bool? = nil) {
+        self.id = id; self.contextLength = contextLength; self.price = price
+        self.supportsTools = supportsTools; self.supportsVision = supportsVision; self.supportsImages = supportsImages
+    }
 }
 
 public enum ProviderPreset: String, Codable, CaseIterable, Sendable {

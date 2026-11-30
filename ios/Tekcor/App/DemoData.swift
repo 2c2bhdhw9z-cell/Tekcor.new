@@ -20,9 +20,15 @@ extension AppModel {
         token = GitHubToken(accessToken: "demo", kind: "app")
         var s = Settings()
         s.monthlyCapUsd = 50
+        s.builderModel = "anthropic/claude-sonnet-4.5"
         s.sourceLimitsConfirmed = true
         settings = s
         spentThisMonth = 12.40
+        buildComputer.models = [
+            ("anthropic/claude-sonnet-4.5", 3, 15), ("anthropic/claude-opus-4.5", 5, 25), ("anthropic/claude-haiku-4.5", 1, 5),
+            ("openai/gpt-5.1", 1.25, 10), ("openai/gpt-5-mini", 0.25, 2), ("google/gemini-3-pro", 2, 12),
+            ("google/gemini-3-flash", 0.3, 2.5), ("deepseek/deepseek-v4", 0.3, 1.2),
+        ].map { ProviderModel(id: $0.0, contextLength: 200_000, price: ModelPrice(input: $0.1, output: $0.2), supportsTools: true) }
         let now = Date()
         projects = ProjectsIndex(projects: [
             Project(slug: "club-scores", name: "Club Scores", repo: "tekcor-p-club-scores", pinned: true,

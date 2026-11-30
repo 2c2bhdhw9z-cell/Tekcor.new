@@ -321,16 +321,17 @@ final class AppModel {
 
     var openedProjects: Set<String> = []
 
-    func sendChat(_ text: String, slug: String, milestoneId: String?, skill: String? = nil) async {
-        let clean = text.trimmingCharacters(in: .whitespacesAndNewlines)
+    func sendChat(_ text: String, slug: String, milestoneId: String?, skill: String? = nil, images: [Data] = []) async {
+        var clean = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        if clean.isEmpty, !images.isEmpty { clean = images.count == 1 ? "(photo)" : "(\(images.count) photos)" }
         guard !clean.isEmpty, projects.projects.contains(where: { $0.slug == slug }) else { return }
-        addLocalMessage(clean, to: slug)
+        addLocalMessage(images.isEmpty ? clean : "\(clean)\n📎 \(images.count) photo\(images.count == 1 ? "" : "s")", to: slug)
         if demo { return }
-        await deliver(PendingSend(text: clean, milestoneId: milestoneId, skill: skill), slug: slug)
+        await deliver(PendingSend(text: clean, milestoneId: milestoneId, skill: skill, images: images), slug: slug)
     }
 
     /// A request waiting for the build computer; sent as soon as it's up (no setup steps for the owner).
-    struct PendingSend: Equatable { var text: String; var milestoneId: String?; var skill: String? }
+    struct PendingSend: Equatable { var text: String; var milestoneId: String?; var skill: String?; var images: [Data] = [] }
 
     /// Sets the build computer up if needed (progress shows in the chat), then sends.
     func deliver(_ send: PendingSend, slug: String) async {
@@ -340,7 +341,7 @@ final class AppModel {
         guard await bc.ensureReady(self) else { pendingSends[slug] = send; return }
         pendingSends[slug] = nil
         var prior = threads[slug] ?? []
-        if prior.last?.role == .owner, prior.last?.text == SecretScrubber.scrub(send.text) { prior.removeLast() }
+        if prior.last?.role == .owner, prior.last?.text.hasPrefix(SecretScrubber.scrub(send.text)) == true { prior.removeLast() }
         let history = prior.suffix(30).compactMap { m -> [String: String]? in
             switch m.role {
             case .owner: return ["role": "user", "content": m.text]
@@ -361,6 +362,7 @@ final class AppModel {
             ]
             if let m = send.milestoneId { body["milestoneId"] = m }
             if let s = send.skill { body["skill"] = s }
+            if !send.images.isEmpty { body["images"] = send.images.map { ["mime": "image/jpeg", "b64": $0.base64EncodedString()] } }
             if let m = modelPayload(settings.builderModel) { body["model"] = m; body["connection"] = connection(for: settings.builderModel) }
             if let c = modelPayload(settings.cheapModel) { body["cheap"] = c }
             let r = try await bc.call("POST", "/quick-build", body)

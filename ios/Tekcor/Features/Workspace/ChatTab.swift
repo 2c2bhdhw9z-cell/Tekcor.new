@@ -8,7 +8,7 @@ struct ChatTab: View {
     @Environment(AppModel.self) private var model
     @Environment(Appearance.self) private var appearance
     @State private var draft = ""
-    @State private var mode: BuildMode = .guided
+    @State private var attachments: [Attachment] = []
     @State private var skill: String?
     @State private var showContext = LaunchOptions.screen == "workspace-context"
 
@@ -75,15 +75,16 @@ struct ChatTab: View {
                 .background(appearance.accentColor.opacity(0.14), in: Capsule())
                 .padding(.bottom, 4)
             }
-            Composer(draft: $draft, mode: $mode, placeholder: "Ask for a change… (type / for skills)",
+            Composer(draft: $draft, attachments: $attachments, placeholder: "Ask for a change…",
                      canSend: model.buildComputer.runningJob[project.slug] == nil && !draft.hasPrefix("/"),
-                     context: contextUsed, onContext: { showContext = true },
-                     onPlus: { draft = "/" }) {
+                     memory: contextUsed, onMemory: { showContext = true }) {
                 let text = draft
                 let use = skill
+                let photos = attachments.map(\.jpeg)
                 draft = ""
                 skill = nil
-                Task { await model.sendChat(text, slug: project.slug, milestoneId: openMilestoneId, skill: use) }
+                attachments = []
+                Task { await model.sendChat(text, slug: project.slug, milestoneId: openMilestoneId, skill: use, images: photos) }
             }
             .padding(.horizontal, 12).padding(.bottom, 8)
             .popover(isPresented: $showContext, arrowEdge: .bottom) {
@@ -96,8 +97,16 @@ struct ChatTab: View {
         }
         .animation(.snappy, value: draft.hasPrefix("/"))
         .onAppear {
-            mode = project.mode
             if model.demo, LaunchOptions.screen == "workspace-skills" { draft = "/" }
+            if model.demo, LaunchOptions.screen == "workspace-photos", attachments.isEmpty {
+                draft = "Make the header match these"
+                attachments = [UIColor.systemTeal, .systemOrange, .systemPurple].map { c in
+                    let img = UIGraphicsImageRenderer(size: CGSize(width: 120, height: 120)).image { ctx in
+                        c.setFill(); ctx.fill(CGRect(x: 0, y: 0, width: 120, height: 120))
+                    }
+                    return Attachment(jpeg: img.jpegData(compressionQuality: 0.8) ?? Data(), thumb: img)
+                }
+            }
         }
         .task {
             await model.loadThread(project.slug)
@@ -109,6 +118,7 @@ struct ChatTab: View {
 
     /// How close this chat is to its summing-up point (rule 46), estimated from the text so far.
     private var contextUsed: Double {
+        if model.demo, LaunchOptions.screen == "workspace-context" { return 0.72 }
         let text = (model.threads[project.slug] ?? []).map(\.text).joined(separator: "\n")
         let used = Compaction.estimateTokens(text) + 6_000   // rules, notes and the skill list ride along
         return Compaction.meterFill(used: used, point: Compaction.point(context: nil, replyBudget: 16_000))
@@ -126,11 +136,11 @@ struct ContextPopover: View {
             HStack(spacing: 10) {
                 ContextRing(fraction: fraction, size: 28)
                 VStack(alignment: .leading, spacing: 2) {
-                    Text("AI memory").font(.system(size: 15, weight: .semibold))
+                    Text("Chat memory").font(.system(size: 15, weight: .semibold))
                     Text("\(Int((fraction * 100).rounded()))% of this chat's memory used").font(.system(size: 12)).foregroundStyle(.secondary)
                 }
             }
-            Text("Long chats fill the AI's memory. Summing up keeps what matters and frees the rest.")
+            Text("Long chats fill up. Summing up keeps what matters and makes room.")
                 .font(.system(size: 12)).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
             Button(action: sumUp) { Text("Sum up now").frame(maxWidth: .infinity) }
                 .buttonStyle(AccentPillStyle(height: 40))
@@ -231,32 +241,77 @@ struct WorkingCard: View {
 
 /// Shown until the build computer is running. It sets itself up on the first request; progress shows here.
 struct BuildComputerCard: View {
+    /// In a chat the card only shows while getting ready or after a problem; Settings shows it always.
+    var alwaysShow = false
     @Environment(AppModel.self) private var model
     @Environment(Appearance.self) private var appearance
+    @State private var showDetails = false
 
     var body: some View {
         let bc = model.buildComputer
-        VStack(alignment: .leading, spacing: 10) {
-            Label("AI building runs on your own build computer (an E2B sandbox).", systemImage: "cpu")
-                .font(.footnote.weight(.semibold))
-            switch bc.status {
-            case .working(let step):
-                HStack { ProgressView(); Text(step).font(.footnote) }
-            case .failed(let why):
-                Text(why).font(.footnote).foregroundStyle(.secondary)
-                Button("Try again") { Task { await model.retryBuildComputer() } }.buttonStyle(AccentButtonStyle())
-            default:
-                if let b = bc.blocker(for: model) {
-                    Text(b).font(.footnote).foregroundStyle(.secondary)
-                } else {
-                    Text("It sets itself up when you send a request (a few minutes the first time). Nothing to do on GitHub.").font(.footnote).foregroundStyle(.secondary)
-                    Button("Start it now") { Task { await model.retryBuildComputer() } }.buttonStyle(SecondaryButtonStyle())
+        switch bc.status {
+        case .working(let step):
+            HStack(spacing: 12) {
+                ProgressView()
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("Getting ready to build").font(.system(size: 15, weight: .semibold))
+                    Text(step.components(separatedBy: "\n").first ?? step).font(.system(size: 13)).foregroundStyle(.secondary)
                 }
+                Spacer(minLength: 0)
+            }
+            .modifier(CardChrome())
+        case .failed(let why):
+            VStack(alignment: .leading, spacing: 12) {
+                Text("Couldn't get ready to build").font(.system(size: 15, weight: .semibold))
+                Text(plain(why)).font(.system(size: 14)).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                Button { Task { await model.retryBuildComputer() } } label: { Text("Try again").frame(maxWidth: .infinity) }
+                    .buttonStyle(AccentPillStyle(height: 44))
+                DisclosureGroup("Details", isExpanded: $showDetails) {
+                    Text(bc.failureDetail ?? why).font(.system(size: 12, design: .monospaced)).foregroundStyle(.secondary)
+                        .textSelection(.enabled).frame(maxWidth: .infinity, alignment: .leading).padding(.top, 6)
+                }
+                .font(.system(size: 13, weight: .medium)).tint(.secondary)
+            }
+            .modifier(CardChrome())
+        case .ready:
+            if alwaysShow {
+                HStack {
+                    Label("Ready to build", systemImage: "checkmark.circle.fill").foregroundStyle(TK.done).font(.system(size: 15, weight: .medium))
+                    Spacer()
+                }
+                .modifier(CardChrome())
+            }
+        case .notSetUp:
+            if alwaysShow {
+                VStack(alignment: .leading, spacing: 10) {
+                    if let b = bc.blocker(for: model) {
+                        Text(b).font(.system(size: 14)).foregroundStyle(.secondary)
+                    } else {
+                        Text("Gets ready by itself when you send a message.").font(.system(size: 14)).foregroundStyle(.secondary)
+                        Button("Get ready now") { Task { await model.retryBuildComputer() } }
+                            .font(.system(size: 15, weight: .semibold)).foregroundStyle(appearance.accentText)
+                    }
+                }
+                .modifier(CardChrome())
             }
         }
-        .padding(12)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .background(Color(uiColor: .secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 14))
+    }
+
+    /// Keep service names out of the headline; the full text stays under Details.
+    private func plain(_ s: String) -> String {
+        let first = s.components(separatedBy: "\n").first ?? s
+        let technical = ["E2B", "sandbox", "template", "HTTP", "Secret"]
+        return technical.contains(where: { first.localizedCaseInsensitiveContains($0) }) ? "Something went wrong while starting up. Try again; if it keeps happening, open Details." : first
+    }
+}
+
+private struct CardChrome: ViewModifier {
+    func body(content: Content) -> some View {
+        content
+            .padding(16)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(RoundedRectangle(cornerRadius: 22, style: .continuous).fill(Color.primary.opacity(0.06)))
+            .overlay(RoundedRectangle(cornerRadius: 22, style: .continuous).strokeBorder(Color.primary.opacity(0.08)))
     }
 }
 
@@ -274,7 +329,7 @@ struct SkillPicker: View {
             Label("Skills", systemImage: "wand.and.stars").font(.caption.weight(.bold)).foregroundStyle(.secondary)
                 .padding(.horizontal, 14).padding(.top, 12).padding(.bottom, 6)
             if list.isEmpty {
-                Text(model.skills.isEmpty ? "Skills show here once your build computer is running." : "No skill matches “\(query)”.")
+                Text(model.skills.isEmpty ? "Skills show up after your first message." : "No skill matches “\(query)”.")
                     .font(.footnote).foregroundStyle(.secondary).padding(14)
             }
             ScrollView {

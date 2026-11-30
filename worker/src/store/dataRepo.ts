@@ -1,6 +1,6 @@
 import fs from 'node:fs/promises'
 import path from 'node:path'
-import { git } from '../git.js'
+import { git, cloneWithRetry } from '../git.js'
 import { scrub } from '../security/scrub.js'
 import { WriteQueue } from './writeQueue.js'
 import { applyRoadmapOps, type RoadmapOp } from '../features/roadmap.js'
@@ -35,7 +35,7 @@ export class DataRepo {
   /** Fresh build computers clone shallow and blob-less (rule 43). */
   static async clone(remote: string, dir: string, opts: { allowFileProtocol?: boolean } = {}) {
     await fs.mkdir(path.dirname(dir), { recursive: true })
-    await git(path.dirname(dir), ['clone', '--filter=blob:none', '--depth=1', remote, dir], opts)
+    await cloneWithRetry(path.dirname(dir), ['--filter=blob:none', '--depth=1', remote, dir], 'your tekcor-data repository', opts)
     return new DataRepo(dir, new WriteQueue(), opts)
   }
 

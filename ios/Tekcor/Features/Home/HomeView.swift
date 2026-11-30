@@ -241,63 +241,84 @@ struct ImportSheet: View {
     @State private var picking = false
     @State private var working = false
 
+    @Environment(\.colorScheme) private var scheme
+
     var body: some View {
-        NavigationStack {
-            ScrollView {
-                VStack(alignment: .leading, spacing: 18) {
-                    ScreenHeader(icon: "square.and.arrow.down.fill", title: "Bring in a project",
-                                 subtitle: "From a ZIP in Files, or a public GitHub repository. tekcor checks it first and keeps a copy in your own GitHub.")
-                    Picker("From", selection: $source) { ForEach(Source.allCases, id: \.self) { Text($0.rawValue).tag($0) } }
-                        .pickerStyle(.segmented)
-                    VStack(alignment: .leading, spacing: 12) {
-                        Label("Name", systemImage: "character.cursor.ibeam").font(.subheadline.weight(.semibold))
-                        TextField("My imported app", text: $name).fieldWell()
-                        if source == .zip {
-                            Button { picking = true } label: {
-                                Label(zip?.name ?? "Choose a ZIP", systemImage: zip == nil ? "folder" : "doc.zipper")
+        let t = TK(scheme: scheme, appearance: appearance)
+        ScrollView {
+            VStack(alignment: .leading, spacing: 14) {
+                HStack {
+                    Text("Bring in a project").font(.system(size: 24, weight: .semibold))
+                    Spacer()
+                    GlassCircle(systemName: "xmark", label: "Close") { dismiss() }
+                }
+                .padding(.bottom, 4)
+                Text("From a ZIP file or one of your GitHub repos.").font(.system(size: 15)).foregroundStyle(t.secondary)
+                Picker("From", selection: $source) { ForEach(Source.allCases, id: \.self) { Text($0.rawValue).tag($0) } }
+                    .pickerStyle(.segmented)
+                    .padding(.top, 6)
+                VStack(alignment: .leading, spacing: 0) {
+                    TextField("Name (optional)", text: $name)
+                        .font(.system(size: 16)).padding(.horizontal, 16).frame(minHeight: 54)
+                    Rectangle().fill(t.hairline).frame(height: 1).padding(.leading, 16)
+                    if source == .zip {
+                        Button { picking = true } label: {
+                            HStack {
+                                Image(systemName: zip == nil ? "folder" : "doc.zipper").foregroundStyle(appearance.accentColor)
+                                Text(zip?.name ?? "Choose a ZIP").foregroundStyle(t.text)
+                                Spacer()
+                                Image(systemName: "chevron.right").font(.system(size: 12, weight: .semibold)).foregroundStyle(t.tertiary)
                             }
-                            .buttonStyle(SecondaryButtonStyle())
-                            Text("Up to 100 MB. Links and files that would land outside the project are refused.")
-                                .font(.caption).foregroundStyle(.secondary)
-                        } else {
-                            Label("GitHub address", systemImage: "link").font(.subheadline.weight(.semibold))
-                            TextField("https://github.com/owner/repo", text: $url)
-                                .keyboardType(.URL).textInputAutocapitalization(.never).autocorrectionDisabled().fieldWell()
+                            .font(.system(size: 16)).padding(.horizontal, 16).frame(minHeight: 54).contentShape(Rectangle())
                         }
-                    }
-                    .card()
-                    Button {
-                        working = true
-                        Task {
-                            let p = await model.importProject(name: finalName, zip: source == .zip ? zip?.data : nil,
-                                                              githubURL: source == .github ? url.trimmingCharacters(in: .whitespaces) : nil)
-                            working = false
-                            if let p { done(p) }
-                        }
-                    } label: {
-                        if working { ProgressView().tint(appearance.onAccent) } else { Label("Bring it in", systemImage: "arrow.down.circle.fill") }
-                    }
-                    .buttonStyle(AccentButtonStyle(enabled: ready && !working))
-                    .disabled(!ready || working)
-                    if !model.buildComputer.isReady && !model.demo {
-                        Label("Your build computer unpacks it; tekcor starts it first if needed.", systemImage: "cpu")
-                            .font(.footnote).foregroundStyle(.secondary)
+                        .buttonStyle(.plain)
+                    } else {
+                        TextField("github.com/you/repo", text: $url)
+                            .font(.system(size: 16))
+                            .keyboardType(.URL).textInputAutocapitalization(.never).autocorrectionDisabled()
+                            .padding(.horizontal, 16).frame(minHeight: 54)
                     }
                 }
-                .padding(20)
+                .background(RoundedRectangle(cornerRadius: 22, style: .continuous).fill(t.surface))
+                .overlay(RoundedRectangle(cornerRadius: 22, style: .continuous).strokeBorder(t.hairline))
+                Button {
+                    working = true
+                    Task {
+                        let p = await model.importProject(name: finalName, zip: source == .zip ? zip?.data : nil,
+                                                          githubURL: source == .github ? githubURL : nil)
+                        working = false
+                        if let p { done(p) }
+                    }
+                } label: {
+                    Group { if working { ProgressView().tint(appearance.onAccent) } else { Text("Bring it in") } }
+                        .frame(maxWidth: .infinity)
+                }
+                .buttonStyle(AccentPillStyle(height: 52))
+                .disabled(!ready || working)
+                .padding(.top, 8)
             }
-            .background(GlowBackground())
-            .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Close") { dismiss() } } }
-            .fileImporter(isPresented: $picking, allowedContentTypes: [.zip]) { result in
-                guard case .success(let u) = result else { return }
-                let ok = u.startAccessingSecurityScopedResource()
-                defer { if ok { u.stopAccessingSecurityScopedResource() } }
-                guard let d = try? Data(contentsOf: u) else { return }
-                if d.count > 100 * 1024 * 1024 { model.problem = FriendlyError("That ZIP is over 100 MB.", action: "OK"); return }
-                zip = (u.lastPathComponent, d)
-                if name.isEmpty { name = u.deletingPathExtension().lastPathComponent.replacingOccurrences(of: "-", with: " ").capitalized }
-            }
+            .padding(20)
         }
+        .scrollIndicators(.hidden)
+        .presentationCornerRadius(40)
+        .presentationBackground(t.sheet)
+        .fileImporter(isPresented: $picking, allowedContentTypes: [.zip]) { result in
+            guard case .success(let u) = result else { return }
+            let ok = u.startAccessingSecurityScopedResource()
+            defer { if ok { u.stopAccessingSecurityScopedResource() } }
+            guard let d = try? Data(contentsOf: u) else { return }
+            if d.count > 100 * 1024 * 1024 { model.problem = FriendlyError("That ZIP is over 100 MB.", action: "OK"); return }
+            zip = (u.lastPathComponent, d)
+            if name.isEmpty { name = u.deletingPathExtension().lastPathComponent.replacingOccurrences(of: "-", with: " ").capitalized }
+        }
+    }
+
+    /// Accepts "owner/repo", "github.com/owner/repo" or a full https address.
+    private var githubURL: String {
+        var u = url.trimmingCharacters(in: .whitespaces)
+        if u.hasPrefix("http://") { u = "https://" + u.dropFirst(7) }
+        if !u.hasPrefix("https://") { u = u.hasPrefix("github.com/") ? "https://" + u : "https://github.com/" + u }
+        return u
     }
 
     private var finalName: String {
@@ -310,7 +331,7 @@ struct ImportSheet: View {
         switch source {
         case .zip: return zip != nil
         case .github:
-            let u = url.trimmingCharacters(in: .whitespaces).lowercased()
+            let u = githubURL.lowercased()
             return u.hasPrefix("https://github.com/") && u.split(separator: "/").count >= 4
         }
     }

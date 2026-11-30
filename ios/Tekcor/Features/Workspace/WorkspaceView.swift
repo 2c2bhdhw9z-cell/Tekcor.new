@@ -107,8 +107,8 @@ struct WorkspaceView: View {
     @ViewBuilder private var menuItems: some View {
         Text(currentProject.name)
         Button { showRoadmap = true } label: { Label("Roadmap", systemImage: "map") }
-        Picker("Build mode", selection: Binding(get: { currentProject.mode }, set: { model.setMode(currentProject, $0) })) {
-            ForEach(BuildMode.allCases, id: \.self) { Text("\($0.title) Build").tag($0) }
+        Picker("How tekcor works", selection: Binding(get: { currentProject.mode }, set: { model.setMode(currentProject, $0) })) {
+            ForEach(BuildMode.allCases, id: \.self) { Text($0 == .quick ? "Just build it" : "Plan each step first").tag($0) }
         }
         Button { model.togglePin(currentProject) } label: {
             Label(currentProject.pinned ? "Unpin" : "Pin", systemImage: "pin")
@@ -201,7 +201,7 @@ struct ProjectSkillsSheet: View {
             List {
                 if model.skills.isEmpty {
                     Section {
-                        Text(model.buildComputer.isReady ? "Loading skills…" : "Skills show here once your build computer is running.")
+                        Text(model.buildComputer.isReady ? "Loading skills…" : "Skills show up after your first message.")
                             .font(.subheadline).foregroundStyle(.secondary)
                     }
                 }

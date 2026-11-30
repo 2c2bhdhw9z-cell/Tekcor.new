@@ -3,6 +3,9 @@ import path from 'node:path'
 import { createServer, VERSION, type SecretStore } from './server.js'
 import { createApp } from './app.js'
 import { E2BPreviewHost } from './previewHost.js'
+import { keepTrustFresh } from './trust.js'
+
+keepTrustFresh()
 
 /**
  * Entry point inside the E2B build computer. Restarted after every resume so the egress proxy's

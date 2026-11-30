@@ -24,6 +24,8 @@ final class ScreenshotTests: XCTestCase {
         ("18-integrations", ["-screen", "integrations"]),
         ("19-files", ["-screen", "workspace-files"]),
         ("20-context-meter", ["-screen", "workspace-context"]),
+        ("21-composer-photos", ["-screen", "workspace-photos"]),
+        ("22-model-picker", ["-screen", "workspace-models"]),
     ]
 
     override func setUp() { continueAfterFailure = true }

@@ -24,6 +24,8 @@ final class BuildComputer {
 
     static let templateID = "tekcor-worker"
     var status: Status = .notSetUp
+    /// The real reason behind the last failure, shown under "Details".
+    var failureDetail: String?
     var events: [String: [WorkerEvent]] = [:]
     var runningJob: [String: String] = [:]
     var models: [ProviderModel] = []
@@ -74,13 +76,14 @@ final class BuildComputer {
         guard let e2bKey = Keychain.get(.e2bKeysProjectKey), let ai = Keychain.get(.oneproviderKey), let gh = app.token?.accessToken else { return }
         let e2b = E2BAPI(apiKey: e2bKey)
         do {
-            status = .working("Locking your keys away as E2B Secrets…")
+            failureDetail = nil
+            status = .working("Locking your keys away…")
             try await e2b.putSecret(SecretName.oneprovider, value: ai)
             try await e2b.putSecret(SecretName.githubBearer, value: gh)
             try await e2b.putSecret(SecretName.githubBasic, value: Data("x-access-token:\(gh)".utf8).base64EncodedString())
             if let sbx = Keychain.get(.e2bSandboxesProjectKey) { try await e2b.putSecret(SecretName.e2bSandboxesKey, value: sbx) }
 
-            status = .working("Choosing models…")
+            status = .working("Getting the AI ready…")
             await loadModels(app)
 
             let secret = Self.workerSecret()
@@ -94,14 +97,16 @@ final class BuildComputer {
             }
             try await ensureTemplate(e2b, force: !current)
             if let old = sandboxId, let existing = try? await e2b.get(old), existing.sandboxID == old {
-                status = .working("Waking your build computer…")
+                status = .working("Waking up…")
                 sandbox = try await e2b.connect(old)
+                // Older versions blocked name lookups; give a woken computer today's internet rules.
+                try? await e2b.updateNetwork(old, network)
                 try await waitForHealth()
                 claimed = try await claim(secret)
                 if !claimed { try? await e2b.kill(old); sandboxId = nil }
             }
             if !claimed {
-                status = .working("Starting your build computer…")
+                status = .working("Starting up…")
                 let s = try await e2b.createBuildComputer(
                     templateID: Self.templateID, network: network,
                     env: [:], metadata: ["app": "tekcor", "kind": "build-computer"])
@@ -118,8 +123,8 @@ final class BuildComputer {
             buildHelpersInBackground()
         } catch {
             let f = error as? FriendlyError
-            var msg = f?.message ?? "Your build computer didn't start: \(error.localizedDescription)"
-            if let d = f?.detail, !d.isEmpty, !msg.contains(d) { msg += "\n\(d.prefix(300))" }
+            let msg = f?.message ?? error.localizedDescription
+            failureDetail = [msg, f?.detail ?? ""].filter { !$0.isEmpty }.joined(separator: "\n")
             status = .failed(msg)
         }
     }
@@ -244,11 +249,23 @@ final class BuildComputer {
 
     @discardableResult
     func call(_ method: String, _ path: String, _ body: Any? = nil) async throws -> [String: Any] {
-        let r = try await URLSessionTransport().send(try request(method, path, body))
-        let obj = (try? JSONSerialization.jsonObject(with: r.body)) as? [String: Any] ?? [:]
-        if r.status == 409, let host = obj["needsNetwork"] as? String { throw NeedsNetwork(host: host) }
-        if !r.ok { throw FriendlyError((obj["error"] as? String) ?? "Your build computer had a problem.", detail: "HTTP \(r.status)") }
-        return obj
+        // Opening repos is safe to repeat, so a passing network blip gets two more tries.
+        let retries = (path == "/data/open" || path == "/projects/open") ? 2 : 0
+        var attempt = 0
+        while true {
+            let r = try await URLSessionTransport().send(try request(method, path, body))
+            let obj = (try? JSONSerialization.jsonObject(with: r.body)) as? [String: Any] ?? [:]
+            if r.status == 409, let host = obj["needsNetwork"] as? String { throw NeedsNetwork(host: host) }
+            if r.ok { return obj }
+            if attempt < retries, [500, 502, 503, 504].contains(r.status) {
+                attempt += 1
+                try await Task.sleep(for: .seconds(Double(attempt) * 2))
+                continue
+            }
+            let why = (obj["detail"] as? String).map { "\($0)\n" } ?? (obj.isEmpty ? "\(r.text.prefix(300))\n" : "")
+            throw FriendlyError((obj["error"] as? String) ?? "Something went wrong. Try again.",
+                                detail: "\(why)\(method) \(path) → HTTP \(r.status)")
+        }
     }
 
     /// The template's worker starts before any phone exists; the phone hands it the connection

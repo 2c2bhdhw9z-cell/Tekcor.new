@@ -77,8 +77,8 @@ struct SettingsSheet: View {
                 }
                 foot("tekcor warns at 80% and stops all AI at 100%. Month runs in \(model.settings.timeZone).")
 
-                TKCaps("Build computer & AI")
-                BuildComputerCard()
+                TKCaps("AI")
+                BuildComputerCard(alwaysShow: true)
                 card {
                     menuRow("Builder model", model.settings.builderModel) { v in
                         Task { await model.updateSettings("tekcor: builder model") { $0.builderModel = v } }
@@ -98,7 +98,7 @@ struct SettingsSheet: View {
                     .font(.system(size: 15, weight: .medium)).foregroundStyle(appearance.accentText)
                     .frame(minHeight: 36)
                 }
-                foot("The builder starts on a mid-priced model; pick a top model when you want it. The build computer pauses itself when idle.")
+                foot("tekcor starts on a mid-priced model. It pauses itself when you're not building.")
 
                 SupabaseSection()
 
@@ -118,7 +118,7 @@ struct SettingsSheet: View {
                     if let perms = model.tokenPermissions {
                         if perms.canAdministerRepos {
                             divider
-                            Label("This sign-in can administer repositories, so tekcor never hands it to your build computer.",
+                            Label("This sign-in can administer repositories, so tekcor never uses it for building.",
                                   systemImage: "exclamationmark.shield.fill")
                                 .font(.system(size: 13)).foregroundStyle(.orange)
                         }
@@ -155,7 +155,7 @@ struct SettingsSheet: View {
                 TKCaps("Notifications, honestly")
                 card {
                     Text("iOS decides how long the live banner lasts and when background check-ins happen, so “done” and “needs you” alerts can arrive late, especially in Low Power Mode.")
-                    Text("Don't swipe tekcor away while it builds. That ends the banner and the check-ins until you open it again. Your build keeps running on your build computer either way.")
+                    Text("Don't swipe tekcor away while it builds. That ends the banner and the check-ins until you open it again. Your build keeps going either way.")
                         .fontWeight(.semibold)
                 }
                 .font(.system(size: 14))
@@ -164,7 +164,7 @@ struct SettingsSheet: View {
                 card {
                     Text("1. On GitHub: Settings → Applications → Authorized GitHub Apps → revoke tekcor.")
                     Text("2. In OneProvider's cabinet: delete your key.")
-                    Text("3. In E2B: rotate both keys and delete any paused build computers.")
+                    Text("3. In E2B: replace both keys.")
                 }
                 .font(.system(size: 14))
 

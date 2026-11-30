@@ -9,7 +9,7 @@ struct NewChatView: View {
     @Environment(\.colorScheme) private var scheme
     @Environment(\.dismiss) private var dismiss
     @State private var prompt = ""
-    @State private var mode: BuildMode = .guided
+    @State private var attachments: [Attachment] = []
     @State private var creating = false
     @State private var importing = false
     @State private var glyph = 0
@@ -47,8 +47,7 @@ struct NewChatView: View {
                     .id(glyph).transition(.opacity)
             }
             Spacer()
-            Composer(draft: $prompt, mode: $mode, placeholder: "What do you want to make?", canSend: !creating,
-                     onPlus: { importing = true }) { Task { await make() } }
+            Composer(draft: $prompt, attachments: $attachments, placeholder: "What do you want to make?", canSend: !creating) { Task { await make() } }
                 .focused($focused)
                 .padding(.horizontal, 14).padding(.bottom, 10)
                 .overlay { if creating { ProgressView().controlSize(.large) } }
@@ -70,10 +69,12 @@ struct NewChatView: View {
         creating = true
         defer { creating = false }
         // The project is made right away; the request goes to the build computer, which sets itself up if needed.
-        if let p = await model.createProject(name: HomeView.name(from: text), mode: mode, firstMessage: model.demo ? text : nil) {
+        let photos = attachments.map(\.jpeg)
+        if let p = await model.createProject(name: HomeView.name(from: text), mode: .quick, firstMessage: model.demo ? text : nil) {
             prompt = ""
+            attachments = []
             opened(p)
-            if !model.demo { Task { await model.sendChat(text, slug: p.slug, milestoneId: nil) } }
+            if !model.demo { Task { await model.sendChat(text, slug: p.slug, milestoneId: nil, images: photos) } }
         }
     }
 }

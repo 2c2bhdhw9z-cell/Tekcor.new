@@ -24,19 +24,19 @@ struct Palette {
     static func of(_ theme: ThemeChoice) -> Palette {
         switch theme {
         case .system:
-            return Palette(scheme: nil, background: Color(uiColor: .systemGroupedBackground),
-                           surface: Color(uiColor: .secondarySystemGroupedBackground), text: .primary, secondary: .secondary)
+            return Palette(scheme: nil, background: Color(uiColor: UIColor { $0.userInterfaceStyle == .dark ? .black : .white }),
+                           surface: Color(uiColor: UIColor { $0.userInterfaceStyle == .dark ? UIColor(white: 0.112, alpha: 1) : UIColor(red: 0.957, green: 0.957, blue: 0.965, alpha: 1) }),
+                           text: .primary, secondary: .secondary)
         case .light:
-            return Palette(scheme: .light, background: Color(uiColor: .systemGroupedBackground),
-                           surface: Color(uiColor: .secondarySystemGroupedBackground), text: .primary, secondary: .secondary)
+            return Palette(scheme: .light, background: .white, surface: Color(red: 0.957, green: 0.957, blue: 0.965),
+                           text: .primary, secondary: .secondary)
         case .dark:
-            return Palette(scheme: .dark, background: Color(uiColor: .systemGroupedBackground),
-                           surface: Color(uiColor: .secondarySystemGroupedBackground), text: .primary, secondary: .secondary)
+            return Palette(scheme: .dark, background: .black, surface: Color(white: 0.112), text: .primary, secondary: .secondary)
         case .softMatcha:
-            return Palette(scheme: .light, background: Color(RGB(hex: "#EAF0E1")!), surface: Color(RGB(hex: "#F6F9F1")!),
+            return Palette(scheme: .light, background: Color(RGB(hex: "#F3F6EF")!), surface: Color(RGB(hex: "#FFFFFF")!),
                            text: Color(RGB(hex: "#22301F")!), secondary: Color(RGB(hex: "#5E6E57")!))
         case .warmPaper:
-            return Palette(scheme: .light, background: Color(RGB(hex: "#F4ECDD")!), surface: Color(RGB(hex: "#FBF6EC")!),
+            return Palette(scheme: .light, background: Color(RGB(hex: "#F7F4EE")!), surface: Color(RGB(hex: "#FFFFFF")!),
                            text: Color(RGB(hex: "#3A2F22")!), secondary: Color(RGB(hex: "#7A6A55")!))
         }
     }
@@ -236,11 +236,6 @@ struct GlowBackground: View {
     var body: some View {
         ZStack(alignment: .top) {
             pageColor
-            RadialGradient(colors: [appearance.accentColor.opacity(scheme == .dark ? 0.35 : 0.22), .clear],
-                           center: .top, startRadius: 0, endRadius: 420)
-                .frame(height: 520)
-                .blur(radius: 30)
-                .offset(y: -140)
         }
         .ignoresSafeArea()
     }

@@ -1,7 +1,7 @@
 import fs from 'node:fs/promises'
 import path from 'node:path'
 import { git } from './git.js'
-import { runTurn, type HMessage, type ModelClient, type HarnessEvent, type TurnResult } from './ai/harness.js'
+import { runTurn, type HMessage, type ModelClient, type HarnessEvent, type TurnResult, type ImageInput } from './ai/harness.js'
 import { FileTools, toolsFor, ALLOWED_COMMANDS, type ToolSpec } from './ai/tools.js'
 import { Budget } from './ai/spending.js'
 
@@ -9,6 +9,8 @@ export interface QuickBuildInput {
   projectDir: string
   message: string
   history: HMessage[]
+  /** Pictures attached to this message. */
+  images?: ImageInput[]
   rules: string
   projectNotes: string
   milestoneId?: string
@@ -47,7 +49,7 @@ export async function quickBuild(i: QuickBuildInput): Promise<QuickBuildResult> 
   const result = await runTurn({
     system: i.system ?? QUICK_SYSTEM,
     protectedParts: [i.rules ? `Owner's Rules:\n${i.rules}` : '', i.projectNotes ? `Project notes (drafted by the assistant):\n${i.projectNotes}` : '', ...(i.extraProtected ?? [])].filter(Boolean),
-    history: [...i.history, { role: 'user', provenance: 'owner', text: i.message }],
+    history: [...i.history, { role: 'user', provenance: 'owner', text: i.message, ...(i.images?.length ? { images: i.images } : {}) }],
     tools,
     model: i.model,
     cheap: i.cheap,

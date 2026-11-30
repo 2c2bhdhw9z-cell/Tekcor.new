@@ -1,6 +1,7 @@
 import http from 'node:http'
 import { WebSocketServer, type WebSocket } from 'ws'
 import { secretMatches } from './auth.js'
+import { scrub } from './security/scrub.js'
 
 export const VERSION = '0.1.0'
 
@@ -53,8 +54,12 @@ export function createServer(secrets: string | SecretStore, handlers: Handlers) 
       res.writeHead(r.status, { 'content-type': 'application/json' })
       res.end(JSON.stringify(r.body))
     } catch (e) {
-      res.writeHead(500, { 'content-type': 'application/json' })
-      res.end(JSON.stringify({ error: 'Something went wrong on your build computer.' }))
+      // Keep the real reason (secrets removed) so the phone can show it under Details.
+      const detail = scrub(String((e as any)?.stderr || (e as Error)?.message || e)).trim().slice(0, 800)
+      console.error(`${req.method} ${url.pathname} failed: ${detail}`)
+      const status = typeof (e as any)?.httpStatus === 'number' ? (e as any).httpStatus : 500
+      res.writeHead(status, { 'content-type': 'application/json' })
+      res.end(JSON.stringify({ error: (e as any)?.friendly ?? 'Something went wrong. Try again.', detail }))
     }
   })
   const wss = new WebSocketServer({ noServer: true })

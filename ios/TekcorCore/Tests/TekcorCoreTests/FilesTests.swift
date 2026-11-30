@@ -39,3 +39,14 @@ final class FilesTests: XCTestCase {
         XCTAssertEqual(list, [])
     }
 }
+
+final class ModelNameTests: XCTestCase {
+    func testPrettyNames() {
+        XCTAssertEqual(ModelName.pretty("anthropic/claude-sonnet-4.5"), "Claude Sonnet 4.5")
+        XCTAssertEqual(ModelName.pretty("claude-haiku-4-5-20251001"), "Claude Haiku 4.5")
+        XCTAssertEqual(ModelName.pretty("openai/gpt-5-mini"), "GPT-5 Mini")
+        XCTAssertEqual(ModelName.pretty("google/gemini-3-flash"), "Gemini 3 Flash")
+        XCTAssertEqual(ModelName.maker("anthropic/claude-sonnet-4.5"), "Anthropic")
+        XCTAssertEqual(ModelName.maker("deepseek/deepseek-v4"), "DeepSeek")
+    }
+}

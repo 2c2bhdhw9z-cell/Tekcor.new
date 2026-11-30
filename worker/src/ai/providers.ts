@@ -37,7 +37,10 @@ export function languageModel(c: Connection, modelId: string, apiKey = process.e
 export function toModelMessages(history: HMessage[]): ModelMessage[] {
   const out: ModelMessage[] = []
   for (const m of history) {
-    if (m.role === 'user') out.push({ role: 'user', content: m.text })
+    if (m.role === 'user') {
+      if (m.images?.length) out.push({ role: 'user', content: [{ type: 'text', text: m.text }, ...m.images.map((i) => ({ type: 'image', image: i.b64, mediaType: i.mime }))] } as ModelMessage)
+      else out.push({ role: 'user', content: m.text })
+    }
     else if (m.role === 'assistant') {
       const parts: any[] = []
       if (m.text) parts.push({ type: 'text', text: m.text })

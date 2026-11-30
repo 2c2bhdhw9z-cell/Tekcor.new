@@ -71,10 +71,6 @@ struct LookSheet: View {
             }
             .scrollIndicators(.hidden)
             .sensoryFeedback(.selection, trigger: appearance.accent)
-            Text("Custom opens Apple's colour picker, so any colour works. Text on the colour turns black or white to stay readable.")
-                .font(.system(size: 12)).foregroundStyle(t.secondary)
-                .padding(.horizontal, 24).padding(.top, 4)
-                .fixedSize(horizontal: false, vertical: true)
             Spacer()
         }
         .presentationDetents([.large])
@@ -116,15 +112,15 @@ struct ThemeCard: View {
         let dark = theme == .dark || (theme == .system && system == .dark)
         let page: Color = {
             switch theme {
-            case .softMatcha: return Color(RGB(hex: "#EAF0E1")!)
-            case .warmPaper: return Color(RGB(hex: "#F4ECDD")!)
+            case .softMatcha: return Color(RGB(hex: "#F3F6EF")!)
+            case .warmPaper: return Color(RGB(hex: "#F7F4EE")!)
             default: return dark ? .black : .white
             }
         }()
         let surface: Color = {
             switch theme {
-            case .softMatcha: return Color(RGB(hex: "#F6F9F1")!)
-            case .warmPaper: return Color(RGB(hex: "#FBF6EC")!)
+            case .softMatcha: return Color(RGB(hex: "#FFFFFF")!)
+            case .warmPaper: return Color(RGB(hex: "#FFFFFF")!)
             default: return dark ? Color(white: 0.112) : Color(red: 0.957, green: 0.957, blue: 0.965)
             }
         }()

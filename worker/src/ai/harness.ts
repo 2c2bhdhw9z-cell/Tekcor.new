@@ -5,9 +5,12 @@ import { scrub } from '../security/scrub.js'
 
 /** A message in the harness's own neutral shape; adapters turn it into each provider's format. */
 export type HMessage =
-  | { role: 'user'; text: string; provenance: 'owner' | 'external' }
+  | { role: 'user'; text: string; provenance: 'owner' | 'external'; images?: ImageInput[] }
   | { role: 'assistant'; text: string; toolCalls?: ToolCall[] }
   | { role: 'tool'; toolCallId: string; toolName: string; result: string; isError?: boolean }
+
+/** A picture the owner attached (base64, no data: prefix). */
+export interface ImageInput { mime: string; b64: string }
 
 export interface ToolCall { id: string; name: string; input: unknown }
 

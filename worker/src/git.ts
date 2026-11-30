@@ -27,3 +27,33 @@ export async function git(cwd: string, args: string[], opts: { allowFileProtocol
 export function githubRemote(owner: string, repo: string): string {
   return `https://github.com/${owner}/${repo}.git`
 }
+
+/** A git problem the phone can explain in plain words; the real stderr rides along as detail. */
+export class GitReachError extends Error {
+  constructor(public friendly: string, public httpStatus: number, public stderr: string) { super(stderr || friendly) }
+}
+
+export function explainGitFailure(stderr: string, what: string): GitReachError {
+  const s = stderr.toLowerCase()
+  if (/could not resolve host|temporary failure in name resolution|couldn't connect|connection timed out|failed to connect|network is unreachable/.test(s))
+    return new GitReachError('tekcor couldn\'t reach GitHub. Try again in a moment.', 502, stderr)
+  if (/certificate|ssl/.test(s)) return new GitReachError('tekcor couldn\'t make a secure connection to GitHub. Try again.', 502, stderr)
+  if (/not found|does not appear to be a git repository|authentication failed|could not read username|403|401|permission/.test(s))
+    return new GitReachError(`GitHub didn't let tekcor open ${what}. Check it exists and that tekcor's GitHub App can see it.`, 404, stderr)
+  return new GitReachError(`tekcor couldn't get ${what} from GitHub.`, 502, stderr)
+}
+
+const transient = (s: string) => /could not resolve host|temporary failure|timed out|couldn't connect|failed to connect|connection reset|early eof|rpc failed|502|503|504/i.test(s)
+
+/** `git clone` with up to three tries for network blips; failures become GitReachError. */
+export async function cloneWithRetry(cwd: string, args: string[], what: string, opts: { allowFileProtocol?: boolean; waitMs?: number[] } = {}) {
+  const waits = opts.waitMs ?? [1000, 3000]
+  for (let i = 0; ; i++) {
+    try { return await git(cwd, ['clone', ...args], opts) }
+    catch (e) {
+      const stderr = String((e as any)?.stderr ?? (e as Error).message ?? e)
+      if (i < waits.length && transient(stderr)) { await new Promise((r) => setTimeout(r, waits[i])); continue }
+      throw explainGitFailure(stderr, what)
+    }
+  }
+}

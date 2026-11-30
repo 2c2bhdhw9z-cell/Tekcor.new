@@ -1,126 +1,246 @@
 import SwiftUI
+import PhotosUI
+import UniformTypeIdentifiers
 import TekcorCore
 
-/// The one rounded chat bar (Part 2 rule 2): field on top; + , Quick/Guided, context meter, fuel, Send below.
+/// A photo waiting to go with the next message.
+struct Attachment: Identifiable, Equatable {
+    let id = UUID()
+    var jpeg: Data
+    var thumb: UIImage
+}
+
+/// The chat bar, kept minimal: attachments above the field; + | text | model | send.
 struct Composer: View {
     @Binding var draft: String
-    @Binding var mode: BuildMode
+    @Binding var attachments: [Attachment]
     var placeholder: String
     var canSend: Bool
-    var context: Double? = nil
-    var onContext: () -> Void = {}
-    var onPlus: (() -> Void)? = nil
+    /// 0...1, shown only once the chat is getting long.
+    var memory: Double? = nil
+    var onMemory: () -> Void = {}
     var send: () -> Void
     @Environment(AppModel.self) private var model
     @Environment(Appearance.self) private var appearance
     @Environment(\.colorScheme) private var scheme
-    @State private var showFuel = false
+    @State private var pickingPhotos = false
+    @State private var pickingFiles = false
+    @State private var camera = false
+    @State private var photoItems: [PhotosPickerItem] = []
+    @State private var choosingModel = LaunchOptions.screen == "workspace-models"
 
     var body: some View {
         let t = TK(scheme: scheme, appearance: appearance)
-        VStack(alignment: .leading, spacing: 12) {
+        VStack(alignment: .leading, spacing: 10) {
+            if !attachments.isEmpty {
+                ScrollView(.horizontal) {
+                    HStack(spacing: 8) {
+                        ForEach(attachments) { a in
+                            Image(uiImage: a.thumb).resizable().scaledToFill()
+                                .frame(width: 60, height: 60)
+                                .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+                                .overlay(alignment: .topTrailing) {
+                                    Button { withAnimation(.snappy) { attachments.removeAll { $0.id == a.id } } } label: {
+                                        Image(systemName: "xmark").font(.system(size: 10, weight: .bold)).foregroundStyle(.white)
+                                            .frame(width: 22, height: 22).background(Circle().fill(.black.opacity(0.7)))
+                                    }
+                                    .buttonStyle(.plain).padding(3)
+                                    .accessibilityLabel("Remove photo")
+                                }
+                        }
+                    }
+                }
+                .scrollIndicators(.hidden)
+            }
             TextField(placeholder, text: $draft, axis: .vertical)
                 .font(.system(size: 16))
                 .lineLimit(1...6)
                 .tint(appearance.accentColor)
                 .accessibilityIdentifier("chatField")
-            HStack(spacing: 10) {
-                if let onPlus {
-                    Button(action: onPlus) {
-                        Image(systemName: "plus").font(.system(size: 15, weight: .semibold)).foregroundStyle(t.text)
-                            .frame(width: 32, height: 32)
-                            .background(Circle().fill(t.text.opacity(0.08)))
-                            .overlay(Circle().strokeBorder(t.hairline))
+            HStack(spacing: 8) {
+                Menu {
+                    Button { pickingPhotos = true } label: { Label("Photos", systemImage: "photo.on.rectangle") }
+                    Button { pickingFiles = true } label: { Label("Files", systemImage: "folder") }
+                    if UIImagePickerController.isSourceTypeAvailable(.camera) {
+                        Button { camera = true } label: { Label("Camera", systemImage: "camera") }
+                    }
+                } label: {
+                    Image(systemName: "plus").font(.system(size: 15, weight: .semibold)).foregroundStyle(t.text)
+                        .frame(width: 34, height: 34)
+                        .background(Circle().fill(t.text.opacity(0.08)))
+                }
+                .accessibilityLabel("Add photos or files")
+                Button { choosingModel = true } label: {
+                    HStack(spacing: 4) {
+                        Text(modelTitle).lineLimit(1)
+                        Image(systemName: "chevron.down").font(.system(size: 10, weight: .bold))
+                    }
+                    .font(.system(size: 13, weight: .semibold)).foregroundStyle(t.text.opacity(0.8))
+                    .padding(.horizontal, 12).frame(height: 34)
+                    .background(Capsule().fill(t.text.opacity(0.08)))
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("AI model: \(modelTitle)")
+                .accessibilityIdentifier("modelPill")
+                Spacer(minLength: 4)
+                if let memory, memory >= 0.5 {
+                    Button(action: onMemory) {
+                        HStack(spacing: 5) {
+                            ContextRing(fraction: memory, size: 14)
+                            Text("Memory \(Int((memory * 100).rounded()))%").font(.system(size: 12, weight: .medium))
+                        }
+                        .foregroundStyle(t.secondary)
+                        .padding(.horizontal, 10).frame(height: 34)
+                        .background(Capsule().fill(t.text.opacity(0.06)))
                     }
                     .buttonStyle(.plain)
-                    .accessibilityLabel("Attach or bring in")
+                    .accessibilityLabel("Chat memory \(Int(memory * 100)) percent full")
                 }
-                ModeSwitch(mode: $mode)
-                Spacer(minLength: 4)
-                if let context {
-                    Button(action: onContext) { ContextRing(fraction: context) }
-                        .buttonStyle(.plain)
-                        .frame(minWidth: 32, minHeight: 32)
-                        .accessibilityLabel("AI memory \(Int(context * 100))% full")
-                }
-                Button { showFuel = true } label: { miniFuel }
-                    .buttonStyle(.plain)
-                    .frame(minWidth: 30, minHeight: 32)
-                    .accessibilityLabel("Fuel")
-                    .popover(isPresented: $showFuel) { FuelPopover().presentationCompactAdaptation(.popover) }
                 Button(action: send) {
                     Image(systemName: "arrow.up").font(.system(size: 16, weight: .bold))
-                        .foregroundStyle(sendEnabled ? appearance.onAccent : appearance.onAccent.opacity(0.5))
-                        .frame(width: 44, height: 36)
-                        .background(Capsule().fill(appearance.accentColor.opacity(sendEnabled ? 1 : 0.28)))
+                        .foregroundStyle(sendEnabled ? appearance.onAccent : t.text.opacity(0.35))
+                        .frame(width: 36, height: 36)
+                        .background(Circle().fill(sendEnabled ? appearance.accentColor : t.text.opacity(0.08)))
                 }
                 .buttonStyle(.plain)
                 .disabled(!sendEnabled)
                 .accessibilityLabel("Send")
-                .sensoryFeedback(.impact(weight: .medium), trigger: draft.isEmpty) { old, new in !old && new }
             }
         }
-        .padding(.horizontal, 16).padding(.top, 16).padding(.bottom, 12)
+        .padding(.horizontal, 14).padding(.top, 14).padding(.bottom, 10)
         .background(RoundedRectangle(cornerRadius: 26, style: .continuous).fill(t.surface))
         .overlay(RoundedRectangle(cornerRadius: 26, style: .continuous).strokeBorder(t.hairline))
-        .shadow(color: .black.opacity(t.dark ? 0.4 : 0.08), radius: 18, y: 6)
-    }
-
-    private var miniFuel: some View {
-        let cap = model.settings.monthlyCapUsd
-        let left = cap.map { max(0, 1 - model.spentThisMonth / max($0, 0.01)) } ?? 0
-        return FuelArc(fraction: left, size: 22, lineWidth: 2.5, tint: appearance.accentColor, showsPercent: false)
-    }
-
-    private var sendEnabled: Bool { canSend && !draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
-}
-
-/// Quick / Guided as one small capsule switch.
-struct ModeSwitch: View {
-    @Binding var mode: BuildMode
-    @Environment(Appearance.self) private var appearance
-
-    var body: some View {
-        HStack(spacing: 0) {
-            ForEach(BuildMode.allCases, id: \.self) { m in
-                Button { withAnimation(.snappy) { mode = m } } label: {
-                    Text(m.title).font(.system(size: 13, weight: .semibold))
-                        .padding(.horizontal, 11).frame(height: 30)
-                        .foregroundStyle(mode == m ? appearance.onAccent : Color.secondary)
-                        .background(Capsule().fill(mode == m ? appearance.accentColor : .clear))
-                        .contentShape(Capsule())
+        .shadow(color: .black.opacity(t.dark ? 0.4 : 0.06), radius: 18, y: 6)
+        .photosPicker(isPresented: $pickingPhotos, selection: $photoItems, maxSelectionCount: 6, selectionBehavior: .ordered, matching: .images)
+        .onChange(of: photoItems) { _, items in
+            guard !items.isEmpty else { return }
+            Task {
+                for item in items {
+                    if let d = try? await item.loadTransferable(type: Data.self) { add(d) }
                 }
-                .buttonStyle(.plain)
-                .frame(minHeight: 36)
+                photoItems = []
             }
         }
-        .padding(.horizontal, 3)
-        .background(Capsule().fill(Color.primary.opacity(0.07)))
-        .sensoryFeedback(.selection, trigger: mode)
-        .accessibilityElement(children: .contain)
-        .accessibilityLabel("Build mode")
+        .fileImporter(isPresented: $pickingFiles, allowedContentTypes: [.image], allowsMultipleSelection: true) { r in
+            for url in (try? r.get()) ?? [] {
+                let ok = url.startAccessingSecurityScopedResource()
+                defer { if ok { url.stopAccessingSecurityScopedResource() } }
+                if let d = try? Data(contentsOf: url) { add(d) }
+            }
+        }
+        .fullScreenCover(isPresented: $camera) {
+            CameraPicker { img in if let d = img.jpegData(compressionQuality: 0.85) { add(d) } }.ignoresSafeArea()
+        }
+        .sheet(isPresented: $choosingModel) { ModelPickerSheet() }
+        .task { if model.buildComputer.models.isEmpty, !model.demo { await model.buildComputer.loadModels(model) } }
+    }
+
+    private var modelTitle: String {
+        model.settings.builderModel.map(ModelName.pretty) ?? "Choose model"
+    }
+
+    private var sendEnabled: Bool {
+        canSend && (!draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || !attachments.isEmpty)
+    }
+
+    /// Photos go out as JPEGs no wider than 1600 px, at most six.
+    private func add(_ data: Data) {
+        guard attachments.count < 6, let img = UIImage(data: data) else { return }
+        let scale = min(1, 1600 / max(img.size.width, img.size.height))
+        let size = CGSize(width: img.size.width * scale, height: img.size.height * scale)
+        let resized = UIGraphicsImageRenderer(size: size).image { _ in img.draw(in: CGRect(origin: .zero, size: size)) }
+        guard let jpeg = resized.jpegData(compressionQuality: 0.8) else { return }
+        let thumb = UIGraphicsImageRenderer(size: CGSize(width: 120, height: 120 * size.height / max(size.width, 1)))
+            .image { c in resized.draw(in: CGRect(origin: .zero, size: c.format.bounds.size)) }
+        withAnimation(.snappy) { attachments.append(Attachment(jpeg: jpeg, thumb: thumb)) }
     }
 }
 
-/// Tapping the mini fuel gauge: money left this month and when it resets.
-struct FuelPopover: View {
+/// The AI model list: friendly names, grouped by who makes them, with search.
+struct ModelPickerSheet: View {
     @Environment(AppModel.self) private var model
     @Environment(Appearance.self) private var appearance
+    @Environment(\.colorScheme) private var scheme
+    @Environment(\.dismiss) private var dismiss
+    @State private var search = ""
 
     var body: some View {
-        let cap = model.settings.monthlyCapUsd
-        let left = cap.map { max(0, 1 - model.spentThisMonth / max($0, 0.01)) } ?? 0
-        VStack(alignment: .leading, spacing: 12) {
-            HStack {
-                Text("Fuel this month").font(.system(size: 15, weight: .semibold))
-                Spacer()
-                Text(cap == nil ? "No cap" : "\(Int(left * 100))% left").font(.system(size: 13)).foregroundStyle(.secondary)
+        let t = TK(scheme: scheme, appearance: appearance)
+        let all = model.buildComputer.models.filter { $0.supportsTools != false }
+        let shown = all.filter { search.isEmpty || ModelName.pretty($0.id).localizedCaseInsensitiveContains(search) || $0.id.localizedCaseInsensitiveContains(search) }
+        let groups = Dictionary(grouping: shown) { ModelName.maker($0.id) }
+        let order = ["Anthropic", "OpenAI", "Google", "xAI", "DeepSeek"]
+        let makers = groups.keys.sorted { (order.firstIndex(of: $0) ?? 99, $0) < (order.firstIndex(of: $1) ?? 99, $1) }
+        NavigationStack {
+            List {
+                if all.isEmpty {
+                    Text(Keychain.has(.oneproviderKey) || model.demo ? "Loading models…" : "Add your AI key in Settings to see the models.")
+                        .foregroundStyle(t.secondary)
+                }
+                ForEach(makers, id: \.self) { maker in
+                    Section(maker) {
+                        ForEach(groups[maker] ?? []) { m in
+                            Button { choose(m.id) } label: {
+                                HStack {
+                                    VStack(alignment: .leading, spacing: 2) {
+                                        Text(ModelName.pretty(m.id)).font(.system(size: 16)).foregroundStyle(t.text)
+                                        if let p = m.price { Text(priceLine(p)).font(.system(size: 12)).foregroundStyle(t.secondary) }
+                                    }
+                                    Spacer()
+                                    if m.id == model.settings.builderModel {
+                                        Image(systemName: "checkmark").font(.system(size: 15, weight: .bold)).foregroundStyle(appearance.accentColor)
+                                    }
+                                }
+                                .frame(minHeight: 40)
+                                .contentShape(Rectangle())
+                            }
+                            .buttonStyle(.plain)
+                        }
+                    }
+                }
             }
-            ProgressView(value: left).tint(appearance.accentColor)
-            Text(cap.map { String(format: "$%.2f of $%.0f left. tekcor warns at 80%% and stops at 100%%. Refills on the 1st.", max(0, $0 - model.spentThisMonth), $0) } ?? "Set a monthly cap in Settings.")
-                .font(.system(size: 12)).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+            .searchable(text: $search, prompt: "Search models")
+            .navigationTitle("AI model")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } } }
+            .task { if all.isEmpty, !model.demo { await model.buildComputer.loadModels(model) } }
         }
-        .padding(18)
-        .frame(width: 300)
+        .presentationDetents([.medium, .large])
+        .presentationCornerRadius(32)
+    }
+
+    private func priceLine(_ p: ModelPrice) -> String {
+        let per = (p.input + p.output * 0.25)
+        return per < 1 ? "Low cost" : per < 6 ? "Medium cost" : "High cost"
+    }
+
+    private func choose(_ id: String) {
+        Task { await model.updateSettings("tekcor: builder model") { $0.builderModel = id } }
+        dismiss()
+    }
+}
+
+/// The camera, for one photo.
+struct CameraPicker: UIViewControllerRepresentable {
+    var picked: (UIImage) -> Void
+    @Environment(\.dismiss) private var dismiss
+
+    func makeUIViewController(context: Context) -> UIImagePickerController {
+        let c = UIImagePickerController()
+        c.sourceType = .camera
+        c.delegate = context.coordinator
+        return c
+    }
+    func updateUIViewController(_ c: UIImagePickerController, context: Context) {}
+    func makeCoordinator() -> Coordinator { Coordinator(self) }
+
+    final class Coordinator: NSObject, UIImagePickerControllerDelegate, UINavigationControllerDelegate {
+        let parent: CameraPicker
+        init(_ p: CameraPicker) { parent = p }
+        func imagePickerController(_ picker: UIImagePickerController, didFinishPickingMediaWithInfo info: [UIImagePickerController.InfoKey: Any]) {
+            if let img = info[.originalImage] as? UIImage { parent.picked(img) }
+            parent.dismiss()
+        }
+        func imagePickerControllerDidCancel(_ picker: UIImagePickerController) { parent.dismiss() }
     }
 }
