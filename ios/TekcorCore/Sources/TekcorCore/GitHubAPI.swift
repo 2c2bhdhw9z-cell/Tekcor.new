@@ -69,9 +69,17 @@ public struct GitHubAPI: Sendable {
         return r
     }
 
+    /// GitHub's own words, e.g. "Resource not accessible by integration".
+    public static func githubMessage(_ r: HTTPResponse) -> String {
+        struct E: Decodable { var message: String?; var errors: [D]?; struct D: Decodable { var message: String?; var code: String? } }
+        guard let e = try? JSONDecoder().decode(E.self, from: r.body) else { return String(r.text.prefix(200)) }
+        let extra = (e.errors ?? []).compactMap { $0.message ?? $0.code }.joined(separator: "; ")
+        return [e.message, extra.isEmpty ? nil : extra].compactMap { $0 }.joined(separator: ": ")
+    }
+
     static func decode<T: Decodable>(_ t: T.Type, _ r: HTTPResponse, _ what: String) throws -> T {
         guard r.ok, let v = try? JSONCoding.decoder.decode(T.self, from: r.body) else {
-            throw FriendlyError("GitHub couldn't \(what).", detail: "HTTP \(r.status): \(r.text.prefix(300))")
+            throw FriendlyError("GitHub couldn't \(what) (HTTP \(r.status): \(githubMessage(r))).", detail: "HTTP \(r.status): \(r.text.prefix(300))")
         }
         return v
     }
@@ -87,14 +95,37 @@ public struct GitHubAPI: Sendable {
         return try Self.decode(GitHubRepo.self, r, "read the repository")
     }
 
+    /// Why GitHub wouldn't make a repo, with GitHub's own status and words (shown to the owner).
+    public struct RepoCreationError: Error, Equatable, Sendable {
+        public enum Reason: Equatable, Sendable { case notAllowed, nameTaken, other }
+        public var reason: Reason
+        public var name: String
+        public var status: Int
+        public var githubMessage: String
+
+        public var friendly: FriendlyError {
+            switch reason {
+            case .notAllowed:
+                return FriendlyError("GitHub won't let tekcor create \(name) (HTTP \(status): \(githubMessage)). Your GitHub App needs the “Repository creation” permission set to Read and write, and you need to accept the updated permissions.",
+                                     action: "Show me how", detail: "HTTP \(status): \(githubMessage)")
+            case .nameTaken:
+                return FriendlyError("\(name) already exists on your GitHub account, but tekcor's GitHub App can't see it (HTTP \(status): \(githubMessage)). Add it to the app's repository list.",
+                                     action: "Show me how", detail: "HTTP \(status): \(githubMessage)")
+            case .other:
+                return FriendlyError("GitHub couldn't create \(name) (HTTP \(status): \(githubMessage)).", action: "Try again", detail: "HTTP \(status): \(githubMessage)")
+            }
+        }
+    }
+
     public func createPrivateRepo(name: String, description: String) async throws -> GitHubRepo {
         let r = try await request("POST", "/user/repos", body: [
             "name": name, "private": true, "auto_init": true, "description": description,
         ])
-        if r.status == 422 {
-            throw FriendlyError("That name is already used on GitHub.", action: "Pick another name", detail: r.text)
-        }
-        return try Self.decode(GitHubRepo.self, r, "create the private repository")
+        if r.ok, let repo = try? JSONCoding.decoder.decode(GitHubRepo.self, from: r.body) { return repo }
+        let msg = Self.githubMessage(r)
+        if r.status == 422 && msg.lowercased().contains("already exists") { throw RepoCreationError(reason: .nameTaken, name: name, status: r.status, githubMessage: msg) }
+        if r.status == 403 || r.status == 404 { throw RepoCreationError(reason: .notAllowed, name: name, status: r.status, githubMessage: msg) }
+        throw RepoCreationError(reason: .other, name: name, status: r.status, githubMessage: msg)
     }
 
     public func renameRepo(owner: String, name: String, to newName: String) async throws -> GitHubRepo {

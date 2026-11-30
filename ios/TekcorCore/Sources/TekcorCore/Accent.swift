@@ -76,4 +76,17 @@ public enum Accent {
     public static func muted(_ accent: RGB, on surface: RGB = RGB(hex: "#1C1C1E")!) -> RGB {
         accent.mixed(with: surface, amount: 0.62)
     }
+
+    /// The accent as text on a page: nudged darker (on light pages) or lighter (on dark pages)
+    /// until it reaches at least 4.5:1, so links like "Read more" stay readable.
+    public static func readable(_ accent: RGB, on page: RGB, minimum: Double = 4.5) -> RGB {
+        let toward: RGB = page.luminance > 0.5 ? .black : .white
+        var c = accent
+        var t = 0.0
+        while c.contrast(with: page) < minimum && t < 1 {
+            t += 0.05
+            c = accent.mixed(with: toward, amount: t)
+        }
+        return c
+    }
 }

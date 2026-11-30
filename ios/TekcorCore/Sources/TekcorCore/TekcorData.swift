@@ -16,14 +16,23 @@ public struct TekcorDataRepo: Sendable {
 
     /// Never re-creates tekcor-data or resets the cap.
     public func bootstrap() async throws -> Bootstrap {
-        if try await api.repo(owner: owner, name: Self.name) != nil { return .welcomeBack }
+        if try await api.repo(owner: owner, name: Self.name) != nil {
+            // Made by hand (the fallback when GitHub won't let tekcor create it): fill it in, no Welcome back.
+            if try await api.getFile(owner: owner, repo: Self.name, path: "settings.json") != nil { return .welcomeBack }
+            try await fillNewRepo()
+            return .created
+        }
         let repo = try await api.createPrivateRepo(name: Self.name, description: "tekcor's private data: settings, projects, chats, roadmaps, usage.")
         try? await api.addRepoToInstallations(repoId: repo.id)
+        try await fillNewRepo()
+        return .created
+    }
+
+    private func fillNewRepo() async throws {
         _ = try await api.update(Settings.self, owner: owner, repo: Self.name, path: "settings.json",
                                  message: "tekcor: first settings", initial: Settings()) { _ in }
         _ = try await api.update(ProjectsIndex.self, owner: owner, repo: Self.name, path: "projects/index.json",
                                  message: "tekcor: projects index", initial: ProjectsIndex()) { _ in }
-        return .created
     }
 
     public func settings() async throws -> Settings {
@@ -67,6 +76,7 @@ public struct TekcorDataRepo: Sendable {
         slug = String(repoName.dropFirst("tekcor-p-".count))
         let repo = try await api.createPrivateRepo(name: repoName, description: "A tekcor project: \(name)")
         try? await api.addRepoToInstallations(repoId: repo.id)
+        _ = repo
         let project = Project(slug: slug, name: name, repo: repoName)
         try await updateProjects("tekcor: add project \(slug)") { idx in
             idx.projects.removeAll { $0.slug == slug }

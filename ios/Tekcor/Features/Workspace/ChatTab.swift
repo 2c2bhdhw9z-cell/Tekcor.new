@@ -15,7 +15,7 @@ struct ChatTab: View {
         VStack(spacing: 0) {
             if let milestone {
                 HStack(spacing: 8) {
-                    Text("ROADMAP MILESTONE").font(.caption2.weight(.bold)).kerning(0.8).foregroundStyle(appearance.accentColor)
+                    Text("ROADMAP MILESTONE").font(.caption2.weight(.bold)).kerning(0.8).foregroundStyle(appearance.accentText)
                     Text(milestone.title).font(.caption.weight(.semibold)).lineLimit(1)
                     Spacer()
                     Button { openMilestoneId = nil } label: { Image(systemName: "xmark.circle.fill").foregroundStyle(.secondary) }
@@ -76,8 +76,8 @@ struct MessageRow: View {
                 .font(.body)
                 .padding(.horizontal, 14).padding(.vertical, 10)
                 .foregroundStyle(message.role == .owner ? appearance.onAccent : .primary)
-                .background(message.role == .owner ? appearance.accentColor : Color(uiColor: .secondarySystemGroupedBackground),
-                            in: RoundedRectangle(cornerRadius: 20, style: .continuous))
+                .background(RoundedRectangle(cornerRadius: 22, style: .continuous)
+                    .fill(message.role == .owner ? AnyShapeStyle(appearance.accentGradient) : AnyShapeStyle(Color(uiColor: .secondarySystemGroupedBackground))))
                 .textSelection(.enabled)
             if message.role != .owner { Spacer(minLength: 40) }
         }
@@ -95,7 +95,7 @@ struct RoadmapEventRow: View {
         HStack(spacing: 4) {
             Image(systemName: "map").font(.caption)
             Text(text).font(.footnote)
-            Button(link, action: open).font(.footnote.weight(.semibold)).foregroundStyle(appearance.accentColor)
+            Button(link, action: open).font(.footnote.weight(.semibold)).foregroundStyle(appearance.accentText)
         }
         .foregroundStyle(.secondary)
         .frame(maxWidth: .infinity)
@@ -123,9 +123,10 @@ struct ChatBar: View {
                 FuelGauge(spent: model.spentThisMonth, cap: model.settings.monthlyCapUsd, compact: true)
                 Button(action: send) {
                     Image(systemName: "arrow.up").font(.system(size: 16, weight: .bold))
-                        .foregroundStyle(appearance.onAccent)
-                        .frame(width: 40, height: 40)
-                        .background(appearance.accentColor.opacity(sendEnabled ? 1 : 0.35), in: Circle())
+                        .foregroundStyle(sendEnabled ? appearance.onAccent : Color.secondary)
+                        .frame(width: 44, height: 44)
+                        .background(Circle().fill(sendEnabled ? AnyShapeStyle(appearance.accentGradient) : AnyShapeStyle(Color(uiColor: .tertiarySystemFill))))
+                        .shadow(color: sendEnabled ? appearance.accentColor.opacity(0.4) : .clear, radius: 8, y: 3)
                 }
                 .buttonStyle(.plain)
                 .disabled(!sendEnabled)

@@ -15,114 +15,134 @@ struct SignInView: View {
     @State private var pastedToken = ""
     @State private var copied = false
 
+    @FocusState private var idFocused: Bool
+
     var body: some View {
         @Bindable var model = model
         NavigationStack {
             ScrollView {
-                VStack(spacing: 22) {
-                    VStack(spacing: 10) {
-                        Image(systemName: "point.topleft.down.to.point.bottomright.curvepath.fill")
-                            .font(.system(size: 54, weight: .light))
-                            .foregroundStyle(appearance.accentColor)
-                            .padding(.top, 30)
-                        Text("Welcome to tekcor").font(.largeTitle.bold())
-                        Text("Your projects live in your own GitHub account, so they're always yours.")
-                            .multilineTextAlignment(.center).foregroundStyle(.secondary)
+                VStack(alignment: .leading, spacing: 20) {
+                    VStack(alignment: .leading, spacing: 14) {
+                        IconTile(systemName: "hammer.fill", size: 64)
+                            .shadow(color: appearance.accentColor.opacity(0.45), radius: 20, y: 8)
+                        Text("Welcome to tekcor").font(.system(.largeTitle, design: .rounded, weight: .bold))
+                        Text("Describe an app, and your AI builder makes it. Your projects live in your own GitHub account, so they're always yours.")
+                            .font(.body).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
                     }
+                    .padding(.top, 24)
 
                     if let code {
                         codeCard(code)
                     } else {
-                        VStack(alignment: .leading, spacing: 8) {
-                            Text("tekcor's GitHub App client ID").font(.footnote.weight(.semibold)).foregroundStyle(.secondary)
+                        VStack(alignment: .leading, spacing: 12) {
+                            Label("GitHub App Client ID", systemImage: "key.horizontal.fill")
+                                .font(.subheadline.weight(.semibold))
                             TextField("Iv23li…", text: $model.githubClientId)
                                 .textInputAutocapitalization(.never).autocorrectionDisabled()
                                 .font(.body.monospaced())
-                                .padding(14)
-                                .background(Color(uiColor: .secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 14))
+                                .focused($idFocused)
+                                .fieldWell(focused: idFocused)
                                 .accessibilityIdentifier("clientId")
                             if case .failure(let e) = GitHubClientID.validate(model.githubClientId), !model.githubClientId.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
                                 Label(e.message, systemImage: "exclamationmark.triangle.fill")
                                     .font(.footnote).foregroundStyle(.orange)
                             }
-                            Button("How do I get this? (2 minutes, tap by tap)") { showSetup = true }
-                                .font(.footnote.weight(.semibold))
+                            Button { showSetup = true } label: {
+                                Label("How do I get this? 2 minutes, tap by tap", systemImage: "questionmark.circle.fill")
+                            }
+                            .font(.footnote.weight(.semibold)).foregroundStyle(appearance.accentText)
+                            .frame(minHeight: 44)
                         }
+                        .card()
+
                         Button {
                             Task { await start() }
                         } label: {
                             Label("Sign in with GitHub", systemImage: "person.badge.key.fill")
                         }
-                        .buttonStyle(AccentButtonStyle(enabled: !model.githubClientId.isEmpty))
-                        .disabled(model.githubClientId.isEmpty || model.busy)
+                        .buttonStyle(AccentButtonStyle(enabled: idValid))
+                        .disabled(!idValid || model.busy)
                     }
 
                     if !status.isEmpty {
-                        Text(status).font(.footnote).foregroundStyle(.secondary).multilineTextAlignment(.center)
+                        Label(status, systemImage: "info.circle.fill").font(.footnote).foregroundStyle(.secondary)
+                    }
+
+                    if model.busy {
+                        HStack(spacing: 10) { ProgressView(); Text("Setting up your private tekcor-data…").font(.subheadline) }
+                            .card(padding: 14)
                     }
 
                     DisclosureGroup(isExpanded: $showToken) {
-                        VStack(alignment: .leading, spacing: 10) {
+                        VStack(alignment: .leading, spacing: 12) {
                             Text("If you'd rather not set up the GitHub App yet, paste a GitHub token. It stays in this phone's Keychain and is never given to your build computer if it can administer repositories.")
                                 .font(.footnote).foregroundStyle(.secondary)
                             SecureField("ghp_… or github_pat_…", text: $pastedToken)
                                 .textInputAutocapitalization(.never).autocorrectionDisabled()
-                                .padding(14)
-                                .background(Color(uiColor: .secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 14))
+                                .fieldWell()
                             HStack {
                                 Button("Paste") { pastedToken = UIPasteboard.general.string ?? "" }
+                                    .buttonStyle(PillButtonStyle())
                                 Spacer()
                                 Button("Use this token") {
                                     let t = pastedToken.trimmingCharacters(in: .whitespacesAndNewlines)
                                     Task { await model.signedIn(with: GitHubToken(accessToken: t, kind: "pat")) }
                                 }
+                                .buttonStyle(PillButtonStyle(prominent: true))
                                 .disabled(pastedToken.count < 20)
-                                .fontWeight(.semibold)
                             }
                         }
-                        .padding(.top, 8)
+                        .padding(.top, 10)
                     } label: {
-                        Text("Use a GitHub token instead").font(.subheadline.weight(.medium))
+                        Label("Use a GitHub token instead", systemImage: "key.fill").font(.subheadline.weight(.medium))
                     }
-                    .padding(16)
-                    .background(Color(uiColor: .secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 18))
-
-                    if model.busy { ProgressView("Setting up your private tekcor-data…") }
+                    .tint(.primary)
+                    .card()
                 }
                 .padding(20)
             }
-            .background(Color(uiColor: .systemGroupedBackground))
+            .scrollDismissesKeyboard(.interactively)
+            .background(GlowBackground())
             .sheet(isPresented: $showSetup) { GitHubAppSetupSheet() }
         }
         .onDisappear { polling?.cancel() }
     }
 
+    private var idValid: Bool {
+        if case .success = GitHubClientID.validate(model.githubClientId) { return true }
+        return false
+    }
+
     private func codeCard(_ code: DeviceCode) -> some View {
-        VStack(spacing: 14) {
-            Text("Enter this code on GitHub").font(.headline)
+        VStack(spacing: 16) {
+            Label("Enter this code on GitHub", systemImage: "number.square.fill").font(.headline)
             Text(code.userCode)
-                .font(.system(size: 38, weight: .bold, design: .monospaced))
+                .font(.system(size: 40, weight: .bold, design: .monospaced))
                 .kerning(4)
                 .textSelection(.enabled)
+                .padding(.vertical, 12).padding(.horizontal, 18)
+                .background(RoundedRectangle(cornerRadius: 16, style: .continuous).fill(appearance.accentColor.opacity(0.12)))
             HStack(spacing: 12) {
                 Button {
                     UIPasteboard.general.string = code.userCode
                     copied = true
                 } label: { Label(copied ? "Copied" : "Copy code", systemImage: copied ? "checkmark" : "doc.on.doc") }
-                    .buttonStyle(.bordered).controlSize(.large)
+                    .buttonStyle(SecondaryButtonStyle())
                 Button {
                     UIPasteboard.general.string = code.userCode
                     if let u = URL(string: code.verificationUri) { openURL(u) }
-                } label: { Label("Open GitHub", systemImage: "safari") }
-                    .buttonStyle(.borderedProminent).controlSize(.large)
+                } label: { Label("Open GitHub", systemImage: "safari.fill") }
+                    .buttonStyle(AccentButtonStyle())
             }
-            Text("Come back here after you approve. tekcor finishes by itself.")
-                .font(.footnote).foregroundStyle(.secondary)
-            Button("Cancel") { polling?.cancel(); self.code = nil; status = "" }.font(.footnote)
+            HStack(spacing: 8) {
+                ProgressView().controlSize(.small)
+                Text("Come back after you approve. tekcor finishes by itself.").font(.footnote).foregroundStyle(.secondary)
+            }
+            Button("Cancel") { polling?.cancel(); self.code = nil; status = "" }
+                .font(.subheadline).frame(minHeight: 44)
         }
-        .padding(20)
         .frame(maxWidth: .infinity)
-        .background(Color(uiColor: .secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 22))
+        .card(padding: 22)
     }
 
     private func start() async {
@@ -173,6 +193,7 @@ struct SignInView: View {
 
 /// Tap-by-tap steps to register tekcor's GitHub App (rule 50).
 struct GitHubAppSetupSheet: View {
+    @Environment(Appearance.self) private var appearance
     @Environment(\.dismiss) private var dismiss
     @Environment(\.openURL) private var openURL
 
@@ -183,12 +204,20 @@ struct GitHubAppSetupSheet: View {
         "Leave Callback URL empty. Make sure “Expire user authorization tokens” is ticked (8-hour sign-ins).",
         "Tick “Enable Device Flow”.",
         "Under Webhook, untick “Active”.",
-        "Repository permissions: Contents → Read and write. Pages → Read-only. Actions → Read-only. Leave Administration at No access. If you see “Repository creation”, set it to Read and write.",
+        "Repository permissions: Contents → Read and write. Pages → Read-only. Actions → Read-only. Leave Administration at No access.",
+        "Still under permissions, set “Repository creation” to Read and write. This is what lets tekcor make your private tekcor-data and project repos (without it GitHub says “Resource not accessible by integration”).",
         "Where can this GitHub App be installed? Choose “Only on this account”.",
         "Tap “Create GitHub App”. Copy the Client ID near the top (it starts with Iv). Not the App ID (a number) and not a fingerprint (starts with SHA256:).",
         "You don't need a private key or a client secret: skip “Generate a private key” and “Generate a new client secret”. tekcor signs in with device flow only.",
         "Tap “Install App” on the left, choose your account, pick “Only select repositories”, choose any repo for now, and tap Install. tekcor adds its own repos to this list as it makes them.",
         "Come back and paste the Client ID into tekcor, then tap Sign in with GitHub.",
+    ]
+
+    private let fixSteps: [String] = [
+        "Open Developer settings → GitHub Apps → your tekcor app → Permissions & events.",
+        "Set “Repository creation” to Read and write. Keep Administration at No access. Tap Save changes.",
+        "Open Settings → Applications → Installed GitHub Apps → your tekcor app → Configure, tap “Review request” and accept the new permission.",
+        "Back in tekcor, sign out and sign in again, so the new sign-in carries the permission.",
     ]
 
     var body: some View {
@@ -197,8 +226,8 @@ struct GitHubAppSetupSheet: View {
                 Section {
                     ForEach(Array(steps.enumerated()), id: \.offset) { i, s in
                         HStack(alignment: .top, spacing: 12) {
-                            Text("\(i + 1)").font(.subheadline.bold()).frame(width: 26, height: 26)
-                                .background(Color.accentColor.opacity(0.18), in: Circle())
+                            Text("\(i + 1)").font(.subheadline.bold()).foregroundStyle(appearance.onAccent).frame(width: 26, height: 26)
+                                .background(appearance.accentGradient, in: Circle())
                             Text(s).font(.subheadline)
                         }
                         .padding(.vertical, 4)
@@ -208,6 +237,20 @@ struct GitHubAppSetupSheet: View {
                 }
                 Section {
                     Button("Open GitHub") { openURL(URL(string: "https://github.com/settings/apps/new")!) }
+                        .fontWeight(.semibold)
+                }
+                Section {
+                    ForEach(Array(fixSteps.enumerated()), id: \.offset) { i, s in
+                        HStack(alignment: .top, spacing: 12) {
+                            Text("\(i + 1)").font(.subheadline.bold()).foregroundStyle(appearance.onAccent).frame(width: 26, height: 26)
+                                .background(appearance.accentGradient, in: Circle())
+                            Text(s).font(.subheadline)
+                        }
+                        .padding(.vertical, 4)
+                    }
+                    Button("Open my GitHub Apps") { openURL(URL(string: "https://github.com/settings/apps")!) }
+                } header: {
+                    Text("Already made the app? Fix “couldn't create”")
                 }
             }
             .navigationTitle("Set up the GitHub App")

@@ -38,17 +38,19 @@ struct FuelGauge: View {
             .frame(width: 26, height: 26)
             .accessibilityLabel(label)
         } else {
-            HStack(spacing: 10) {
-                Image(systemName: "fuelpump.fill").foregroundStyle(tint)
+            HStack(spacing: 12) {
+                Image(systemName: "fuelpump.fill").font(.system(size: 15, weight: .semibold)).foregroundStyle(.white)
+                    .frame(width: 32, height: 32).background(tint.gradient, in: RoundedRectangle(cornerRadius: 9, style: .continuous))
                 VStack(alignment: .leading, spacing: 4) {
                     GeometryReader { geo in
                         ZStack(alignment: .leading) {
                             Capsule().fill(Color.secondary.opacity(0.18))
-                            Capsule().fill(tint).frame(width: max(6, geo.size.width * (1 - fraction)))
+                            Capsule().fill(LinearGradient(colors: [tint.opacity(0.75), tint], startPoint: .leading, endPoint: .trailing))
+                                .frame(width: max(6, geo.size.width * (1 - fraction)))
                         }
                     }
                     .frame(height: 8)
-                    Text(label).font(.caption).foregroundStyle(.secondary)
+                    Text(label).font(.caption.weight(.medium)).foregroundStyle(.secondary)
                 }
             }
             .accessibilityElement(children: .combine)

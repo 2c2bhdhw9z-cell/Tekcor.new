@@ -13,25 +13,41 @@ struct SettingsView: View {
     var body: some View {
         NavigationStack {
             Form {
-                Section("Appearance") {
-                    Picker("Theme", selection: Binding(get: { appearance.theme }, set: { model.setTheme($0) })) {
-                        ForEach(ThemeChoice.allCases, id: \.self) { Text($0.title).tag($0) }
+                Section {
+                    HStack(spacing: 14) {
+                        Text(String((model.user?.login ?? "?").prefix(1)).uppercased())
+                            .font(.system(.title2, design: .rounded, weight: .bold))
+                            .foregroundStyle(appearance.onAccent)
+                            .frame(width: 56, height: 56)
+                            .background(appearance.accentGradient, in: Circle())
+                        VStack(alignment: .leading, spacing: 3) {
+                            Text(model.user?.name ?? model.user?.login ?? "Not signed in").font(.headline)
+                            Text(model.user.map { "@\($0.login) · your projects live on GitHub" } ?? "Sign in to keep projects in GitHub")
+                                .font(.subheadline).foregroundStyle(.secondary)
+                        }
                     }
+                    .padding(.vertical, 6)
+                }
+                Section {
+                    Picker(selection: Binding(get: { appearance.theme }, set: { model.setTheme($0) })) {
+                        ForEach(ThemeChoice.allCases, id: \.self) { Text($0.title).tag($0) }
+                    } label: { SettingsRow("Theme", "circle.lefthalf.filled", .indigo) }
                     Button { showAccent = true } label: {
                         HStack {
-                            Text("Colour").foregroundStyle(.primary)
+                            SettingsRow("Colour", "paintpalette.fill", .pink).foregroundStyle(.primary)
                             Spacer()
-                            Circle().fill(appearance.accentColor).frame(width: 26, height: 26)
-                            Image(systemName: "chevron.right").font(.caption).foregroundStyle(.tertiary)
+                            Circle().fill(appearance.accentGradient).frame(width: 26, height: 26)
+                                .overlay(Circle().strokeBorder(.white.opacity(0.3)))
+                            Image(systemName: "chevron.right").font(.caption.weight(.semibold)).foregroundStyle(.tertiary)
                         }
                         .frame(minHeight: 36)
                     }
                     .accessibilityIdentifier("colourRow")
-                }
+                } header: { header("Appearance", "paintbrush.fill") }
 
                 Section {
                     HStack {
-                        Text("Monthly cap")
+                        SettingsRow("Monthly cap", "gauge.with.dots.needle.67percent", .green)
                         Spacer()
                         Text("$").foregroundStyle(.secondary)
                         TextField("50", text: $capText)
@@ -39,14 +55,14 @@ struct SettingsView: View {
                             .onSubmit(saveCap)
                     }
                     HStack {
-                        Text("Spent this month")
+                        SettingsRow("Spent this month", "dollarsign.circle.fill", .orange)
                         Spacer()
                         Text(String(format: "$%.2f", model.spentThisMonth)).foregroundStyle(.secondary)
                     }
                     if let cap = Double(capText), cap != model.settings.monthlyCapUsd, cap > 0 {
                         Button("Save new cap", action: saveCap).fontWeight(.semibold)
                     }
-                } header: { Text("Spending") } footer: {
+                } header: { header("Spending", "creditcard.fill") } footer: {
                     Text("tekcor warns at 80% and stops all AI at 100%. Month runs in \(model.settings.timeZone).")
                 }
 
@@ -68,16 +84,16 @@ struct SettingsView: View {
                         ForEach(modelChoices(model.settings.cheapModel), id: \.self) { Text($0).tag($0) }
                     }
                     Button("Refresh model list") { Task { await model.buildComputer.loadModels(model) } }
-                } header: { Text("Build computer & AI") } footer: {
+                } header: { header("Build computer & AI", "cpu.fill") } footer: {
                     Text("The builder starts on a mid-priced model; pick a top model here when you want it. Your build computer pauses itself when idle.")
                 }
 
-                Section("Keys") {
+                Section {
                     keyRow(.oneproviderKey)
                     keyRow(.e2bKeysProjectKey)
                     keyRow(.e2bSandboxesProjectKey)
-                    Button("Change keys") { showKeys = true }
-                }
+                    Button { showKeys = true } label: { Label("Change keys", systemImage: "key.fill") }
+                } header: { header("Keys", "key.horizontal.fill") }
 
                 Section {
                     LabeledContent("Account", value: model.user?.login ?? "Not signed in")
@@ -93,7 +109,7 @@ struct SettingsView: View {
                         }
                     }
                     Button("Sign out of GitHub", role: .destructive) { confirmSignOut = true }
-                } header: { Text("GitHub") }
+                } header: { header("GitHub", "person.crop.circle.fill") }
 
                 Section {
                     if let p = profile {
@@ -120,34 +136,35 @@ struct SettingsView: View {
                         Text("No signing profile found. That's normal in the simulator; on your iPhone it shows the profile your signing app used.")
                             .font(.footnote).foregroundStyle(.secondary)
                     }
-                } header: { Text("Signing") }
+                } header: { header("Signing", "signature") }
 
                 Section {
                     Text("iOS decides how long the live banner lasts and when background check-ins happen, so “done” and “needs you” alerts can arrive late, especially in Low Power Mode.")
                     Text("Don't swipe tekcor away while it builds. That ends the banner and the check-ins until you open it again. Your build keeps running on your build computer either way.")
                         .fontWeight(.semibold)
-                } header: { Text("Notifications, honestly") }
+                } header: { header("Notifications, honestly", "bell.badge.fill") }
                     .font(.footnote)
 
                 Section {
                     Text("1. On GitHub: Settings → Applications → Authorized GitHub Apps → revoke tekcor.")
                     Text("2. In OneProvider's cabinet: delete your key.")
                     Text("3. In E2B: rotate both keys and delete any paused build computers.")
-                } header: { Text("If you lose your phone") }
+                } header: { header("If you lose your phone", "iphone.slash") }
                     .font(.footnote)
 
                 Section {
                     LabeledContent("Version", value: "\(Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "?") (\(Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? "?"))")
                 }
             }
-            .themedBackground()
+            .scrollContentBackground(.hidden)
+            .background(GlowBackground())
             .navigationTitle("Settings")
             .onAppear { capText = model.settings.monthlyCapUsd.map { String(format: "%.0f", $0) } ?? "" }
             .sheet(isPresented: $showAccent) { AccentPickerSheet() }
             .sheet(isPresented: $showKeys) {
                 NavigationStack {
                     ScrollView { KeysForm(buttonTitle: "Save keys") { showKeys = false }.padding(20) }
-                        .background(Color(uiColor: .systemGroupedBackground))
+                        .background(GlowBackground())
                         .navigationTitle("Keys")
                         .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Close") { showKeys = false } } }
                 }
@@ -158,6 +175,10 @@ struct SettingsView: View {
                 Text("Your projects stay in your GitHub account. Your AI and E2B keys stay in the Keychain.")
             }
         }
+    }
+
+    private func header(_ title: String, _ icon: String) -> some View {
+        Label(title, systemImage: icon).font(.footnote.weight(.semibold)).textCase(nil)
     }
 
     private func keyRow(_ item: Keychain.Item) -> some View {
@@ -243,7 +264,7 @@ struct AccentPickerSheet: View {
                 Text("Scoreboard").font(.headline).foregroundStyle(.white)
                 Text("A home screen listing this season's matches…").font(.caption).foregroundStyle(.white.opacity(0.6)).lineLimit(2)
                 HStack {
-                    Text("Read more").font(.caption.weight(.semibold)).foregroundStyle(appearance.accentColor)
+                    Text("Read more").font(.caption.weight(.semibold)).foregroundStyle(Color(Accent.readable(appearance.accent, on: RGB(hex: "#141416")!)))
                     Spacer()
                     Image(systemName: "play.fill").font(.system(size: 13, weight: .bold)).foregroundStyle(appearance.accentColor)
                         .frame(width: 34, height: 34).background(appearance.mutedAccent, in: Circle())
@@ -252,11 +273,29 @@ struct AccentPickerSheet: View {
             .padding(14)
             .background(appearance.mutedAccent, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
             Image(systemName: "arrow.up").font(.system(size: 16, weight: .bold)).foregroundStyle(appearance.onAccent)
-                .frame(width: 44, height: 44).background(appearance.accentColor, in: Circle())
+                .frame(width: 44, height: 44).background(appearance.accentGradient, in: Circle())
                 .accessibilityLabel("Send preview")
         }
         .padding(16)
         .background(Color(RGB(hex: "#141416")!), in: RoundedRectangle(cornerRadius: 24, style: .continuous))
         .animation(.smooth, value: appearance.accent)
+    }
+}
+
+/// A Settings-app style row: a small coloured tile with an SF Symbol, then the title.
+struct SettingsRow: View {
+    var title: String
+    var icon: String
+    var tint: Color
+    init(_ title: String, _ icon: String, _ tint: Color) { self.title = title; self.icon = icon; self.tint = tint }
+
+    var body: some View {
+        HStack(spacing: 12) {
+            Image(systemName: icon)
+                .font(.system(size: 14, weight: .semibold)).foregroundStyle(.white)
+                .frame(width: 30, height: 30)
+                .background(tint.gradient, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
+            Text(title)
+        }
     }
 }

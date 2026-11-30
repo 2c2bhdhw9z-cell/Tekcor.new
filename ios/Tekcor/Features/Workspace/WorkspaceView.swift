@@ -74,11 +74,8 @@ struct WorkspaceView: View {
 struct PreviewTab: View {
     let project: Project
     var body: some View {
-        ContentUnavailableView {
-            Label("No preview yet", systemImage: "iphone.gen3")
-        } description: {
-            Text("Your app shows here, live, once your build computer is running. Then “Open in Safari” appears too.")
-        }
+        EmptyStateCard(icon: "iphone.gen3", title: "No preview yet",
+                       text: "Your app shows here, live, once your build computer is running. Then “Open in Safari” appears too.")
     }
 }
 
@@ -86,11 +83,8 @@ struct CanvasTab: View {
     var body: some View {
         ZStack {
             DotGrid().ignoresSafeArea(edges: .bottom)
-            ContentUnavailableView {
-                Label("Your Canvas is empty", systemImage: "square.on.square.dashed")
-            } description: {
-                Text("This is the project's endless board for files, pictures, PDFs, .ipa and .apk files, links and notes. Adding things arrives in a later build step.")
-            }
+            EmptyStateCard(icon: "square.on.square.dashed", title: "Your Canvas is empty",
+                           text: "This is the project's endless board for files, pictures, PDFs, .ipa and .apk files, links and notes.")
         }
     }
 }
@@ -125,7 +119,7 @@ struct PlanTab: View {
             Section {
                 Button { showRoadmap = true } label: {
                     HStack {
-                        Image(systemName: "map").foregroundStyle(appearance.accentColor)
+                        IconTile(systemName: "map.fill", size: 38)
                         VStack(alignment: .leading) {
                             Text("Roadmap").font(.headline)
                             let done = roadmap.milestones.filter { $0.status == .done }.count
@@ -140,15 +134,15 @@ struct PlanTab: View {
                 .buttonStyle(.plain)
             }
             if let m = roadmap.milestones.first(where: { $0.id == openMilestoneId }) ?? roadmap.milestones.first(where: { $0.status == .inProgress }) {
-                Section("Open milestone") {
+                Section {
                     Text(m.title).font(.headline)
                     Text(m.description).font(.subheadline).foregroundStyle(.secondary)
-                }
-                Section("Plan") {
+                } header: { Label("Open milestone", systemImage: "flag.fill").textCase(nil) }
+                Section {
                     Label("What It Does, How It Looks & Works, and the Build Checklist are written here when Guided Build plans this milestone.",
                           systemImage: "doc.text")
                         .font(.subheadline).foregroundStyle(.secondary)
-                }
+                } header: { Label("Plan", systemImage: "checklist").textCase(nil) }
             } else {
                 Section {
                     Text("Open a milestone from the Roadmap to see its plan and checklist here.")
@@ -156,5 +150,28 @@ struct PlanTab: View {
                 }
             }
         }
+    }
+}
+
+/// A calm empty state: a glowing icon tile, a title and one line.
+struct EmptyStateCard: View {
+    var icon: String
+    var title: String
+    var text: String
+    @Environment(Appearance.self) private var appearance
+
+    var body: some View {
+        VStack(spacing: 14) {
+            IconTile(systemName: icon, size: 64)
+                .shadow(color: appearance.accentColor.opacity(0.4), radius: 18, y: 8)
+            Text(title).font(.system(.title2, design: .rounded, weight: .bold))
+            Text(text).font(.subheadline).foregroundStyle(.secondary).multilineTextAlignment(.center)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+        .padding(28)
+        .card(padding: 0, radius: 28)
+        .frame(maxWidth: 380)
+        .padding(24)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 }

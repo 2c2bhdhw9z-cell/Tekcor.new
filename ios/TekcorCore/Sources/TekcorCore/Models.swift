@@ -136,6 +136,32 @@ public struct Milestone: Codable, Equatable, Identifiable, Hashable, Sendable {
         self.mockupPaths = mockupPaths; self.mockupStale = mockupStale; self.commitShas = commitShas
         self.branch = branch; self.updatedAt = updatedAt
     }
+
+    enum CodingKeys: String, CodingKey {
+        case id, position, title, description, glyphWords, iconName, status, doneBy, threadId, specSlug
+        case mockupBrief, mockupPaths, mockupStale, commitShas, branch, updatedAt
+    }
+
+    /// Lenient: the build computer and older versions may leave fields out.
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        id = try c.decode(String.self, forKey: .id)
+        position = (try? c.decode(Int.self, forKey: .position)) ?? 0
+        title = (try? c.decode(String.self, forKey: .title)) ?? "Untitled"
+        description = (try? c.decode(String.self, forKey: .description)) ?? ""
+        glyphWords = (try? c.decode(String.self, forKey: .glyphWords)) ?? ""
+        iconName = (try? c.decode(String.self, forKey: .iconName)) ?? "circle.dashed"
+        status = (try? c.decode(MilestoneStatus.self, forKey: .status)) ?? .pending
+        doneBy = try? c.decodeIfPresent(DoneBy.self, forKey: .doneBy)
+        threadId = try? c.decodeIfPresent(String.self, forKey: .threadId)
+        specSlug = try? c.decodeIfPresent(String.self, forKey: .specSlug)
+        mockupBrief = try? c.decodeIfPresent(String.self, forKey: .mockupBrief)
+        mockupPaths = (try? c.decode([String].self, forKey: .mockupPaths)) ?? []
+        mockupStale = (try? c.decode(Bool.self, forKey: .mockupStale)) ?? false
+        commitShas = (try? c.decode([String].self, forKey: .commitShas)) ?? []
+        branch = (try? c.decode(String.self, forKey: .branch)) ?? "main"
+        updatedAt = (try? c.decode(Date.self, forKey: .updatedAt)) ?? Date()
+    }
 }
 
 public struct Roadmap: Codable, Equatable, Sendable {

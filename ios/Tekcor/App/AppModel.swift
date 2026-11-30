@@ -38,6 +38,8 @@ final class AppModel {
     var pendingUndo: PendingUndo?
     var tokenPermissions: TokenPermissions?
     var busy = false
+    /// GitHub refused to make a repo: the help sheet with the fix and the make-it-yourself fallback.
+    var repoBlocked: GitHubAPI.RepoCreationError?
     let buildComputer = BuildComputer()
 
     private var clientIdStorage: String = ""
@@ -119,11 +121,21 @@ final class AppModel {
             if phase == .ready, !demo, buildComputer.sandboxId != nil, buildComputer.blocker(for: self) == nil {
                 Task { await buildComputer.setUp(self) }
             }
+        } catch let e as GitHubAPI.RepoCreationError {
+            repoBlocked = e
+            phase = .signIn
         } catch {
             show(error)
             // Still let a signed-in owner in if we have a cached copy.
             if user == nil { phase = .signIn } else { decidePhase() }
         }
+    }
+
+    /// After the owner fixed the GitHub App or made the repo by hand.
+    func retryAfterRepoHelp() async {
+        let name = repoBlocked?.name
+        repoBlocked = nil
+        if name == TekcorDataRepo.name || user == nil { await afterSignIn() }
     }
 
     func decidePhase() {
@@ -222,6 +234,9 @@ final class AppModel {
             if let firstMessage { addLocalMessage(firstMessage, to: p.slug) }
             saveCache()
             return p
+        } catch let e as GitHubAPI.RepoCreationError {
+            repoBlocked = e
+            return nil
         } catch {
             show(error)
             return nil
@@ -385,6 +400,7 @@ final class AppModel {
 
     func show(_ error: Error) {
         if let f = error as? FriendlyError { problem = f }
+        else if let r = error as? GitHubAPI.RepoCreationError { repoBlocked = r }
         else { problem = FriendlyError("Something went wrong.", detail: "\(error)") }
     }
 

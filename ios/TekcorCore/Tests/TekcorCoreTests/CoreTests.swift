@@ -142,6 +142,7 @@ final class DeviceFlowTests: XCTestCase {
 final class FakeGitHub: HTTPTransport, @unchecked Sendable {
     var files: [String: (sha: String, data: Data)] = [:]
     var conflictsLeft = 0
+    var refuseCreate = false
     var repos: Set<String> = []
     let lock = NSLock()
 
@@ -175,6 +176,9 @@ final class FakeGitHub: HTTPTransport, @unchecked Sendable {
             let name = String(path.split(separator: "/").last!)
             return repos.contains(name) ? json(["id": 1, "name": name, "full_name": "me/\(name)", "private": true, "html_url": "x"]) : json([:], 404)
         }
+        if method == "POST", path == "/user/repos", refuseCreate {
+            return json(["message": "Resource not accessible by integration", "documentation_url": "https://docs.github.com"], 403)
+        }
         if method == "POST", path == "/user/repos" {
             let body = try JSONSerialization.jsonObject(with: request.httpBody!) as! [String: Any]
             let name = body["name"] as! String
@@ -190,6 +194,27 @@ final class FakeGitHub: HTTPTransport, @unchecked Sendable {
 }
 
 final class TekcorDataTests: XCTestCase {
+    func testCreationRefusedShowsGitHubsWordsThenHandMadeRepoWorks() async throws {
+        let fake = FakeGitHub()
+        fake.refuseCreate = true
+        let data = TekcorDataRepo(api: GitHubAPI(token: "t", transport: fake), owner: "me")
+        do {
+            _ = try await data.bootstrap()
+            XCTFail("should be refused")
+        } catch let e as GitHubAPI.RepoCreationError {
+            XCTAssertEqual(e.reason, .notAllowed)
+            XCTAssertEqual(e.status, 403)
+            XCTAssertTrue(e.friendly.message.contains("HTTP 403: Resource not accessible by integration"))
+            XCTAssertTrue(e.friendly.message.contains("Repository creation"))
+        }
+        // The owner makes tekcor-data by hand: tekcor fills it in, and it's not a Welcome back.
+        fake.repos.insert("tekcor-data")
+        let r = try await data.bootstrap()
+        XCTAssertEqual(r, .created)
+        let fresh = try await data.settings()
+        XCTAssertNil(fresh.monthlyCapUsd)
+    }
+
     func testBootstrapThenWelcomeBack() async throws {
         let fake = FakeGitHub()
         let data = TekcorDataRepo(api: GitHubAPI(token: "t", transport: fake), owner: "me")

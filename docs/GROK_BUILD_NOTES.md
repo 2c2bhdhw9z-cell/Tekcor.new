@@ -35,3 +35,37 @@ The build computer is an E2B sandbox made from the `tekcor-worker` template. Bef
 See the final report in the PR/branch description. Short version: steps 1-3 (shell, build computer,
 Quick Build) and the manual Roadmap board are built; Guided build, Supabase, Canvas, ZIP import and
 Skills (steps 4-9 beyond the board) are not.
+
+
+## GitHub App permissions (fix for "GitHub couldn't create the private repository")
+
+GitHub only lets a GitHub App sign-in create repositories (`POST /user/repos`) when the app has
+**Repository creation: Read and write** (GitHub's narrower alternative to Administration). Without it,
+GitHub answers `403 Resource not accessible by integration`, which is what tekcor showed.
+
+Set the app's **Repository permissions** to:
+
+| Permission | Access |
+|---|---|
+| Contents | Read and write |
+| Repository creation | Read and write |
+| Pages | Read-only |
+| Actions | Read-only |
+| Metadata | Read-only (always on) |
+| Administration | **No access** (tekcor never hands an admin-capable sign-in to the build computer) |
+
+No private key and no client secret are needed: tekcor uses device flow only.
+
+If you already made the app:
+
+1. github.com → Settings → Developer settings → GitHub Apps → your app → **Permissions & events** →
+   set **Repository creation** to Read and write → **Save changes**.
+2. github.com → Settings → Applications → **Installed GitHub Apps** → your app → **Configure** →
+   **Review request** → **Accept new permissions**.
+3. In tekcor: Settings → Sign out of GitHub, then sign in again (the new sign-in carries the permission).
+
+Fallback if GitHub still refuses: create a private repository named exactly `tekcor-data` at
+https://github.com/new?name=tekcor-data&visibility=private (leave it empty), add it under Installed
+GitHub Apps → Configure → Only select repositories, then tap **Try again** in tekcor. tekcor fills an empty
+tekcor-data by itself. The in-app "GitHub said no" sheet shows GitHub's own status and message and links
+to each of these pages.

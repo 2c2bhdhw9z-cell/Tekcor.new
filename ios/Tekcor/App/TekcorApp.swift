@@ -62,6 +62,13 @@ struct RootView: View {
         }
         .alert(model.problem?.message ?? "", isPresented: Binding(get: { model.problem != nil }, set: { if !$0 { model.problem = nil } })) {
             Button(model.problem?.action ?? "OK") { model.problem = nil }
+        } message: {
+            if let d = model.problem?.detail, !d.isEmpty, !(model.problem?.message ?? "").contains(d) {
+                Text(SecretScrubber.scrub(String(d.prefix(300))))
+            }
+        }
+        .sheet(item: Binding(get: { model.repoBlocked.map { RepoHelpItem(error: $0) } }, set: { if $0 == nil { model.repoBlocked = nil } })) { item in
+            RepoHelpSheet(error: item.error)
         }
         .task {
             model.attach(context)

@@ -6,34 +6,43 @@ struct KeyField: View {
     var title: String
     var placeholder: String
     var help: String
+    var icon: String = "key.fill"
+    var tint: Color? = nil
     @Binding var value: String
     var stored: Bool
     var check: (String) async throws -> String
 
+    @Environment(Appearance.self) private var appearance
     @State private var result: String?
     @State private var ok = false
     @State private var checking = false
+    @FocusState private var focused: Bool
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            HStack {
+        VStack(alignment: .leading, spacing: 12) {
+            HStack(spacing: 12) {
+                IconTile(systemName: icon, size: 36, tint: tint)
                 Text(title).font(.headline)
-                Spacer()
+                Spacer(minLength: 8)
                 if stored && value.isEmpty {
-                    Label("Saved", systemImage: "lock.fill").font(.caption.weight(.semibold)).foregroundStyle(.green)
+                    Label("Saved", systemImage: "lock.fill")
+                        .font(.caption.weight(.bold)).foregroundStyle(.green)
+                        .padding(.horizontal, 10).padding(.vertical, 5)
+                        .background(Color.green.opacity(0.15), in: Capsule())
                 }
             }
-            Text(help).font(.footnote).foregroundStyle(.secondary)
-            HStack {
+            Text(help).font(.subheadline).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+            HStack(spacing: 8) {
                 SecureField(stored ? "Saved in Keychain. Paste to replace." : placeholder, text: $value)
                     .textInputAutocapitalization(.never).autocorrectionDisabled()
-                    .frame(minHeight: 44)
-                Button("Paste") { value = (UIPasteboard.general.string ?? "").trimmingCharacters(in: .whitespacesAndNewlines) }
-                    .buttonStyle(.bordered)
+                    .focused($focused)
+                Button {
+                    value = (UIPasteboard.general.string ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+                } label: { Label("Paste", systemImage: "doc.on.clipboard") }
+                    .buttonStyle(PillButtonStyle())
             }
-            .padding(.horizontal, 12)
-            .background(Color(uiColor: .tertiarySystemFill), in: RoundedRectangle(cornerRadius: 12))
-            HStack {
+            .fieldWell(focused: focused)
+            HStack(spacing: 10) {
                 Button {
                     Task {
                         checking = true
@@ -41,17 +50,18 @@ struct KeyField: View {
                         do { result = try await check(value); ok = true }
                         catch { result = (error as? FriendlyError)?.message ?? "That didn't work."; ok = false }
                     }
-                } label: { checking ? AnyView(ProgressView()) : AnyView(Text("Check this key")) }
-                    .disabled(value.isEmpty || checking)
-                    .font(.subheadline.weight(.semibold))
+                } label: {
+                    if checking { ProgressView().controlSize(.small) } else { Label("Check this key", systemImage: "checkmark.shield") }
+                }
+                .buttonStyle(PillButtonStyle())
+                .disabled(value.isEmpty || checking)
                 if let result {
                     Label(result, systemImage: ok ? "checkmark.circle.fill" : "exclamationmark.triangle.fill")
-                        .font(.footnote).foregroundStyle(ok ? .green : .orange)
+                        .font(.footnote.weight(.medium)).foregroundStyle(ok ? .green : .orange)
                 }
             }
         }
-        .padding(16)
-        .background(Color(uiColor: .secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 18))
+        .card()
     }
 }
 
@@ -67,28 +77,29 @@ struct KeysForm: View {
         VStack(spacing: 14) {
             KeyField(title: "OneProvider key", placeholder: "sk-…",
                      help: "Your AI key. tekcor reads the model list to check it, which costs nothing.",
-                     value: $oneprovider, stored: Keychain.has(.oneproviderKey)) { key in
+                     icon: "sparkles", value: $oneprovider, stored: Keychain.has(.oneproviderKey)) { key in
                 let models = try await ModelCatalog(baseURL: "https://api.oneprovider.dev/v1", key: key).fetch()
                 return "Works: \(models.count) models"
             }
             KeyField(title: "E2B key: keys project", placeholder: "e2b_…",
                      help: "From an E2B project called “keys”. Only this phone holds it. tekcor uses it to lock your other keys away as E2B Secrets and to start your build computer.",
-                     value: $e2bKeys, stored: Keychain.has(.e2bKeysProjectKey)) { key in
+                     icon: "lock.shield.fill", tint: .indigo, value: $e2bKeys, stored: Keychain.has(.e2bKeysProjectKey)) { key in
                 try await E2BAPI(apiKey: key).check()
                 return "Works"
             }
             KeyField(title: "E2B key: sandboxes project (optional now)", placeholder: "e2b_…",
                      help: "From a second E2B project called “sandboxes” that holds no secrets. Your build computer uses it to start previews. You can add it later in Settings.",
-                     value: $e2bSandboxes, stored: Keychain.has(.e2bSandboxesProjectKey)) { key in
+                     icon: "play.rectangle.fill", tint: .teal, value: $e2bSandboxes, stored: Keychain.has(.e2bSandboxesProjectKey)) { key in
                 try await E2BAPI(apiKey: key).check()
                 return "Works"
             }
-            Button(buttonTitle) {
+            Button {
                 model.saveKeys(oneprovider: oneprovider, e2bKeys: e2bKeys, e2bSandboxes: e2bSandboxes)
                 oneprovider = ""; e2bKeys = ""; e2bSandboxes = ""
                 onSaved()
-            }
+            } label: { Label(buttonTitle, systemImage: "lock.fill") }
             .buttonStyle(AccentButtonStyle(enabled: canSave))
+            .padding(.top, 4)
             .disabled(!canSave)
         }
     }
@@ -101,68 +112,96 @@ struct KeysForm: View {
 /// First launch, step 2.
 struct KeysOnboardingView: View {
     @Environment(AppModel.self) private var model
+    @Environment(Appearance.self) private var appearance
 
     var body: some View {
         NavigationStack {
             ScrollView {
-                VStack(alignment: .leading, spacing: 16) {
+                VStack(alignment: .leading, spacing: 18) {
+                    OnboardingProgress(step: 2)
                     if model.welcomeBack {
-                        Label("Welcome back: enter your OneProvider and E2B keys again", systemImage: "hand.wave.fill")
-                            .font(.headline)
-                            .padding(16)
-                            .frame(maxWidth: .infinity, alignment: .leading)
-                            .background(Color.accentColor.opacity(0.15), in: RoundedRectangle(cornerRadius: 16))
-                        Text("Everything else (your projects, roadmaps, chats and spending cap) comes back from your private tekcor-data.")
-                            .font(.footnote).foregroundStyle(.secondary)
+                        ScreenHeader(icon: "hand.wave.fill", title: "Welcome back",
+                                     subtitle: "Enter your OneProvider and E2B keys again. Everything else (projects, roadmaps, chats and your spending cap) comes back from your private tekcor-data.")
                     } else {
-                        Text("Your keys go into this phone's Keychain. They never go into any repository, chat or log.")
-                            .foregroundStyle(.secondary)
+                        ScreenHeader(icon: "key.fill", title: "Your keys",
+                                     subtitle: "They go into this phone's Keychain and never into any repository, chat or log.")
                     }
                     KeysForm(buttonTitle: "Save keys")
                 }
                 .padding(20)
             }
-            .background(Color(uiColor: .systemGroupedBackground))
-            .navigationTitle("Your keys")
+            .scrollDismissesKeyboard(.interactively)
+            .background(GlowBackground())
+            .toolbarVisibility(.hidden, for: .navigationBar)
         }
+    }
+}
+
+/// "Step 2 of 4" dots at the top of each first-launch screen.
+struct OnboardingProgress: View {
+    var step: Int
+    var total = 4
+    @Environment(Appearance.self) private var appearance
+
+    var body: some View {
+        HStack(spacing: 6) {
+            ForEach(1...total, id: \.self) { i in
+                Capsule().fill(i <= step ? AnyShapeStyle(appearance.accentGradient) : AnyShapeStyle(Color.secondary.opacity(0.25)))
+                    .frame(width: i == step ? 26 : 8, height: 8)
+            }
+            Text("Step \(step) of \(total)").font(.caption.weight(.semibold)).foregroundStyle(.secondary).padding(.leading, 6)
+        }
+        .accessibilityElement(children: .combine)
     }
 }
 
 /// First launch, step 3: the monthly cap has no default (rule 7).
 struct CapOnboardingView: View {
     @Environment(AppModel.self) private var model
+    @Environment(Appearance.self) private var appearance
     @State private var text = ""
     @FocusState private var focused: Bool
 
     var body: some View {
         NavigationStack {
-            VStack(alignment: .leading, spacing: 18) {
-                Text("No AI runs until you set this. You can change it any time in Settings.")
-                    .foregroundStyle(.secondary)
-                HStack(alignment: .firstTextBaseline, spacing: 4) {
-                    Text("$").font(.system(size: 44, weight: .bold, design: .rounded)).foregroundStyle(.secondary)
-                    TextField("50", text: $text)
-                        .keyboardType(.decimalPad)
-                        .font(.system(size: 56, weight: .bold, design: .rounded))
-                        .focused($focused)
-                        .accessibilityIdentifier("capField")
-                    Text("a month").font(.title3).foregroundStyle(.secondary)
+            ScrollView {
+                VStack(alignment: .leading, spacing: 18) {
+                    OnboardingProgress(step: 3)
+                    ScreenHeader(icon: "gauge.with.dots.needle.67percent", title: "Monthly cap",
+                                 subtitle: "No AI runs until you set this. You can change it any time in Settings.")
+                    VStack(alignment: .leading, spacing: 14) {
+                        HStack(alignment: .firstTextBaseline, spacing: 4) {
+                            Text("$").font(.system(size: 40, weight: .bold, design: .rounded)).foregroundStyle(.secondary)
+                            TextField("50", text: $text)
+                                .keyboardType(.decimalPad)
+                                .font(.system(size: 60, weight: .bold, design: .rounded))
+                                .focused($focused)
+                                .accessibilityIdentifier("capField")
+                            Text("a month").font(.title3.weight(.medium)).foregroundStyle(.secondary)
+                        }
+                        HStack(spacing: 8) {
+                            ForEach([20.0, 50, 100], id: \.self) { v in
+                                Button("$\(Int(v))") { text = String(Int(v)) }
+                                    .buttonStyle(PillButtonStyle(prominent: value == v))
+                            }
+                        }
+                    }
+                    .card(padding: 22)
+                    Label("A good start is $50. The builder starts on a mid-priced model; a top model is something you choose per job.", systemImage: "lightbulb.fill")
+                        .font(.footnote).foregroundStyle(.secondary)
+                    Button {
+                        guard let v = value else { return }
+                        Task { await model.updateSettings("tekcor: monthly cap") { $0.monthlyCapUsd = v } }
+                    } label: { Label("Set my cap", systemImage: "checkmark") }
+                    .buttonStyle(AccentButtonStyle(enabled: value != nil))
+                    .disabled(value == nil)
+                    .padding(.top, 6)
                 }
                 .padding(20)
-                .background(Color(uiColor: .secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 20))
-                Text("A good start is $50. The builder starts on a mid-priced model; a top model is something you choose per job.")
-                    .font(.footnote).foregroundStyle(.secondary)
-                Spacer()
-                Button("Set my cap") {
-                    guard let v = value else { return }
-                    Task { await model.updateSettings("tekcor: monthly cap") { $0.monthlyCapUsd = v } }
-                }
-                .buttonStyle(AccentButtonStyle(enabled: value != nil))
-                .disabled(value == nil)
             }
-            .padding(20)
-            .background(Color(uiColor: .systemGroupedBackground))
-            .navigationTitle("Monthly spending cap")
+            .scrollDismissesKeyboard(.interactively)
+            .background(GlowBackground())
+            .toolbarVisibility(.hidden, for: .navigationBar)
         }
     }
 
@@ -175,42 +214,55 @@ struct CapOnboardingView: View {
 /// First launch, step 4: hard limits at the source, tap by tap (rule 55).
 struct SourceLimitsView: View {
     @Environment(AppModel.self) private var model
+    @Environment(Appearance.self) private var appearance
     @Environment(\.openURL) private var openURL
 
     var body: some View {
         NavigationStack {
-            List {
-                Section {
-                    Text("Set two limits with the companies themselves. Then even a bug in tekcor can't spend more.")
-                        .font(.subheadline)
-                }
-                Section("1. OneProvider key limit") {
-                    step(1, "Open OneProvider's cabinet and go to your API keys.")
-                    step(2, "Tap your key, then set its spend limit.")
-                    step(3, "This limit is for the key's whole life, not each month. tekcor's own monthly cap is the real monthly control, so set this a bit above a few months of your cap.")
-                    Button("Open OneProvider") { openURL(URL(string: "https://oneprovider.dev")!) }
-                }
-                Section("2. E2B spending limit") {
-                    step(1, "Open the E2B dashboard and go to Billing (or Usage).")
-                    step(2, "Set a spending limit a little above what you expect tekcor to use, so tekcor's own stop always fires first.")
-                    step(3, "If E2B ever stops because of it, tekcor tells you and your build carries on once E2B works again.")
-                    Button("Open E2B") { openURL(URL(string: "https://e2b.dev/dashboard")!) }
-                }
-                Section {
-                    Button("I've set both limits") {
+            ScrollView {
+                VStack(alignment: .leading, spacing: 18) {
+                    OnboardingProgress(step: 4)
+                    ScreenHeader(icon: "shield.lefthalf.filled", title: "Hard limits",
+                                 subtitle: "Set two limits with the companies themselves. Then even a bug in tekcor can't spend more.")
+                    limitCard(icon: "sparkles", tint: nil, title: "OneProvider key limit", steps: [
+                        "Open OneProvider's cabinet and go to your API keys.",
+                        "Tap your key, then set its spend limit.",
+                        "This limit is for the key's whole life, not each month. tekcor's monthly cap is the real monthly control, so set this a bit above a few months of your cap.",
+                    ], button: "Open OneProvider", url: "https://oneprovider.dev")
+                    limitCard(icon: "lock.shield.fill", tint: .indigo, title: "E2B spending limit", steps: [
+                        "Open the E2B dashboard and go to Billing (or Usage).",
+                        "Set a spending limit a little above what you expect tekcor to use, so tekcor's own stop always fires first.",
+                        "If E2B ever stops because of it, tekcor tells you and your build carries on once E2B works again.",
+                    ], button: "Open E2B", url: "https://e2b.dev/dashboard")
+                    Button {
                         Task { await model.updateSettings("tekcor: source limits set") { $0.sourceLimitsConfirmed = true } }
-                    }
-                    .fontWeight(.semibold)
+                    } label: { Label("I've set both limits", systemImage: "checkmark.seal.fill") }
+                    .buttonStyle(AccentButtonStyle())
+                    .padding(.top, 4)
                 }
+                .padding(20)
             }
-            .navigationTitle("Hard limits")
+            .background(GlowBackground())
+            .toolbarVisibility(.hidden, for: .navigationBar)
         }
     }
 
-    private func step(_ n: Int, _ s: String) -> some View {
-        HStack(alignment: .top, spacing: 10) {
-            Text("\(n)").font(.footnote.bold()).frame(width: 22, height: 22).background(Color.accentColor.opacity(0.18), in: Circle())
-            Text(s).font(.subheadline)
+    private func limitCard(icon: String, tint: Color?, title: String, steps: [String], button: String, url: String) -> some View {
+        VStack(alignment: .leading, spacing: 14) {
+            HStack(spacing: 12) {
+                IconTile(systemName: icon, size: 36, tint: tint)
+                Text(title).font(.headline)
+            }
+            ForEach(Array(steps.enumerated()), id: \.offset) { i, s in
+                HStack(alignment: .top, spacing: 10) {
+                    Text("\(i + 1)").font(.caption.bold()).foregroundStyle(appearance.accentText)
+                        .frame(width: 24, height: 24).background(appearance.accentColor.opacity(0.16), in: Circle())
+                    Text(s).font(.subheadline).fixedSize(horizontal: false, vertical: true)
+                }
+            }
+            Button { openURL(URL(string: url)!) } label: { Label(button, systemImage: "arrow.up.right") }
+                .buttonStyle(SecondaryButtonStyle())
         }
+        .card()
     }
 }

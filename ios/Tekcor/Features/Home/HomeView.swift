@@ -15,6 +15,12 @@ struct HomeView: View {
         NavigationStack(path: $path) {
             List {
                 Section {
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text(greeting).font(.subheadline.weight(.semibold)).foregroundStyle(.secondary)
+                        Text("What shall we make?").font(.system(.title, design: .rounded, weight: .bold))
+                    }
+                    .listRowBackground(Color.clear)
+                    .listRowInsets(EdgeInsets(top: 0, leading: 4, bottom: 6, trailing: 4))
                     FuelGauge(spent: model.spentThisMonth, cap: model.settings.monthlyCapUsd)
                         .listRowBackground(Color.clear)
                         .listRowInsets(EdgeInsets(top: 0, leading: 4, bottom: 4, trailing: 4))
@@ -25,19 +31,26 @@ struct HomeView: View {
                 let pinned = model.projects.visible.filter(\.pinned)
                 let recent = model.projects.visible.filter { !$0.pinned }
                 if !pinned.isEmpty {
-                    Section("Pinned") { ForEach(pinned) { row($0) } }
+                    Section { ForEach(pinned) { row($0) } } header: { sectionHeader("Pinned", "pin.fill") }
                 }
-                Section(pinned.isEmpty ? "Projects" : "Recent") {
+                Section {
                     if recent.isEmpty && pinned.isEmpty {
-                        Text("No projects yet. Describe one above to start.")
-                            .foregroundStyle(.secondary).font(.subheadline)
+                        HStack(spacing: 12) {
+                            IconTile(systemName: "sparkles", size: 40)
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text("No projects yet").font(.headline)
+                                Text("Describe one above to start.").font(.subheadline).foregroundStyle(.secondary)
+                            }
+                        }
+                        .padding(.vertical, 6)
                     }
                     ForEach(recent) { row($0) }
-                }
+                } header: { sectionHeader(pinned.isEmpty ? "Projects" : "Recent", "square.stack.3d.up.fill") }
             }
             .listStyle(.insetGrouped)
-            .themedBackground()
             .scrollDismissesKeyboard(.interactively)
+            .background(GlowBackground())
+            .scrollContentBackground(.hidden)
             .navigationTitle("tekcor")
             .navigationDestination(for: Project.self) { WorkspaceView(project: $0) }
             .alert("Rename project", isPresented: Binding(get: { renaming != nil }, set: { if !$0 { renaming = nil } })) {
@@ -66,18 +79,31 @@ struct HomeView: View {
                         if creating { ProgressView().tint(appearance.onAccent) }
                         else { Image(systemName: "arrow.up").font(.system(size: 17, weight: .bold)) }
                     }
-                    .foregroundStyle(appearance.onAccent)
+                    .foregroundStyle(canMake ? appearance.onAccent : Color.secondary)
                     .frame(width: 44, height: 44)
-                    .background(appearance.accentColor.opacity(canMake ? 1 : 0.35), in: Circle())
+                    .background(Circle().fill(canMake ? AnyShapeStyle(appearance.accentGradient) : AnyShapeStyle(Color(uiColor: .tertiarySystemFill))))
+                    .shadow(color: canMake ? appearance.accentColor.opacity(0.4) : .clear, radius: 8, y: 3)
                 }
                 .buttonStyle(.plain)
                 .disabled(!canMake)
                 .accessibilityLabel("Make it")
             }
         }
-        .padding(16)
-        .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 26, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: 26, style: .continuous).strokeBorder(Color.primary.opacity(0.06)))
+        .padding(18)
+        .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 28, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: 28, style: .continuous).strokeBorder(appearance.accentColor.opacity(0.25), lineWidth: 1))
+        .shadow(color: .black.opacity(0.08), radius: 16, y: 6)
+    }
+
+    private var greeting: String {
+        let h = Calendar.current.component(.hour, from: Date())
+        let first = model.user?.name?.split(separator: " ").first.map(String.init) ?? model.user?.login
+        let base = h < 12 ? "Good morning" : h < 18 ? "Good afternoon" : "Good evening"
+        return first.map { "\(base), \($0)" } ?? base
+    }
+
+    private func sectionHeader(_ title: String, _ icon: String) -> some View {
+        Label(title, systemImage: icon).font(.footnote.weight(.semibold)).foregroundStyle(.secondary).textCase(nil)
     }
 
     private var canMake: Bool { !prompt.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && !creating }
@@ -152,7 +178,7 @@ struct ModePill: View {
                         .padding(.horizontal, 14)
                         .frame(minHeight: 36)
                         .foregroundStyle(mode == m ? appearance.onAccent : .primary)
-                        .background(mode == m ? appearance.accentColor : Color.clear, in: Capsule())
+                        .background(Capsule().fill(mode == m ? AnyShapeStyle(appearance.accentGradient) : AnyShapeStyle(Color.clear)))
                 }
                 .buttonStyle(.plain)
             }
@@ -169,11 +195,18 @@ struct ProjectBadge: View {
     var name: String
     @Environment(Appearance.self) private var appearance
 
+    /// Each project gets its own steady colour, picked from its name.
+    private var tint: Color {
+        let colors: [Color] = [.pink, .orange, .yellow, .green, .teal, .blue, .indigo, .purple]
+        let n = name.unicodeScalars.reduce(0) { ($0 &* 31 &+ Int($1.value)) & 0xFFFF }
+        return colors[n % colors.count]
+    }
+
     var body: some View {
         Text(String(name.prefix(1)).uppercased())
-            .font(.headline)
-            .foregroundStyle(appearance.accentColor)
-            .frame(width: 40, height: 40)
-            .background(appearance.accentColor.opacity(0.16), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+            .font(.system(.headline, design: .rounded, weight: .bold))
+            .foregroundStyle(.white)
+            .frame(width: 42, height: 42)
+            .background(tint.gradient, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
     }
 }
