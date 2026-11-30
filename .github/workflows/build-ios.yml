@@ -1,0 +1,189 @@
+name: Build iOS
+
+# Build step 1: the app itself.
+#
+# Gives you two things on every build:
+#   1. An unsigned .ipa to sign in your signing app (also attached to a GitHub Release,
+#      because workflow download links expire after 90 days).
+#   2. Pictures of every main screen in Light and Dark, taken on a simulator, so the
+#      screens are checked before a build is handed over.
+#
+# No secrets are used anywhere in this workflow. Pushes with [skip ci] are skipped by GitHub.
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main, build-step-1]
+    paths:
+      - "ios/**"
+      - ".github/workflows/build-ios.yml"
+
+# Rule 49: read-only by default. The one job that publishes the download link raises
+# contents: write for itself, and nothing else.
+permissions:
+  contents: read
+
+concurrency:
+  group: build-ios-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  ipa:
+    name: Unsigned .ipa
+    runs-on: macos-26
+    timeout-minutes: 45
+    permissions:
+      contents: write # only to attach this build's .ipa to a GitHub Release
+    env:
+      XCODE_VERSION: "26.6"
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Select Xcode
+        run: bash ios/ci/select-xcode.sh
+
+      - name: Generate the Xcode project
+        working-directory: ios
+        run: |
+          brew install xcodegen
+          xcodegen generate
+
+      - name: Archive without signing
+        working-directory: ios
+        run: |
+          mkdir -p build
+          set -o pipefail
+          xcodebuild -project Tekcor.xcodeproj -scheme Tekcor \
+            -destination 'generic/platform=iOS' \
+            -configuration Release \
+            -archivePath build/Tekcor.xcarchive \
+            archive \
+            CURRENT_PROJECT_VERSION="${{ github.run_number }}" \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" \
+            2>&1 | tee build/archive.log
+          APP=build/Tekcor.xcarchive/Products/Applications/Tekcor.app
+          if [ ! -d "$APP" ]; then
+            echo "The archive did not produce Tekcor.app. Errors:"
+            grep -B2 -A6 "error:" build/archive.log | head -200
+            exit 1
+          fi
+
+      - name: Package the .ipa
+        working-directory: ios
+        run: |
+          APP=build/Tekcor.xcarchive/Products/Applications/Tekcor.app
+          VERSION=$(/usr/libexec/PlistBuddy -c "Print CFBundleShortVersionString" "$APP/Info.plist")
+          BUILD=$(/usr/libexec/PlistBuddy -c "Print CFBundleVersion" "$APP/Info.plist")
+          NAME="tekcor-${VERSION}-build${BUILD}-unsigned.ipa"
+          mkdir -p build/Payload
+          cp -R "$APP" build/Payload/
+          (cd build && zip -qry "$NAME" Payload)
+          ls -lh "build/$NAME"
+          echo "IPA_NAME=$NAME" >> "$GITHUB_ENV"
+          echo "IPA_VERSION=$VERSION" >> "$GITHUB_ENV"
+
+      - name: Keep the .ipa as a workflow download
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: tekcor-ipa
+          path: ios/build/${{ env.IPA_NAME }}
+          retention-days: 90
+          if-no-files-found: error
+
+      - name: Attach the .ipa to a GitHub Release
+        working-directory: ios
+        run: |
+          TAG="build-${GITHUB_RUN_NUMBER}"
+          NOTES="Unsigned tekcor build ${GITHUB_RUN_NUMBER} from ${GITHUB_REF_NAME} (${GITHUB_SHA::7}).
+          Sign this .ipa in your signing app before installing it."
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" "build/${IPA_NAME}" --clobber
+          else
+            gh release create "$TAG" "build/${IPA_NAME}" \
+              --title "tekcor build ${GITHUB_RUN_NUMBER}" \
+              --notes "$NOTES"
+          fi
+          echo "### Download" >> "$GITHUB_STEP_SUMMARY"
+          echo "https://github.com/${GITHUB_REPOSITORY}/releases/download/${TAG}/${IPA_NAME}" >> "$GITHUB_STEP_SUMMARY"
+
+  screens:
+    name: Every screen, Light and Dark
+    runs-on: macos-26
+    timeout-minutes: 60
+    env:
+      XCODE_VERSION: "26.6"
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Select Xcode
+        run: bash ios/ci/select-xcode.sh
+
+      - name: Generate the Xcode project
+        working-directory: ios
+        run: |
+          brew install xcodegen
+          xcodegen generate
+
+      - name: Boot a simulator
+        working-directory: ios
+        run: |
+          UDID="$(python3 ci/pick-simulator.py)"
+          echo "UDID=$UDID" >> "$GITHUB_ENV"
+          xcrun simctl boot "$UDID" || true
+          xcrun simctl bootstatus "$UDID" -b
+          xcrun simctl status_bar "$UDID" override \
+            --time "9:41" --batteryState charged --batteryLevel 100 \
+            --wifiBars 3 --cellularBars 4 || true
+
+      - name: Run the screenshot tests
+        working-directory: ios
+        run: |
+          mkdir -p build
+          # Simulator builds sign themselves ad hoc, so signing stays on here: a UI test
+          # runner that isn't signed won't install on the simulator.
+          xcodebuild test \
+            -project Tekcor.xcodeproj -scheme Tekcor \
+            -destination "platform=iOS Simulator,id=${UDID}" \
+            -resultBundlePath build/Screens.xcresult \
+            -configuration Debug \
+            > build/test.log 2>&1 || true
+          grep -E "Test Case|error:|\*\* TEST" build/test.log | tail -60
+          if ! grep -q "TEST SUCCEEDED" build/test.log; then
+            echo "The screenshot tests did not pass. Last part of the log:"
+            tail -80 build/test.log
+            exit 1
+          fi
+
+      - name: Collect the screenshots
+        working-directory: ios
+        run: |
+          mkdir -p shots
+          xcrun xcresulttool export attachments \
+            --path build/Screens.xcresult \
+            --output-path shots/raw
+          python3 ci/collect-shots.py shots/raw shots
+
+      - name: Contact sheets
+        working-directory: ios
+        run: |
+          python3 -m pip install --quiet --break-system-packages pillow \
+            || python3 -m pip install --quiet pillow \
+            || echo "Pillow could not be installed; the contact sheets are skipped."
+          python3 ci/contact-sheets.py shots || true
+
+      - name: Keep the screenshots
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: screenshots
+          path: ios/shots
+          retention-days: 30
+
+      - name: Also keep the test log when something went wrong
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: screenshot-test-log
+          path: ios/build/test.log
+          retention-days: 14

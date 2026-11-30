@@ -1,0 +1,17 @@
+.DS_Store
+
+# XcodeGen writes the project and the Info.plist; both are generated in CI and locally.
+ios/Tekcor.xcodeproj/
+ios/TekcorInfo.plist
+
+# Build output and test bundles
+ios/build/
+ios/*.xcresult
+ios/DerivedData/
+ios/shots/
+xcuserdata/
+*.xcuserstate
+
+# SwiftPM
+.build/
+.swiftpm/
