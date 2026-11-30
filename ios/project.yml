@@ -95,28 +95,8 @@ schemes:
     build:
       targets:
         Tekcor: all
-        TekcorWidgets:
-    type: app-extension
-    platform: iOS
-    sources:
-      - path: TekcorWidgets
-      - path: Shared
-    info:
-      path: TekcorWidgets/Info.plist
-      properties:
-        CFBundleDisplayName: tekcor
-        CFBundleShortVersionString: $(MARKETING_VERSION)
-        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
-        NSExtension:
-          NSExtensionPointIdentifier: com.apple.widgetkit-extension
-    settings:
-      base:
-        PRODUCT_BUNDLE_IDENTIFIER: com.tekcor.app.widgets
-        PRODUCT_NAME: TekcorWidgets
-        TARGETED_DEVICE_FAMILY: "1"
-        SWIFT_STRICT_CONCURRENCY: minimal
-        SKIP_INSTALL: YES
-  TekcorUITests: [test]
+        TekcorWidgets: all
+        TekcorUITests: [test]
     test:
       targets:
         - TekcorUITests
