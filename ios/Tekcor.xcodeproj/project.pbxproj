@@ -1,0 +1,566 @@
+// !$*UTF8*$!
+{
+	archiveVersion = 1;
+	classes = {
+	};
+	objectVersion = 77;
+	objects = {
+
+/* Begin PBXBuildFile section */
+		032DFDDF14AB057965EAA0F6 /* Keychain.swift in Sources */ = {isa = PBXBuildFile; fileRef = EA046B31E3AC9C90F445CFFF /* Keychain.swift */; };
+		26052391DF6C6FF8C0C9C25C /* WorkspaceView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 153495FE68B5F784B0F81561 /* WorkspaceView.swift */; };
+		3707FA7EA74A73D56E8A5A7D /* Models.swift in Sources */ = {isa = PBXBuildFile; fileRef = F618E6A6FC7DDB6A43CE2AFA /* Models.swift */; };
+		419B509C48C882F4D1C0DDD0 /* SettingsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5752CC33586174CB8297DF45 /* SettingsView.swift */; };
+		4B53813C3600F9284EC9BF57 /* LimitsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 243B416101717E3922E12B3E /* LimitsView.swift */; };
+		4E5C623211AECEFDD1763961 /* DemoData.swift in Sources */ = {isa = PBXBuildFile; fileRef = 52D16A4FF028C1FDB77FBD38 /* DemoData.swift */; };
+		4EA983F859C4EBF0F764F0E0 /* HomeView.swift in Sources */ = {isa = PBXBuildFile; fileRef = C513D39FF968045C9C053700 /* HomeView.swift */; };
+		5077B621AF1FB993F18526A0 /* Support.swift in Sources */ = {isa = PBXBuildFile; fileRef = CADCA0899D510D9117B2891C /* Support.swift */; };
+		5E121FAD67F0468E5E4C415E /* AccentPicker.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9D9571570C245607690A718E /* AccentPicker.swift */; };
+		7EF756BC227D449D3C109260 /* CapView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A8A91BC49DFB81375AA5FD42 /* CapView.swift */; };
+		817C4900BE7CFB31F2DF4BE2 /* GitHubAuth.swift in Sources */ = {isa = PBXBuildFile; fileRef = 46C92FAEA5A3F8006DDE027C /* GitHubAuth.swift */; };
+		84633D8BFE39792C6849CFCD /* FuelGauge.swift in Sources */ = {isa = PBXBuildFile; fileRef = C2B533584D35C1D49B8F1172 /* FuelGauge.swift */; };
+		941BF380791A295F73E7F3F6 /* AppModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = 65853836018B72EEA17019AD /* AppModel.swift */; };
+		BAE3E546557BE5A45C904B32 /* LaunchOptions.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2C5C03C6483C9586608CD0FE /* LaunchOptions.swift */; };
+		CE5665133C5A7B0077D3287A /* GitHubAPI.swift in Sources */ = {isa = PBXBuildFile; fileRef = B25BE7D3BAD3DAB935698798 /* GitHubAPI.swift */; };
+		D517BA210B5025E20D734C9A /* ScreenshotTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = D1CD64F7FBCDA69C95EB6327 /* ScreenshotTests.swift */; };
+		D77169C5CD4CC89440707332 /* Theme.swift in Sources */ = {isa = PBXBuildFile; fileRef = BCBFADC3E70D49A355FF65F5 /* Theme.swift */; };
+		E1E40C7504EFF6BBF248C739 /* TekcorApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1C09119BF250298A69669241 /* TekcorApp.swift */; };
+		E9F7AE8F75D1D696CD35D3D9 /* KeysViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = 08B528AF95C95E8DC8A40AD8 /* KeysViews.swift */; };
+		EBF005BAE281854353FF38BC /* SignInView.swift in Sources */ = {isa = PBXBuildFile; fileRef = BA2755F08B7068A6F540CED7 /* SignInView.swift */; };
+		F154D6DBB6BA0D30BB575F7B /* SigningProfile.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7A9F71E48542B072FB813DB5 /* SigningProfile.swift */; };
+		F384BD753F78E21A91306C6C /* KeyCheck.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4322765F3B64B210FCF143BB /* KeyCheck.swift */; };
+		FC0CE10910BAF471237C45E2 /* TekcorData.swift in Sources */ = {isa = PBXBuildFile; fileRef = 426E16CF2D91F38A178DA104 /* TekcorData.swift */; };
+/* End PBXBuildFile section */
+
+/* Begin PBXContainerItemProxy section */
+		C669B83AE947DF755A1AC0D1 /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = 050183B9E769C1A7E9CFA953 /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = 877FAE6E4234D8A37E1DCF3A;
+			remoteInfo = Tekcor;
+		};
+/* End PBXContainerItemProxy section */
+
+/* Begin PBXFileReference section */
+		08B528AF95C95E8DC8A40AD8 /* KeysViews.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = KeysViews.swift; sourceTree = "<group>"; };
+		153495FE68B5F784B0F81561 /* WorkspaceView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WorkspaceView.swift; sourceTree = "<group>"; };
+		1C09119BF250298A69669241 /* TekcorApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TekcorApp.swift; sourceTree = "<group>"; };
+		243B416101717E3922E12B3E /* LimitsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LimitsView.swift; sourceTree = "<group>"; };
+		2C5C03C6483C9586608CD0FE /* LaunchOptions.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LaunchOptions.swift; sourceTree = "<group>"; };
+		426E16CF2D91F38A178DA104 /* TekcorData.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TekcorData.swift; sourceTree = "<group>"; };
+		4322765F3B64B210FCF143BB /* KeyCheck.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = KeyCheck.swift; sourceTree = "<group>"; };
+		46C92FAEA5A3F8006DDE027C /* GitHubAuth.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GitHubAuth.swift; sourceTree = "<group>"; };
+		52D16A4FF028C1FDB77FBD38 /* DemoData.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DemoData.swift; sourceTree = "<group>"; };
+		5752CC33586174CB8297DF45 /* SettingsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SettingsView.swift; sourceTree = "<group>"; };
+		63BA6859703FCFB80C427BEB /* Tekcor.app */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.application; path = Tekcor.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		65853836018B72EEA17019AD /* AppModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppModel.swift; sourceTree = "<group>"; };
+		7A9F71E48542B072FB813DB5 /* SigningProfile.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SigningProfile.swift; sourceTree = "<group>"; };
+		9D9571570C245607690A718E /* AccentPicker.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AccentPicker.swift; sourceTree = "<group>"; };
+		A8A91BC49DFB81375AA5FD42 /* CapView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CapView.swift; sourceTree = "<group>"; };
+		B25BE7D3BAD3DAB935698798 /* GitHubAPI.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GitHubAPI.swift; sourceTree = "<group>"; };
+		B9ECC97F58B273CE881CF9F0 /* TekcorUITests.xctest */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.cfbundle; path = TekcorUITests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
+		BA2755F08B7068A6F540CED7 /* SignInView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SignInView.swift; sourceTree = "<group>"; };
+		BCBFADC3E70D49A355FF65F5 /* Theme.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Theme.swift; sourceTree = "<group>"; };
+		C2B533584D35C1D49B8F1172 /* FuelGauge.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FuelGauge.swift; sourceTree = "<group>"; };
+		C513D39FF968045C9C053700 /* HomeView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HomeView.swift; sourceTree = "<group>"; };
+		CADCA0899D510D9117B2891C /* Support.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Support.swift; sourceTree = "<group>"; };
+		D1CD64F7FBCDA69C95EB6327 /* ScreenshotTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ScreenshotTests.swift; sourceTree = "<group>"; };
+		EA046B31E3AC9C90F445CFFF /* Keychain.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Keychain.swift; sourceTree = "<group>"; };
+		F618E6A6FC7DDB6A43CE2AFA /* Models.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Models.swift; sourceTree = "<group>"; };
+/* End PBXFileReference section */
+
+/* Begin PBXGroup section */
+		1E521C64F20000084695BE1F /* Features */ = {
+			isa = PBXGroup;
+			children = (
+				F6A2D8118A52E9F4A00598B1 /* Home */,
+				2C97590D6CF5D6F88A86126A /* Onboarding */,
+				66B30CF329412D5D40C5ABF6 /* Settings */,
+				38D654D27993B4C5774658D6 /* Workspace */,
+			);
+			path = Features;
+			sourceTree = "<group>";
+		};
+		26AB15CA1C5EFD2AD2D7C730 /* TekcorUITests */ = {
+			isa = PBXGroup;
+			children = (
+				D1CD64F7FBCDA69C95EB6327 /* ScreenshotTests.swift */,
+			);
+			path = TekcorUITests;
+			sourceTree = "<group>";
+		};
+		27F13323CBFF4F377715DCC1 /* Products */ = {
+			isa = PBXGroup;
+			children = (
+				63BA6859703FCFB80C427BEB /* Tekcor.app */,
+				B9ECC97F58B273CE881CF9F0 /* TekcorUITests.xctest */,
+			);
+			name = Products;
+			sourceTree = "<group>";
+		};
+		2C97590D6CF5D6F88A86126A /* Onboarding */ = {
+			isa = PBXGroup;
+			children = (
+				A8A91BC49DFB81375AA5FD42 /* CapView.swift */,
+				08B528AF95C95E8DC8A40AD8 /* KeysViews.swift */,
+				243B416101717E3922E12B3E /* LimitsView.swift */,
+				BA2755F08B7068A6F540CED7 /* SignInView.swift */,
+			);
+			path = Onboarding;
+			sourceTree = "<group>";
+		};
+		38D654D27993B4C5774658D6 /* Workspace */ = {
+			isa = PBXGroup;
+			children = (
+				153495FE68B5F784B0F81561 /* WorkspaceView.swift */,
+			);
+			path = Workspace;
+			sourceTree = "<group>";
+		};
+		58FE4B4F8DFE237ECACBDEA7 /* Services */ = {
+			isa = PBXGroup;
+			children = (
+				B25BE7D3BAD3DAB935698798 /* GitHubAPI.swift */,
+				46C92FAEA5A3F8006DDE027C /* GitHubAuth.swift */,
+				EA046B31E3AC9C90F445CFFF /* Keychain.swift */,
+				4322765F3B64B210FCF143BB /* KeyCheck.swift */,
+				7A9F71E48542B072FB813DB5 /* SigningProfile.swift */,
+				CADCA0899D510D9117B2891C /* Support.swift */,
+				426E16CF2D91F38A178DA104 /* TekcorData.swift */,
+			);
+			path = Services;
+			sourceTree = "<group>";
+		};
+		599005D79F6A4128AE6AEBE8 = {
+			isa = PBXGroup;
+			children = (
+				F166AEE2D9F9196AA4E5A0C1 /* Tekcor */,
+				26AB15CA1C5EFD2AD2D7C730 /* TekcorUITests */,
+				27F13323CBFF4F377715DCC1 /* Products */,
+			);
+			sourceTree = "<group>";
+		};
+		66228DB7B495C9143E399031 /* App */ = {
+			isa = PBXGroup;
+			children = (
+				65853836018B72EEA17019AD /* AppModel.swift */,
+				52D16A4FF028C1FDB77FBD38 /* DemoData.swift */,
+				2C5C03C6483C9586608CD0FE /* LaunchOptions.swift */,
+				1C09119BF250298A69669241 /* TekcorApp.swift */,
+			);
+			path = App;
+			sourceTree = "<group>";
+		};
+		66B30CF329412D5D40C5ABF6 /* Settings */ = {
+			isa = PBXGroup;
+			children = (
+				5752CC33586174CB8297DF45 /* SettingsView.swift */,
+			);
+			path = Settings;
+			sourceTree = "<group>";
+		};
+		6AA8237717CA8A19FAEDDF3C /* Design */ = {
+			isa = PBXGroup;
+			children = (
+				9D9571570C245607690A718E /* AccentPicker.swift */,
+				C2B533584D35C1D49B8F1172 /* FuelGauge.swift */,
+				BCBFADC3E70D49A355FF65F5 /* Theme.swift */,
+			);
+			path = Design;
+			sourceTree = "<group>";
+		};
+		B720DBCC39B9D15C5841A143 /* Model */ = {
+			isa = PBXGroup;
+			children = (
+				F618E6A6FC7DDB6A43CE2AFA /* Models.swift */,
+			);
+			path = Model;
+			sourceTree = "<group>";
+		};
+		F166AEE2D9F9196AA4E5A0C1 /* Tekcor */ = {
+			isa = PBXGroup;
+			children = (
+				66228DB7B495C9143E399031 /* App */,
+				6AA8237717CA8A19FAEDDF3C /* Design */,
+				1E521C64F20000084695BE1F /* Features */,
+				B720DBCC39B9D15C5841A143 /* Model */,
+				58FE4B4F8DFE237ECACBDEA7 /* Services */,
+			);
+			path = Tekcor;
+			sourceTree = "<group>";
+		};
+		F6A2D8118A52E9F4A00598B1 /* Home */ = {
+			isa = PBXGroup;
+			children = (
+				C513D39FF968045C9C053700 /* HomeView.swift */,
+			);
+			path = Home;
+			sourceTree = "<group>";
+		};
+/* End PBXGroup section */
+
+/* Begin PBXNativeTarget section */
+		0C5B430CF8100E6BACF04FDA /* TekcorUITests */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 92E09ED4B156E00450FB18AF /* Build configuration list for PBXNativeTarget "TekcorUITests" */;
+			buildPhases = (
+				B3601F40FC99D42082A32781 /* Sources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+				3F3E24950CEC2AC9FE110B59 /* PBXTargetDependency */,
+			);
+			name = TekcorUITests;
+			packageProductDependencies = (
+			);
+			productName = TekcorUITests;
+			productReference = B9ECC97F58B273CE881CF9F0 /* TekcorUITests.xctest */;
+			productType = "com.apple.product-type.bundle.ui-testing";
+		};
+		877FAE6E4234D8A37E1DCF3A /* Tekcor */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = A0B18459A2ABAF33079054D9 /* Build configuration list for PBXNativeTarget "Tekcor" */;
+			buildPhases = (
+				E34C281BB643DF3F93A03AB8 /* Sources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			name = Tekcor;
+			packageProductDependencies = (
+			);
+			productName = Tekcor;
+			productReference = 63BA6859703FCFB80C427BEB /* Tekcor.app */;
+			productType = "com.apple.product-type.application";
+		};
+/* End PBXNativeTarget section */
+
+/* Begin PBXProject section */
+		050183B9E769C1A7E9CFA953 /* Project object */ = {
+			isa = PBXProject;
+			attributes = {
+				BuildIndependentTargetsInParallel = YES;
+				LastUpgradeCheck = 1600;
+				TargetAttributes = {
+					0C5B430CF8100E6BACF04FDA = {
+						TestTargetID = 877FAE6E4234D8A37E1DCF3A;
+					};
+					877FAE6E4234D8A37E1DCF3A = {
+						DevelopmentTeam = "";
+						ProvisioningStyle = Automatic;
+					};
+				};
+			};
+			buildConfigurationList = 682DBE9BF948E0F2FA3BB4A8 /* Build configuration list for PBXProject "Tekcor" */;
+			developmentRegion = en;
+			hasScannedForEncodings = 0;
+			knownRegions = (
+				Base,
+				en,
+			);
+			mainGroup = 599005D79F6A4128AE6AEBE8;
+			minimizedProjectReferenceProxies = 1;
+			preferredProjectObjectVersion = 77;
+			productRefGroup = 27F13323CBFF4F377715DCC1 /* Products */;
+			projectDirPath = "";
+			projectRoot = "";
+			targets = (
+				877FAE6E4234D8A37E1DCF3A /* Tekcor */,
+				0C5B430CF8100E6BACF04FDA /* TekcorUITests */,
+			);
+		};
+/* End PBXProject section */
+
+/* Begin PBXSourcesBuildPhase section */
+		B3601F40FC99D42082A32781 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				D517BA210B5025E20D734C9A /* ScreenshotTests.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		E34C281BB643DF3F93A03AB8 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				5E121FAD67F0468E5E4C415E /* AccentPicker.swift in Sources */,
+				941BF380791A295F73E7F3F6 /* AppModel.swift in Sources */,
+				7EF756BC227D449D3C109260 /* CapView.swift in Sources */,
+				4E5C623211AECEFDD1763961 /* DemoData.swift in Sources */,
+				84633D8BFE39792C6849CFCD /* FuelGauge.swift in Sources */,
+				CE5665133C5A7B0077D3287A /* GitHubAPI.swift in Sources */,
+				817C4900BE7CFB31F2DF4BE2 /* GitHubAuth.swift in Sources */,
+				4EA983F859C4EBF0F764F0E0 /* HomeView.swift in Sources */,
+				F384BD753F78E21A91306C6C /* KeyCheck.swift in Sources */,
+				032DFDDF14AB057965EAA0F6 /* Keychain.swift in Sources */,
+				E9F7AE8F75D1D696CD35D3D9 /* KeysViews.swift in Sources */,
+				BAE3E546557BE5A45C904B32 /* LaunchOptions.swift in Sources */,
+				4B53813C3600F9284EC9BF57 /* LimitsView.swift in Sources */,
+				3707FA7EA74A73D56E8A5A7D /* Models.swift in Sources */,
+				419B509C48C882F4D1C0DDD0 /* SettingsView.swift in Sources */,
+				EBF005BAE281854353FF38BC /* SignInView.swift in Sources */,
+				F154D6DBB6BA0D30BB575F7B /* SigningProfile.swift in Sources */,
+				5077B621AF1FB993F18526A0 /* Support.swift in Sources */,
+				E1E40C7504EFF6BBF248C739 /* TekcorApp.swift in Sources */,
+				FC0CE10910BAF471237C45E2 /* TekcorData.swift in Sources */,
+				D77169C5CD4CC89440707332 /* Theme.swift in Sources */,
+				26052391DF6C6FF8C0C9C25C /* WorkspaceView.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXSourcesBuildPhase section */
+
+/* Begin PBXTargetDependency section */
+		3F3E24950CEC2AC9FE110B59 /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = 877FAE6E4234D8A37E1DCF3A /* Tekcor */;
+			targetProxy = C669B83AE947DF755A1AC0D1 /* PBXContainerItemProxy */;
+		};
+/* End PBXTargetDependency section */
+
+/* Begin XCBuildConfiguration section */
+		17C62EF08E7B45D5C73198B0 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				CLANG_ANALYZER_NONNULL = YES;
+				CLANG_ANALYZER_NUMBER_OBJECT_CONVERSION = YES_AGGRESSIVE;
+				CLANG_CXX_LANGUAGE_STANDARD = "gnu++14";
+				CLANG_CXX_LIBRARY = "libc++";
+				CLANG_ENABLE_MODULES = YES;
+				CLANG_ENABLE_OBJC_ARC = YES;
+				CLANG_ENABLE_OBJC_WEAK = YES;
+				CLANG_WARN_BLOCK_CAPTURE_AUTORELEASING = YES;
+				CLANG_WARN_BOOL_CONVERSION = YES;
+				CLANG_WARN_COMMA = YES;
+				CLANG_WARN_CONSTANT_CONVERSION = YES;
+				CLANG_WARN_DEPRECATED_OBJC_IMPLEMENTATIONS = YES;
+				CLANG_WARN_DIRECT_OBJC_ISA_USAGE = YES_ERROR;
+				CLANG_WARN_DOCUMENTATION_COMMENTS = YES;
+				CLANG_WARN_EMPTY_BODY = YES;
+				CLANG_WARN_ENUM_CONVERSION = YES;
+				CLANG_WARN_INFINITE_RECURSION = YES;
+				CLANG_WARN_INT_CONVERSION = YES;
+				CLANG_WARN_NON_LITERAL_NULL_CONVERSION = YES;
+				CLANG_WARN_OBJC_IMPLICIT_RETAIN_SELF = YES;
+				CLANG_WARN_OBJC_LITERAL_CONVERSION = YES;
+				CLANG_WARN_OBJC_ROOT_CLASS = YES_ERROR;
+				CLANG_WARN_QUOTED_INCLUDE_IN_FRAMEWORK_HEADER = YES;
+				CLANG_WARN_RANGE_LOOP_ANALYSIS = YES;
+				CLANG_WARN_STRICT_PROTOTYPES = YES;
+				CLANG_WARN_SUSPICIOUS_MOVE = YES;
+				CLANG_WARN_UNGUARDED_AVAILABILITY = YES_AGGRESSIVE;
+				CLANG_WARN_UNREACHABLE_CODE = YES;
+				CLANG_WARN__DUPLICATE_METHOD_MATCH = YES;
+				COPY_PHASE_STRIP = NO;
+				CURRENT_PROJECT_VERSION = 1;
+				DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym";
+				ENABLE_NS_ASSERTIONS = NO;
+				ENABLE_STRICT_OBJC_MSGSEND = YES;
+				ENABLE_USER_SCRIPT_SANDBOXING = YES;
+				GCC_C_LANGUAGE_STANDARD = gnu11;
+				GCC_NO_COMMON_BLOCKS = YES;
+				GCC_WARN_64_TO_32_BIT_CONVERSION = YES;
+				GCC_WARN_ABOUT_RETURN_TYPE = YES_ERROR;
+				GCC_WARN_UNDECLARED_SELECTOR = YES;
+				GCC_WARN_UNINITIALIZED_AUTOS = YES_AGGRESSIVE;
+				GCC_WARN_UNUSED_FUNCTION = YES;
+				GCC_WARN_UNUSED_VARIABLE = YES;
+				IPHONEOS_DEPLOYMENT_TARGET = 26.0;
+				MARKETING_VERSION = 1.0;
+				MTL_ENABLE_DEBUG_INFO = NO;
+				MTL_FAST_MATH = YES;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SDKROOT = iphoneos;
+				SWIFT_COMPILATION_MODE = wholemodule;
+				SWIFT_OPTIMIZATION_LEVEL = "-O";
+				SWIFT_STRICT_CONCURRENCY = minimal;
+				SWIFT_TREAT_WARNINGS_AS_ERRORS = NO;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = 1;
+			};
+			name = Release;
+		};
+		1B1CF8F641C1B5BCC381DCE8 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				CLANG_ANALYZER_NONNULL = YES;
+				CLANG_ANALYZER_NUMBER_OBJECT_CONVERSION = YES_AGGRESSIVE;
+				CLANG_CXX_LANGUAGE_STANDARD = "gnu++14";
+				CLANG_CXX_LIBRARY = "libc++";
+				CLANG_ENABLE_MODULES = YES;
+				CLANG_ENABLE_OBJC_ARC = YES;
+				CLANG_ENABLE_OBJC_WEAK = YES;
+				CLANG_WARN_BLOCK_CAPTURE_AUTORELEASING = YES;
+				CLANG_WARN_BOOL_CONVERSION = YES;
+				CLANG_WARN_COMMA = YES;
+				CLANG_WARN_CONSTANT_CONVERSION = YES;
+				CLANG_WARN_DEPRECATED_OBJC_IMPLEMENTATIONS = YES;
+				CLANG_WARN_DIRECT_OBJC_ISA_USAGE = YES_ERROR;
+				CLANG_WARN_DOCUMENTATION_COMMENTS = YES;
+				CLANG_WARN_EMPTY_BODY = YES;
+				CLANG_WARN_ENUM_CONVERSION = YES;
+				CLANG_WARN_INFINITE_RECURSION = YES;
+				CLANG_WARN_INT_CONVERSION = YES;
+				CLANG_WARN_NON_LITERAL_NULL_CONVERSION = YES;
+				CLANG_WARN_OBJC_IMPLICIT_RETAIN_SELF = YES;
+				CLANG_WARN_OBJC_LITERAL_CONVERSION = YES;
+				CLANG_WARN_OBJC_ROOT_CLASS = YES_ERROR;
+				CLANG_WARN_QUOTED_INCLUDE_IN_FRAMEWORK_HEADER = YES;
+				CLANG_WARN_RANGE_LOOP_ANALYSIS = YES;
+				CLANG_WARN_STRICT_PROTOTYPES = YES;
+				CLANG_WARN_SUSPICIOUS_MOVE = YES;
+				CLANG_WARN_UNGUARDED_AVAILABILITY = YES_AGGRESSIVE;
+				CLANG_WARN_UNREACHABLE_CODE = YES;
+				CLANG_WARN__DUPLICATE_METHOD_MATCH = YES;
+				COPY_PHASE_STRIP = NO;
+				CURRENT_PROJECT_VERSION = 1;
+				DEBUG_INFORMATION_FORMAT = dwarf;
+				ENABLE_STRICT_OBJC_MSGSEND = YES;
+				ENABLE_TESTABILITY = YES;
+				ENABLE_USER_SCRIPT_SANDBOXING = YES;
+				GCC_C_LANGUAGE_STANDARD = gnu11;
+				GCC_DYNAMIC_NO_PIC = NO;
+				GCC_NO_COMMON_BLOCKS = YES;
+				GCC_OPTIMIZATION_LEVEL = 0;
+				GCC_PREPROCESSOR_DEFINITIONS = (
+					"$(inherited)",
+					"DEBUG=1",
+				);
+				GCC_WARN_64_TO_32_BIT_CONVERSION = YES;
+				GCC_WARN_ABOUT_RETURN_TYPE = YES_ERROR;
+				GCC_WARN_UNDECLARED_SELECTOR = YES;
+				GCC_WARN_UNINITIALIZED_AUTOS = YES_AGGRESSIVE;
+				GCC_WARN_UNUSED_FUNCTION = YES;
+				GCC_WARN_UNUSED_VARIABLE = YES;
+				IPHONEOS_DEPLOYMENT_TARGET = 26.0;
+				MARKETING_VERSION = 1.0;
+				MTL_ENABLE_DEBUG_INFO = INCLUDE_SOURCE;
+				MTL_FAST_MATH = YES;
+				ONLY_ACTIVE_ARCH = YES;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SDKROOT = iphoneos;
+				SWIFT_ACTIVE_COMPILATION_CONDITIONS = DEBUG;
+				SWIFT_OPTIMIZATION_LEVEL = "-Onone";
+				SWIFT_STRICT_CONCURRENCY = minimal;
+				SWIFT_TREAT_WARNINGS_AS_ERRORS = NO;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = 1;
+			};
+			name = Debug;
+		};
+		340F24F70378950706D12160 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = "";
+				CODE_SIGN_IDENTITY = "iPhone Developer";
+				CODE_SIGN_STYLE = Automatic;
+				DEVELOPMENT_TEAM = "";
+				ENABLE_PREVIEWS = YES;
+				INFOPLIST_FILE = TekcorInfo.plist;
+				INFOPLIST_KEY_UIStatusBarStyle = "";
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = com.tekcor.new;
+				SDKROOT = iphoneos;
+				SUPPORTS_MAC_DESIGNED_FOR_IPHONE_IPAD = NO;
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Debug;
+		};
+		525B7283FB49E33201D1C845 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				BUNDLE_LOADER = "$(TEST_HOST)";
+				GENERATE_INFOPLIST_FILE = YES;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@loader_path/Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = com.tekcor.new.uitests;
+				SDKROOT = iphoneos;
+				TARGETED_DEVICE_FAMILY = "1,2";
+				TEST_TARGET_NAME = Tekcor;
+			};
+			name = Debug;
+		};
+		EBE4205A96D4CFCEBF2AD004 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = "";
+				CODE_SIGN_IDENTITY = "iPhone Developer";
+				CODE_SIGN_STYLE = Automatic;
+				DEVELOPMENT_TEAM = "";
+				ENABLE_PREVIEWS = YES;
+				INFOPLIST_FILE = TekcorInfo.plist;
+				INFOPLIST_KEY_UIStatusBarStyle = "";
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = com.tekcor.new;
+				SDKROOT = iphoneos;
+				SUPPORTS_MAC_DESIGNED_FOR_IPHONE_IPAD = NO;
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Release;
+		};
+		FC40CE2C4D87023CDB692450 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				BUNDLE_LOADER = "$(TEST_HOST)";
+				GENERATE_INFOPLIST_FILE = YES;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@loader_path/Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = com.tekcor.new.uitests;
+				SDKROOT = iphoneos;
+				TARGETED_DEVICE_FAMILY = "1,2";
+				TEST_TARGET_NAME = Tekcor;
+			};
+			name = Release;
+		};
+/* End XCBuildConfiguration section */
+
+/* Begin XCConfigurationList section */
+		682DBE9BF948E0F2FA3BB4A8 /* Build configuration list for PBXProject "Tekcor" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				1B1CF8F641C1B5BCC381DCE8 /* Debug */,
+				17C62EF08E7B45D5C73198B0 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Debug;
+		};
+		92E09ED4B156E00450FB18AF /* Build configuration list for PBXNativeTarget "TekcorUITests" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				525B7283FB49E33201D1C845 /* Debug */,
+				FC40CE2C4D87023CDB692450 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Debug;
+		};
+		A0B18459A2ABAF33079054D9 /* Build configuration list for PBXNativeTarget "Tekcor" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				340F24F70378950706D12160 /* Debug */,
+				EBE4205A96D4CFCEBF2AD004 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Debug;
+		};
+/* End XCConfigurationList section */
+	};
+	rootObject = 050183B9E769C1A7E9CFA953 /* Project object */;
+}
