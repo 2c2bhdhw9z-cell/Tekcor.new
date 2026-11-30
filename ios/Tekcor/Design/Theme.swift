@@ -67,7 +67,7 @@ enum Accent {
         RGB(r: 0.61, g: 0.32, b: 0.85),   // violet
     ]
 
-    static let defaultAccent = presets[0]
+    static let defaultAccent = presets[6]
 
     private static let nearBlack = RGB(r: 0.06, g: 0.06, b: 0.07)
     private static let white = RGB(r: 1, g: 1, b: 1)

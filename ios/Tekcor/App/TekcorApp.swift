@@ -76,32 +76,7 @@ struct RootView: View {
         case .limits:
             NavigationStack { SourceLimitsView() }
         case .ready:
-            MainTabs()
-        }
-    }
-}
-
-struct MainTabs: View {
-    private enum Choice: Hashable {
-        case projects
-        case settings
-    }
-
-    @State private var choice: Choice
-
-    init() {
-        _choice = State(initialValue: LaunchOptions.screen == "settings" || LaunchOptions.screen == "colour"
-                        ? .settings : .projects)
-    }
-
-    var body: some View {
-        TabView(selection: $choice) {
-            Tab("Projects", systemImage: "square.grid.2x2", value: Choice.projects) {
-                HomeView()
-            }
-            Tab("Settings", systemImage: "gearshape", value: Choice.settings) {
-                SettingsView()
-            }
+            HomeView()
         }
     }
 }

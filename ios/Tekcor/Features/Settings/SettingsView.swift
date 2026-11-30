@@ -4,6 +4,7 @@ import SwiftUI
 struct SettingsView: View {
     @Environment(AppModel.self) private var model
     @Environment(Appearance.self) private var appearance
+    @Environment(\.dismiss) private var dismiss
 
     @State private var showColourPicker = false
     @State private var showCapEditor = false
@@ -20,6 +21,12 @@ struct SettingsView: View {
             }
             .themedScreen()
             .navigationTitle("Settings")
+            .toolbar {
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("Done") { dismiss() }
+                        .font(.body.weight(.semibold))
+                }
+            }
             .sheet(isPresented: $showColourPicker) {
                 AccentPickerSheet { colour in
                     model.setAccent(colour)

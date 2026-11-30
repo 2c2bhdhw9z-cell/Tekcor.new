@@ -1,8 +1,8 @@
 import SwiftUI
 
-/// The colour picker, kept as clean as the one the owner uses in FreeMilk: one calm sheet,
-/// a live preview at the top, a row of ready-made circles with a tick, and a Custom circle
-/// that opens Apple's own picker (Part 2, DESIGN).
+/// The colour picker: one calm sheet, a live card at the top drawn the way the app draws
+/// everything else, and a row of ready-made chips with a Custom chip at the end that opens
+/// Apple's own picker (Part 2, DESIGN).
 struct AccentPickerSheet: View {
     @Environment(Appearance.self) private var appearance
     @Environment(\.dismiss) private var dismiss
@@ -22,7 +22,7 @@ struct AccentPickerSheet: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: 26) {
                     preview
-                    circles
+                    chips
                     Text("Your colour is used for buttons, play buttons, “Read more” and anything else that should stand out. You pick the theme separately.")
                         .font(.footnote)
                         .foregroundStyle(.secondary)
@@ -54,41 +54,44 @@ struct AccentPickerSheet: View {
 
     // MARK: Preview
 
+    /// The sample card is a real card in the app's own colours, with the accent only where
+    /// the app would use it: the play button, “Read more” and Send.
     private var preview: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            HStack(spacing: 8) {
-                Image(systemName: "square.stack.3d.up")
-                    .font(.system(size: 15, weight: .light))
-                    .foregroundStyle(appearance.onAccent)
-                Text("Roadmap card")
-                    .font(.caption.weight(.semibold))
-                    .foregroundStyle(appearance.onAccent)
+        VStack(alignment: .leading, spacing: 12) {
+            HStack(spacing: 7) {
+                Image(systemName: "square.stack.3d.up.fill")
+                    .font(.system(size: 12, weight: .semibold))
+                    .foregroundStyle(appearance.accentColor)
+                Text("ROADMAP CARD")
+                    .font(.caption2.weight(.bold))
+                    .tracking(0.8)
+                    .foregroundStyle(appearance.palette.secondaryText)
                 Spacer()
                 Image(systemName: "play.fill")
-                    .font(.system(size: 13, weight: .bold))
+                    .font(.system(size: 12, weight: .bold))
                     .foregroundStyle(appearance.onAccent)
                     .frame(width: 30, height: 30)
                     .background(appearance.accentColor, in: Circle())
             }
             Text("A home screen with this season's matches and their scores.")
-                .font(.subheadline)
-                .foregroundStyle(appearance.onAccent)
+                .font(.headline)
+                .foregroundStyle(appearance.palette.text)
+                .fixedSize(horizontal: false, vertical: true)
             HStack(spacing: 4) {
                 Text("Read more")
                     .font(.footnote.weight(.semibold))
-                    .foregroundStyle(appearance.onAccent)
+                    .foregroundStyle(appearance.accentColor)
                 Image(systemName: "chevron.right")
-                    .font(.system(size: 10, weight: .bold))
-                    .foregroundStyle(appearance.onAccent)
+                    .font(.system(size: 9, weight: .bold))
+                    .foregroundStyle(appearance.accentColor)
                 Spacer()
-                HStack(spacing: 6) {
+                HStack(spacing: 5) {
                     Text("Send")
                         .font(.footnote.weight(.bold))
-                        .foregroundStyle(appearance.onAccent)
                     Image(systemName: "arrow.up")
-                        .font(.system(size: 11, weight: .bold))
-                        .foregroundStyle(appearance.onAccent)
+                        .font(.system(size: 10, weight: .bold))
                 }
+                .foregroundStyle(appearance.onAccent)
                 .padding(.horizontal, 12)
                 .frame(minHeight: 30)
                 .background(appearance.accentColor, in: Capsule())
@@ -96,57 +99,56 @@ struct AccentPickerSheet: View {
         }
         .padding(16)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(appearance.mutedAccent, in: RoundedRectangle(cornerRadius: 22, style: .continuous))
+        .background(appearance.palette.surface,
+                    in: RoundedRectangle(cornerRadius: 20, style: .continuous))
+        .overlay {
+            RoundedRectangle(cornerRadius: 20, style: .continuous)
+                .strokeBorder(appearance.palette.hairline)
+        }
         .animation(.smooth, value: appearance.accent)
     }
 
-    // MARK: The circles
+    // MARK: The chips
 
-    private var circles: some View {
+    private var chips: some View {
         VStack(alignment: .leading, spacing: 12) {
             Text("Pick a colour")
                 .font(.subheadline.weight(.semibold))
 
-            LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 12), count: 5), spacing: 16) {
+            LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 10), count: 5),
+                      spacing: 14) {
                 ForEach(Accent.presets, id: \.hex) { preset in
-                    CircleChoice(colour: Color(preset), chosen: appearance.accent.hex == preset.hex)
+                    SwatchChoice(colour: Color(preset), chosen: appearance.accent.hex == preset.hex)
                         .onTapGesture { choose(preset) }
                 }
-                customCircle
+                customChip
             }
         }
     }
 
-    private var customCircle: some View {
+    private var customChip: some View {
         let chosen = !Accent.isPreset(appearance.accent)
-        return VStack(spacing: 6) {
-            ZStack {
-                Circle()
-                    .fill(
-                        AngularGradient(
-                            colors: [.red, .orange, .yellow, .green, .blue, .purple, .red],
-                            center: .center
-                        )
-                    )
-                    .frame(width: 44, height: 44)
-                if chosen {
-                    Image(systemName: "checkmark")
-                        .font(.system(size: 15, weight: .bold))
-                        .foregroundStyle(.white)
-                        .shadow(color: .black.opacity(0.35), radius: 1)
-                }
-                ColorPicker("Your own colour", selection: $custom, supportsOpacity: false)
-                    .labelsHidden()
-                    .frame(width: 44, height: 44)
-                    .opacity(0.02)
+        return ZStack {
+            RoundedRectangle(cornerRadius: 14, style: .continuous)
+                .fill(AngularGradient(colors: [.red, .orange, .yellow, .green, .blue, .purple, .red],
+                                      center: .center))
+                .frame(width: 44, height: 44)
+            if chosen {
+                Image(systemName: "checkmark")
+                    .font(.system(size: 15, weight: .bold))
+                    .foregroundStyle(.white)
+                    .shadow(color: .black.opacity(0.35), radius: 1)
             }
-            .frame(width: 44, height: 44)
-            .overlay { Circle().strokeBorder(Color.primary.opacity(0.12), lineWidth: chosen ? 0 : 1) }
-            Text("Custom")
-                .font(.caption2)
-                .foregroundStyle(.secondary)
+            ColorPicker("Your own colour", selection: $custom, supportsOpacity: false)
+                .labelsHidden()
+                .frame(width: 44, height: 44)
+                .opacity(0.02)
         }
-        .frame(width: 52)
+        .frame(width: 44, height: 44)
+        .overlay {
+            RoundedRectangle(cornerRadius: 14, style: .continuous)
+                .strokeBorder(Color.primary.opacity(chosen ? 0 : 0.12), lineWidth: 1)
+        }
         .accessibilityElement(children: .combine)
         .accessibilityLabel("Custom colour")
     }
@@ -157,13 +159,13 @@ struct AccentPickerSheet: View {
     }
 }
 
-private struct CircleChoice: View {
+private struct SwatchChoice: View {
     let colour: Color
     let chosen: Bool
 
     var body: some View {
         ZStack {
-            Circle()
+            RoundedRectangle(cornerRadius: 14, style: .continuous)
                 .fill(colour)
                 .frame(width: 44, height: 44)
             if chosen {
@@ -173,8 +175,11 @@ private struct CircleChoice: View {
             }
         }
         .frame(width: 44, height: 44)
-        .overlay { Circle().strokeBorder(Color.primary.opacity(0.12), lineWidth: 1) }
-        .contentShape(Circle())
+        .overlay {
+            RoundedRectangle(cornerRadius: 14, style: .continuous)
+                .strokeBorder(Color.primary.opacity(0.12), lineWidth: 1)
+        }
+        .contentShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
         .accessibilityLabel("Colour")
         .accessibilityAddTraits(chosen ? [.isSelected] : [])
     }

@@ -74,15 +74,39 @@ struct WorkspaceView: View {
         }
     }
 
+    /// Four words with the chosen one underlined: no capsule, so the tab strip reads as
+    /// part of the page rather than a control bolted on top of it.
     private var tabPicker: some View {
-        Picker("Workspace", selection: $tab) {
-            ForEach(WorkspaceTab.allCases) { choice in
-                Text(choice.title).tag(choice)
+        VStack(spacing: 0) {
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: 22) {
+                    ForEach(WorkspaceTab.allCases) { choice in
+                        Button {
+                            withAnimation(.snappy) { tab = choice }
+                        } label: {
+                            VStack(spacing: 5) {
+                                Text(choice.title)
+                                    .font(.subheadline.weight(tab == choice ? .bold : .medium))
+                                    .foregroundStyle(tab == choice ? appearance.palette.text
+                                                                   : appearance.palette.secondaryText)
+                                Capsule()
+                                    .fill(tab == choice ? appearance.accentColor : Color.clear)
+                                    .frame(height: 2)
+                            }
+                            .contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityAddTraits(tab == choice ? [.isSelected] : [])
+                    }
+                }
+                .padding(.horizontal, 18)
+                .padding(.top, 10)
+                .padding(.bottom, 6)
             }
+            Rectangle()
+                .fill(appearance.palette.hairline)
+                .frame(height: 1)
         }
-        .pickerStyle(.segmented)
-        .padding(.horizontal, 16)
-        .padding(.top, 6)
     }
 
     @ViewBuilder

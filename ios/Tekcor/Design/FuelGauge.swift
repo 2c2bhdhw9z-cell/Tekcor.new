@@ -6,14 +6,28 @@ import UIKit
 struct FuelGauge: View {
     @Environment(Appearance.self) private var appearance
 
+    /// How this gauge is drawn: a thin bar in a row, a tick strip as the page's headline
+    /// number, or the one-line capsule used inside a control row.
+    enum Style {
+        case bar
+        case ticks
+        case compact
+    }
+
     private let spent: Double
     private let cap: Double?
-    private let compact: Bool
+    private let style: Style
 
     init(spent: Double, cap: Double?, compact: Bool = false) {
         self.spent = spent
         self.cap = cap
-        self.compact = compact
+        self.style = compact ? .compact : .bar
+    }
+
+    init(spent: Double, cap: Double?, style: Style) {
+        self.spent = spent
+        self.cap = cap
+        self.style = style
     }
 
     private enum Level {
@@ -59,6 +73,10 @@ struct FuelGauge: View {
         return "of \(Format.money(cap)) this month"
     }
 
+    private var tickHeadline: String {
+        cap == nil ? "No cap" : headline
+    }
+
     private var label: String {
         guard let cap else { return "No spending cap yet" }
         let left = max(0, cap - spent)
@@ -78,7 +96,8 @@ struct FuelGauge: View {
     }
 
     var body: some View {
-        if compact {
+        switch style {
+        case .compact:
             HStack(spacing: 6) {
                 Image(systemName: "fuelpump.fill")
                     .font(.system(size: 12, weight: .semibold))
@@ -93,7 +112,38 @@ struct FuelGauge: View {
             .background(Color(uiColor: .tertiarySystemFill), in: Capsule())
             .accessibilityElement(children: .ignore)
             .accessibilityLabel(label)
-        } else {
+
+        case .ticks:
+            HStack(alignment: .center, spacing: 16) {
+                VStack(alignment: .leading, spacing: 2) {
+                    HStack(alignment: .firstTextBaseline, spacing: 5) {
+                        Text(tickHeadline)
+                            .font(.system(size: 30, weight: .bold, design: .rounded))
+                            .monospacedDigit()
+                            .foregroundStyle(appearance.palette.text)
+                        if cap != nil {
+                            Text("left")
+                                .font(.subheadline.weight(.medium))
+                                .foregroundStyle(appearance.palette.secondaryText)
+                        }
+                    }
+                    Text(detail)
+                        .font(.footnote)
+                        .foregroundStyle(appearance.palette.secondaryText)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                Spacer(minLength: 4)
+                tickStrip
+            }
+            .padding(.horizontal, 18)
+            .padding(.vertical, 16)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(appearance.accentTint,
+                        in: RoundedRectangle(cornerRadius: 22, style: .continuous))
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel(label)
+
+        case .bar:
             VStack(alignment: .leading, spacing: 9) {
                 HStack(alignment: .firstTextBaseline, spacing: 6) {
                     Image(systemName: "fuelpump.fill")
@@ -126,5 +176,19 @@ struct FuelGauge: View {
             .accessibilityElement(children: .ignore)
             .accessibilityLabel(label)
         }
+    }
+
+    /// Seven marks, filled as the cap is used: a fuel gauge rather than a progress bar.
+    private var tickStrip: some View {
+        let marks = 7
+        let used = fraction <= 0 ? 0 : max(1, Int((fraction * Double(marks)).rounded(.up)))
+        return HStack(alignment: .center, spacing: 3) {
+            ForEach(0..<marks, id: \.self) { index in
+                Capsule()
+                    .fill(index < used ? tint : appearance.palette.text.opacity(0.12))
+                    .frame(width: 4, height: 28)
+            }
+        }
+        .accessibilityHidden(true)
     }
 }
