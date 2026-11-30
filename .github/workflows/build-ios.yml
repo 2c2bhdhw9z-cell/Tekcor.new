@@ -111,8 +111,11 @@ jobs:
     name: Every screen, Light and Dark
     runs-on: macos-26
     timeout-minutes: 60
+    permissions:
+      contents: write # only to publish the pictures as a download that needs no sign-in
     env:
       XCODE_VERSION: "26.6"
+      GH_TOKEN: ${{ github.token }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
@@ -171,6 +174,19 @@ jobs:
             || python3 -m pip install --quiet pillow \
             || echo "Pillow could not be installed; the contact sheets are skipped."
           python3 ci/contact-sheets.py shots || true
+
+      - name: Publish the pictures (a link that works signed out)
+        working-directory: ios
+        run: |
+          TAG="screens-${GITHUB_RUN_NUMBER}"
+          if ! gh release view "$TAG" >/dev/null 2>&1; then
+            gh release create "$TAG" \
+              --title "tekcor screens ${GITHUB_RUN_NUMBER}" \
+              --notes "Every tekcor screen in Light and Dark, from ${GITHUB_REF_NAME} (${GITHUB_SHA::7})."
+          fi
+          gh release upload "$TAG" shots/*.png shots/sheet-*.jpg --clobber
+          echo "### The screens" >> "$GITHUB_STEP_SUMMARY"
+          echo "https://github.com/${GITHUB_REPOSITORY}/releases/tag/${TAG}" >> "$GITHUB_STEP_SUMMARY"
 
       - name: Keep the screenshots
         if: always()

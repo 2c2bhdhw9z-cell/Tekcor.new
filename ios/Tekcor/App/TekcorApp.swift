@@ -30,7 +30,7 @@ struct TekcorApp: App {
                 .environment(model)
                 .modelContainer(container)
                 .tint(appearance.accentColor)
-                .preferredColorScheme(LaunchOptions.forcedScheme ?? appearance.palette.scheme)
+                .preferredColorScheme(LaunchOptions.forcedScheme ?? appearance.theme.scheme)
         }
     }
 }
