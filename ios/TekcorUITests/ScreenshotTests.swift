@@ -28,6 +28,8 @@ final class ScreenshotTests: XCTestCase {
         ("22-model-picker", ["-screen", "workspace-models"]),
         ("23-new-milestone", ["-screen", "roadmap-new"]),
         ("24-continued-chat", ["-screen", "workspace-continued"]),
+        ("25-markup", ["-screen", "workspace-markup"]),
+        ("26-point-change", ["-screen", "workspace-point"]),
     ]
 
     override func setUp() { continueAfterFailure = true }

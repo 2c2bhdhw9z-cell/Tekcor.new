@@ -28,6 +28,7 @@ struct Composer: View {
     @State private var camera = false
     @State private var photoItems: [PhotosPickerItem] = []
     @State private var choosingModel = LaunchOptions.screen == "workspace-models"
+    @State private var marking: Attachment?
 
     var body: some View {
         let t = TK(scheme: scheme, appearance: appearance)
@@ -36,9 +37,17 @@ struct Composer: View {
                 ScrollView(.horizontal) {
                     HStack(spacing: 8) {
                         ForEach(attachments) { a in
-                            Image(uiImage: a.thumb).resizable().scaledToFill()
-                                .frame(width: 60, height: 60)
-                                .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+                            Button { marking = a } label: {
+                                Image(uiImage: a.thumb).resizable().scaledToFill()
+                                    .frame(width: 60, height: 60)
+                                    .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+                                    .overlay(alignment: .bottomLeading) {
+                                        Image(systemName: "pencil.tip").font(.system(size: 9, weight: .bold)).foregroundStyle(.white)
+                                            .frame(width: 18, height: 18).background(Circle().fill(.black.opacity(0.6))).padding(4)
+                                    }
+                            }
+                            .buttonStyle(.plain)
+                            .accessibilityLabel("Draw on this photo")
                                 .overlay(alignment: .topTrailing) {
                                     Button { withAnimation(.snappy) { attachments.removeAll { $0.id == a.id } } } label: {
                                         Image(systemName: "xmark").font(.system(size: 10, weight: .bold)).foregroundStyle(.white)
@@ -132,6 +141,17 @@ struct Composer: View {
             CameraPicker { img in if let d = img.jpegData(compressionQuality: 0.85) { add(d) } }.ignoresSafeArea()
         }
         .sheet(isPresented: $choosingModel) { ModelPickerSheet() }
+        .fullScreenCover(item: $marking) { a in
+            MarkupSheet(image: UIImage(data: a.jpeg) ?? a.thumb) { drawn in
+                guard let i = attachments.firstIndex(where: { $0.id == a.id }), let jpeg = drawn.jpegData(compressionQuality: 0.85) else { return }
+                attachments[i] = Composer.attachment(jpeg: jpeg, image: drawn)
+            }
+        }
+        .task {
+            guard model.demo, LaunchOptions.screen == "workspace-markup" else { return }
+            try? await Task.sleep(for: .seconds(0.6))
+            marking = attachments.first
+        }
         .task { if model.buildComputer.models.isEmpty, !model.demo { await model.buildComputer.loadModels(model) } }
     }
 
@@ -150,9 +170,14 @@ struct Composer: View {
         let size = CGSize(width: img.size.width * scale, height: img.size.height * scale)
         let resized = UIGraphicsImageRenderer(size: size).image { _ in img.draw(in: CGRect(origin: .zero, size: size)) }
         guard let jpeg = resized.jpegData(compressionQuality: 0.8) else { return }
-        let thumb = UIGraphicsImageRenderer(size: CGSize(width: 120, height: 120 * size.height / max(size.width, 1)))
-            .image { c in resized.draw(in: CGRect(origin: .zero, size: c.format.bounds.size)) }
-        withAnimation(.snappy) { attachments.append(Attachment(jpeg: jpeg, thumb: thumb)) }
+        withAnimation(.snappy) { attachments.append(Composer.attachment(jpeg: jpeg, image: resized)) }
+    }
+
+    static func attachment(jpeg: Data, image: UIImage) -> Attachment {
+        let w = max(image.size.width, 1)
+        let thumb = UIGraphicsImageRenderer(size: CGSize(width: 120, height: 120 * image.size.height / w))
+            .image { c in image.draw(in: CGRect(origin: .zero, size: c.format.bounds.size)) }
+        return Attachment(jpeg: jpeg, thumb: thumb)
     }
 }
 

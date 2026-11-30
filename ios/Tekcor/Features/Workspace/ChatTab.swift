@@ -114,6 +114,19 @@ struct ChatTab: View {
         .animation(.snappy, value: draft.hasPrefix("/"))
         .onAppear {
             if model.demo, LaunchOptions.screen == "workspace-skills" { draft = "/" }
+            if model.demo, LaunchOptions.screen == "workspace-markup", attachments.isEmpty {
+                draft = "Make this button bigger"
+                let size = CGSize(width: 390, height: 700)
+                let img = UIGraphicsImageRenderer(size: size).image { ctx in
+                    UIColor(white: 0.1, alpha: 1).setFill(); ctx.fill(CGRect(origin: .zero, size: size))
+                    UIColor(white: 0.2, alpha: 1).setFill()
+                    for i in 0..<4 { UIBezierPath(roundedRect: CGRect(x: 24, y: 120 + CGFloat(i) * 110, width: 342, height: 90), cornerRadius: 18).fill() }
+                    UIColor(red: 0.72, green: 0.82, blue: 0.51, alpha: 1).setFill()
+                    UIBezierPath(roundedRect: CGRect(x: 140, y: 600, width: 110, height: 36), cornerRadius: 18).fill()
+                    ("Scores" as NSString).draw(at: CGPoint(x: 24, y: 60), withAttributes: [.font: UIFont.boldSystemFont(ofSize: 30), .foregroundColor: UIColor.white])
+                }
+                attachments = [Composer.attachment(jpeg: img.jpegData(compressionQuality: 0.8) ?? Data(), image: img)]
+            }
             if model.demo, LaunchOptions.screen == "workspace-photos", attachments.isEmpty {
                 draft = "Make the header match these"
                 attachments = [UIColor.systemTeal, .systemOrange, .systemPurple].map { c in

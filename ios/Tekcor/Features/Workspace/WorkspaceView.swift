@@ -33,7 +33,7 @@ struct WorkspaceView: View {
         VStack(spacing: 0) {
             header
             switch tab {
-            case .preview: PreviewTab(project: project)
+            case .preview: PreviewTab(project: project, onSent: { tab = .chat })
             case .chat: ChatTab(project: project, openMilestoneId: $openMilestoneId, showRoadmap: $showRoadmap)
             case .files: FilesTab(project: currentProject)
             case .plan: PlanTab(project: project, openMilestoneId: openMilestoneId, showRoadmap: $showRoadmap)
@@ -55,7 +55,7 @@ struct WorkspaceView: View {
             await model.loadRoadmap(project.slug)
             if model.demo {
                 if LaunchOptions.screen?.hasPrefix("roadmap") == true { showRoadmap = true }
-                if LaunchOptions.screen == "workspace-preview" { tab = .preview }
+                if LaunchOptions.screen == "workspace-preview" || LaunchOptions.screen == "workspace-point" { tab = .preview }
                 if LaunchOptions.screen == "workspace-plan" { tab = .plan }
                 if LaunchOptions.screen == "workspace-canvas" { tab = .canvas }
                 if LaunchOptions.screen == "workspace-files" { tab = .files }
