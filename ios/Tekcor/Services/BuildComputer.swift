@@ -43,6 +43,7 @@ final class BuildComputer {
 
     /// Rule 50: the build computer never gets a token that can administer repositories.
     func blocker(for app: AppModel) -> String? {
+        if app.demo { return nil }
         guard let token = app.token else { return "Sign in to GitHub first." }
         if token.kind == "pat" || app.tokenPermissions?.canAdministerRepos == true {
             return "Your build computer needs the GitHub App sign-in. A pasted token can do more than tekcor lets its build computer do (rule: never administer repositories). Sign out and sign in with the GitHub App to build with AI."
@@ -54,6 +55,7 @@ final class BuildComputer {
     }
 
     func setUp(_ app: AppModel) async {
+        if app.demo { status = .failed("Demo mode: no build computer."); return }
         if let b = blocker(for: app) { status = .failed(b); return }
         guard let e2bKey = Keychain.get(.e2bKeysProjectKey), let ai = Keychain.get(.oneproviderKey), let gh = app.token?.accessToken else { return }
         let e2b = E2BAPI(apiKey: e2bKey)

@@ -127,6 +127,12 @@ final class AppModel {
     }
 
     func decidePhase() {
+        if demo {
+            // Demo mode has no keys or token; only walk forward through the onboarding screens.
+            if phase == .cap, settings.monthlyCapUsd != nil { phase = .limits }
+            else if phase == .limits, settings.sourceLimitsConfirmed { phase = .ready }
+            return
+        }
         if token == nil { phase = .signIn }
         else if !Keychain.has(.oneproviderKey) || !Keychain.has(.e2bKeysProjectKey) { phase = .keys }
         else if settings.monthlyCapUsd == nil { phase = .cap }
