@@ -28,3 +28,48 @@ App: FreeMilk: Unlimited AI Coding — developer Milq Incorporated (Milq) — ht
 - website/shelf-pour.mp4 <- https://www.freemilk.ai/media/shelf-pour.mp4
 - website/frames/hero-iphone-NN.png: 1 frame/second extracted from hero-iphone.mp4 (44 frames)
 - website/frames/og-NN.png: 1 fps from og.mp4; website/frames/hero-mac-NN.png: 1 frame per 2 s from hero-mac.mp4
+
+## X (twitter) images, full size (`?name=orig`), supplied from X search
+- x/HWIGGqtWoAA-Ido.jpg <- https://pbs.twimg.com/media/HWIGGqtWoAA-Ido.jpg?name=orig (dark composer + Free Models menu)
+- x/HWIMdjwaMAEVkDY.jpg <- https://pbs.twimg.com/media/HWIMdjwaMAEVkDY.jpg?name=orig (New Chat + model menu, light)
+- x/HWJW_n8bUAEkt4n.jpg <- https://pbs.twimg.com/media/HWJW_n8bUAEkt4n.jpg?name=orig ("Code on your iPhone for FREE" collage)
+- x/HWJ_1v0b0AAbfTd.jpg <- https://pbs.twimg.com/media/HWJ_1v0b0AAbfTd.jpg?name=orig (dark model menu)
+- x/HWLiqlkbkAA9La1.jpg <- https://pbs.twimg.com/media/HWLiqlkbkAA9La1.jpg?name=orig (light model menu close-up)
+- x/HWLtPZaasAA6ztN.jpg <- https://pbs.twimg.com/media/HWLtPZaasAA6ztN.jpg?name=orig (New Chat + model menu)
+- x/HYL0_K0bYAAbHbC.jpg <- https://pbs.twimg.com/media/HYL0_K0bYAAbHbC.jpg?name=orig (website hero with Mac + iPhone)
+- Dropped as not useful for UI: HXcDZ_MbUAAtrwR (benchmark chart), HYFC3N_agAAwtlr and HYFC5xmawAANf-V (marketing illustrations).
+
+## FreeMilk 2.3 launch video (Café theme picker, Integrations, Plan mode, Skills)
+- Source page: https://launchvideos.gallery/videos/75f5066b-56af-4b69-b6bf-c5769493f61b (X post https://x.com/neeeel/status/2125660614228136224)
+- Video: https://cdn.launchvideos.gallery/videos/75f5066b-56af-4b69-b6bf-c5769493f61b.mp4 (51 MB, 1080x1920, not committed; kept on the box at /workspace/fm-videos/launch-2.3.mp4)
+- launch-2.3/thumbnail.jpg <- https://cdn.launchvideos.gallery/thumbnails/75f5066b-56af-4b69-b6bf-c5769493f61b.jpg
+- launch-2.3/frames/cafe-NN.jpg (t=8-16 s, 2 fps): the "Café" drink theme picker and drink detail with "Set Theme"
+- launch-2.3/frames/home-NN.jpg (t=20-26 s): Home "Welcome, Neel" with projects, + New Thread rows
+- launch-2.3/frames/integrations-NN.jpg (t=32-36 s): Integrations tab (Remote: GitHub; MCP servers; Skills; Built-in Skills; On this iPhone)
+- launch-2.3/frames/plan-NN.jpg (t=50-58 s): Plan mode card in chat, Plan sheet
+- launch-2.3/frames/skills-NN.jpg (t=60-68 s): Add Skill sheet, Search Online, results, thread context menu
+- (Phone-in-hand footage: perspective and lighting skew colours; use it for layout, use website frames for colour.)
+
+## Website hero video, denser frames (4 fps around key screens)
+- website/frames/dense-{home,newchat,theme,chat,permission,liveactivity,files}-NN.png from website/hero-iphone.mp4
+
+## YouTube
+- Searched with yt-dlp "ytsearch12:FreeMilk app" and web search "FreeMilk app review demo YouTube". Only two relevant results,
+  both animated explainers of the Mac app (no iPhone Roadmap/context meter):
+  - youtube/yt-dk7K7XoApJk.jpg (thumbnail) <- https://www.youtube.com/watch?v=dk7K7XoApJk "Get Claude Opus 5.5 Free with everyday reset" (Sandip Guchait)
+  - youtube/yt-Cz2CB01eaBc.jpg (thumbnail) <- https://www.youtube.com/watch?v=Cz2CB01eaBc "How to Use Claude Opus 5.5 for FREE (No API Key!)" (Saurav Neupane)
+  - Videos kept on the box only (/workspace/fm-videos/), not committed.
+- Also found but not a FreeMilk video: Nick Saraev review (https://moderncreator.app/2026-09-15-nick-saraev-i-found-a-way-to-use-ai-agents-like-codex-completely-for-free) covers "FreeBuff", a different app.
+
+## Other sources checked
+- Threads post (text only): https://www.threads.com/@meta.ai/post/DfQQyNoD5d8/
+- X mirrors (text only): https://xitter.cf/freemilk_ai, https://xitter.cf/neeeel/status/2114425316135567634, https://x.latent.space/freemilk_ai
+- EveryDev: https://www.everydev.ai/developers/freemilk ; Dropday: https://dropday.ai/c/freemilk (no screenshots)
+- App Store version notes (2.3.0: Café theme picker, Plan mode, skills, pinned/forked threads; 2.2.1: redesigned Integrations tab)
+
+## Not found anywhere
+- **No Roadmap board image or video exists in any public source.** The only Roadmap evidence is the chat line
+  "5 milestones added to roadmap" and the "ROADMAP MILESTONE" banner in appstore/iphone-06.png.
+- **No context meter image.** FreeMilk's only in-chat meter is the small bottle next to the chat box (allowance) and the
+  bottle + elapsed timer above each reply.
+- No dedicated colour picker: FreeMilk's colour comes from the drink theme (Café picker).
