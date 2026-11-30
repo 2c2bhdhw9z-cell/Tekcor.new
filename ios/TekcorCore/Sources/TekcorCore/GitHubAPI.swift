@@ -1,0 +1,189 @@
+import Foundation
+#if canImport(FoundationNetworking)
+import FoundationNetworking
+#endif
+
+public struct GitHubUser: Codable, Equatable, Sendable {
+    public var login: String
+    public var id: Int
+    public var name: String?
+    public var avatarUrl: String?
+}
+
+public struct GitHubRepo: Codable, Equatable, Sendable {
+    public var id: Int
+    public var name: String
+    public var fullName: String
+    public var `private`: Bool
+    public var archived: Bool?
+    public var htmlUrl: String
+    public var defaultBranch: String?
+}
+
+public struct GitHubFile: Equatable, Sendable {
+    public var path: String
+    public var sha: String
+    public var content: Data
+}
+
+public struct TokenPermissions: Equatable, Sendable {
+    public var kind: String
+    public var canAdministerRepos: Bool
+    public var summary: [String]
+}
+
+/// A small REST client for the GitHub endpoints tekcor uses (rule 2: fixed endpoints only).
+public struct GitHubAPI: Sendable {
+    public var token: String
+    public var transport: HTTPTransport
+    public var base = URL(string: "https://api.github.com")!
+
+    public init(token: String, transport: HTTPTransport = URLSessionTransport()) {
+        self.token = token; self.transport = transport
+    }
+
+    func request(_ method: String, _ path: String, body: Any? = nil) async throws -> HTTPResponse {
+        var req = URLRequest(url: URL(string: base.absoluteString + path)!)
+        req.httpMethod = method
+        req.setValue("application/vnd.github+json", forHTTPHeaderField: "Accept")
+        req.setValue("2022-11-28", forHTTPHeaderField: "X-GitHub-Api-Version")
+        req.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
+        req.setValue("tekcor-ios", forHTTPHeaderField: "User-Agent")
+        // After writes, skip GitHub's 60 s cache (rule 41).
+        req.cachePolicy = .reloadIgnoringLocalCacheData
+        if let body {
+            req.httpBody = try JSONSerialization.data(withJSONObject: body)
+            req.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        }
+        let r = try await transport.send(req)
+        if r.status == 401 {
+            throw FriendlyError("GitHub says your sign-in is no longer valid.", action: "Sign in to GitHub again", detail: r.text)
+        }
+        if r.status == 403 || r.status == 429, r.header("retry-after") != nil || r.header("x-ratelimit-remaining") == "0" {
+            throw FriendlyError("GitHub asked tekcor to slow down for a moment.", action: "Try again in a minute", detail: r.text)
+        }
+        return r
+    }
+
+    static func decode<T: Decodable>(_ t: T.Type, _ r: HTTPResponse, _ what: String) throws -> T {
+        guard r.ok, let v = try? JSONCoding.decoder.decode(T.self, from: r.body) else {
+            throw FriendlyError("GitHub couldn't \(what).", detail: "HTTP \(r.status): \(r.text.prefix(300))")
+        }
+        return v
+    }
+
+    public func user() async throws -> GitHubUser {
+        try Self.decode(GitHubUser.self, try await request("GET", "/user"), "find your account")
+    }
+
+    /// nil when the repo doesn't exist (or isn't shared with tekcor).
+    public func repo(owner: String, name: String) async throws -> GitHubRepo? {
+        let r = try await request("GET", "/repos/\(owner)/\(name)")
+        if r.status == 404 { return nil }
+        return try Self.decode(GitHubRepo.self, r, "read the repository")
+    }
+
+    public func createPrivateRepo(name: String, description: String) async throws -> GitHubRepo {
+        let r = try await request("POST", "/user/repos", body: [
+            "name": name, "private": true, "auto_init": true, "description": description,
+        ])
+        if r.status == 422 {
+            throw FriendlyError("That name is already used on GitHub.", action: "Pick another name", detail: r.text)
+        }
+        return try Self.decode(GitHubRepo.self, r, "create the private repository")
+    }
+
+    public func renameRepo(owner: String, name: String, to newName: String) async throws -> GitHubRepo {
+        try Self.decode(GitHubRepo.self, try await request("PATCH", "/repos/\(owner)/\(name)", body: ["name": newName]), "rename the repository")
+    }
+
+    /// "Delete project" archives the repo (rule 50). A real delete is a separate confirmed action.
+    public func setArchived(owner: String, name: String, _ archived: Bool) async throws {
+        let r = try await request("PATCH", "/repos/\(owner)/\(name)", body: ["archived": archived])
+        guard r.ok else { throw FriendlyError("GitHub couldn't archive the project.", detail: r.text) }
+    }
+
+    public func userRepoNames() async throws -> Set<String> {
+        var names = Set<String>()
+        var page = 1
+        while page < 20 {
+            let r = try await request("GET", "/user/repos?per_page=100&page=\(page)&affiliation=owner")
+            let repos = try Self.decode([GitHubRepo].self, r, "list your repositories")
+            repos.forEach { names.insert($0.name.lowercased()) }
+            if repos.count < 100 { break }
+            page += 1
+        }
+        return names
+    }
+
+    // MARK: Files (the Contents API, used by the phone only when no build computer holds the lease)
+
+    public func getFile(owner: String, repo: String, path: String) async throws -> GitHubFile? {
+        let r = try await request("GET", "/repos/\(owner)/\(repo)/contents/\(path)")
+        if r.status == 404 { return nil }
+        struct C: Decodable { var sha: String; var content: String?; var encoding: String? }
+        let c = try Self.decode(C.self, r, "read \(path)")
+        let b64 = (c.content ?? "").replacingOccurrences(of: "\n", with: "")
+        return GitHubFile(path: path, sha: c.sha, content: Data(base64Encoded: b64) ?? Data())
+    }
+
+    @discardableResult
+    public func putFile(owner: String, repo: String, path: String, content: Data, message: String, sha: String?) async throws -> String {
+        var body: [String: Any] = ["message": message, "content": content.base64EncodedString()]
+        if let sha { body["sha"] = sha }
+        let r = try await request("PUT", "/repos/\(owner)/\(repo)/contents/\(path)", body: body)
+        if r.status == 409 || r.status == 422 && r.text.contains("sha") { throw ConflictError() }
+        struct P: Decodable { struct C: Decodable { var sha: String }; var content: C }
+        return try Self.decode(P.self, r, "save \(path)").content.sha
+    }
+
+    public struct ConflictError: Error {}
+
+    /// Read, change, write with the file's sha; on a conflict re-read and re-apply the change (rule 43).
+    public func update<T: Codable>(_ type: T.Type, owner: String, repo: String, path: String, message: String,
+                                   initial: @autoclosure () -> T, change: (inout T) -> Void) async throws -> T {
+        for _ in 0..<4 {
+            let existing = try await getFile(owner: owner, repo: repo, path: path)
+            var value: T = try existing.map { try JSONCoding.decoder.decode(T.self, from: $0.content) } ?? initial()
+            change(&value)
+            do {
+                try await putFile(owner: owner, repo: repo, path: path, content: try JSONCoding.encoder.encode(value),
+                                  message: message, sha: existing?.sha)
+                return value
+            } catch is ConflictError {
+                continue
+            }
+        }
+        throw FriendlyError("Another save got there first and tekcor couldn't merge it.", action: "Try again")
+    }
+
+    // MARK: Permission check (rule 50)
+
+    public func permissions(kind: String) async throws -> TokenPermissions {
+        let r = try await request("GET", "/user")
+        if kind == "pat" {
+            let scopes = (r.header("x-oauth-scopes") ?? "").split(separator: ",").map { $0.trimmingCharacters(in: .whitespaces) }
+            let admin = scopes.contains { $0 == "repo" || $0 == "delete_repo" || $0.hasPrefix("admin:") }
+            return TokenPermissions(kind: kind, canAdministerRepos: admin || scopes.isEmpty,
+                                    summary: scopes.isEmpty ? ["Fine-grained token (permissions not listed by GitHub)"] : scopes)
+        }
+        let ir = try await request("GET", "/user/installations")
+        struct I: Decodable { struct Inst: Decodable { var permissions: [String: String] }; var installations: [Inst] }
+        let inst = try Self.decode(I.self, ir, "check tekcor's GitHub App")
+        var perms: [String: String] = [:]
+        for i in inst.installations { for (k, v) in i.permissions { perms[k] = v } }
+        let admin = perms["administration"] == "write"
+        return TokenPermissions(kind: kind, canAdministerRepos: admin,
+                                summary: perms.sorted { $0.key < $1.key }.map { "\($0.key): \($0.value)" })
+    }
+
+    /// With "only selected repositories", the phone adds each new repo to the installation (rule 50).
+    public func addRepoToInstallations(repoId: Int) async throws {
+        let ir = try await request("GET", "/user/installations")
+        struct I: Decodable { struct Inst: Decodable { var id: Int; var repositorySelection: String? }; var installations: [Inst] }
+        guard let inst = try? JSONCoding.decoder.decode(I.self, from: ir.body) else { return }
+        for i in inst.installations where i.repositorySelection == "selected" {
+            _ = try await request("PUT", "/user/installations/\(i.id)/repositories/\(repoId)")
+        }
+    }
+}
