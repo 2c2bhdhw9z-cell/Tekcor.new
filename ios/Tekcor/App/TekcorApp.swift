@@ -72,6 +72,9 @@ struct RootView: View {
             PhoneRequestSheet(request: r) { ok, result, error, files in model.answerPhone(r, ok: ok, result: result, error: error, files: files) }
                 .presentationDetents([.medium])
         }
+        .sheet(item: Binding(get: { model.phase == .ready ? model.incomingFile : nil }, set: { if $0 == nil { model.incomingFile = nil } })) { f in
+            CopyToTekcorSheet(file: f)
+        }
         .sheet(item: Binding(get: { model.repoBlocked.map { RepoHelpItem(error: $0) } }, set: { if $0 == nil { model.repoBlocked = nil } })) { item in
             RepoHelpSheet(error: item.error)
         }

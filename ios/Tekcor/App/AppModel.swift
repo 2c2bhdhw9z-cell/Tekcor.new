@@ -55,6 +55,8 @@ final class AppModel {
     /// The OneProvider key's balance and when it runs out (keys last up to 90 days).
     var keyBalance: KeyBalance? = LaunchOptions.screen == "home-key-expiring"
         ? KeyBalance(balanceUsd: 41.2, expiresAt: Date().addingTimeInterval(4.5 * 86_400), isActive: true) : nil
+    /// A file shared to tekcor from another app ("Copy to tekcor"), waiting for a project.
+    var incomingFile: IncomingFile? = LaunchOptions.screen == "copy-to-tekcor" ? IncomingFile(name: "match-sheet.pdf", data: Data(count: 182_000)) : nil
     /// A phone read waiting for the owner (On this iPhone).
     var phoneRequest: PhoneRequest? = {
         switch LaunchOptions.screen {
@@ -95,6 +97,7 @@ final class AppModel {
     /// tekcor://project/<slug> (from the Lock Screen build card) opens that project.
     var openRequest: String?
     func handle(url: URL) {
+        if url.isFileURL { receive(file: url); return }
         guard url.scheme == "tekcor", url.host == "project", let slug = url.pathComponents.dropFirst().first,
               projects.projects.contains(where: { $0.slug == slug }) else { return }
         openRequest = slug
@@ -520,5 +523,37 @@ final class AppModel {
             if e.key == "settings", let s = try? JSONCoding.decoder.decode(Settings.self, from: e.data) { settings = s }
             if e.key == "projects", let p = try? JSONCoding.decoder.decode(ProjectsIndex.self, from: e.data) { projects = p }
         }
+    }
+}
+
+
+/// A file from the share sheet. iOS copies it into Documents/Inbox; tekcor reads it and
+/// deletes that copy straight away (rule 45), so nothing piles up on the phone.
+struct IncomingFile: Identifiable, Equatable {
+    let id = UUID()
+    var name: String
+    var data: Data
+}
+
+extension AppModel {
+    static let incomingLimit = 100_000_000
+
+    func receive(file url: URL) {
+        let scoped = url.startAccessingSecurityScopedResource()
+        defer {
+            if scoped { url.stopAccessingSecurityScopedResource() }
+            let inbox = URL.documentsDirectory.appending(path: "Inbox", directoryHint: .isDirectory).standardizedFileURL.path
+            if url.standardizedFileURL.path.hasPrefix(inbox) { try? FileManager.default.removeItem(at: url) }
+        }
+        let size = (try? url.resourceValues(forKeys: [.fileSizeKey]).fileSize) ?? 0
+        guard size <= Self.incomingLimit else {
+            problem = FriendlyError("That file is too big for the Canvas (the limit is 100 MB).", action: "OK")
+            return
+        }
+        guard let data = try? Data(contentsOf: url) else {
+            problem = FriendlyError("tekcor couldn't read that file.", action: "OK")
+            return
+        }
+        incomingFile = IncomingFile(name: url.lastPathComponent, data: data)
     }
 }

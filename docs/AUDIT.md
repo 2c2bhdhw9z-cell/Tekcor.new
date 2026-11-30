@@ -64,7 +64,7 @@ Honest headline: only sign-in, key entry and the spending cap screen are proven 
 | Intelligence: watch links (v2) | Not built | — |
 | Canvas board (drag, zoom) | Built, untested on real services; list/grid, no true infinite pan-zoom board | `CanvasTab.swift`, `TekcorCore/Canvas.swift` |
 | Canvas + from Files/Photos | Built, untested on real services | `CanvasTab.swift` fileImporter/PhotosPicker |
-| Canvas from camera/clipboard; Copy to tekcor share extension | Camera and Paste: Built, untested on real services. Share extension: Not built | `CanvasTab.swift` + menu |
+| Canvas from camera/clipboard; Copy to tekcor | Built, untested on real services. "Copy to tekcor" works as a document type (any file), not a share extension, per PLAN rule 45 (sideload-safe; an extension would also need App Group entitlements the unsigned build can't carry) | `CanvasTab.swift` + menu; `CFBundleDocumentTypes` in `project.yml`, `AppModel.receive(file:)` (reads then deletes the Documents/Inbox copy), `CopyToTekcorSheet.swift` (pick the project → Canvas) |
 | Canvas: AI reads PDFs/images/ipa/zip on sealed inspector | Built, untested on real services | worker `features/canvas.ts`, inspector template in `E2BTemplates.swift` |
 | Canvas versions, search, Remember, Project notes | Built, untested on real services | `Canvas.swift`, `CanvasTab.swift`, worker `canvas.ts` |
 | Canvas: Ask about this, Tidy up | Built, untested on real services | `CanvasTab.swift` context menu / + menu → a chat turn using the Canvas tools |

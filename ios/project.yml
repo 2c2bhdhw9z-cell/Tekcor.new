@@ -49,6 +49,12 @@ targets:
         NSLocationWhenInUseUsageDescription: With Location switched on under On this iPhone, tekcor shares where you are only when you tap "Share my location now".
         NSRemindersFullAccessUsageDescription: With Reminders switched on under On this iPhone, tekcor's AI can read the reminders you approve and add reminders after asking you.
         NSSupportsLiveActivities: true
+        # "Copy to tekcor" in share sheets, without a share extension (rule 45: sideload-safe).
+        CFBundleDocumentTypes:
+          - CFBundleTypeName: Any file
+            LSHandlerRank: Alternate
+            LSItemContentTypes: [public.item, public.data, public.content]
+        LSSupportsOpeningDocumentsInPlace: false
         CFBundleURLTypes:
           - CFBundleURLName: com.tekcor.app
             CFBundleURLSchemes: [tekcor]
