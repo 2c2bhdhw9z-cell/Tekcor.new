@@ -1,0 +1,36 @@
+# Audit pass 2 (30 Nov 2026): every feature checked in the code, not in AUDIT.md
+
+Branch `grok-build`. "Fixed" means changed in code and CI "Build iOS" is green on that SHA; nothing here has been tried on a real phone.
+
+## Skills search (Integrations › Add a skill)
+- Showed 19 results: asked skills.sh for 20 and dropped duplicates. **Fixed 0e2a676**: asks for 200, the most skills.sh answers (checked live: limit 500/1000 still gives 200, offset/page are ignored, so there is no next page to load).
+- Crammed into the Add a skill form as tinted link text. **Fixed 0e2a676**: its own full screen (`SkillSearchView`), searches as you type, one rounded row per skill: name, repo under it, "194.3K installs" on the right, chevron. tekcor colours.
+- Add greyed out with no reason. **Fixed 0e2a676**: a line says Add turns on once a skill has been read; "Reading the skill…" shows while it reads.
+- The screen underneath showed through the sheet ("No tools connected yet"). **Fixed 0e2a676**: every form sheet has a solid background.
+
+## Canvas
+- Board card stretched down the whole screen. **Fixed 0e2a676**: cards keep their own height.
+- Demo cards all sat at one spot, so only one showed. **Fixed 0e2a676**.
+- Real data: a new card's spot was based on the card count, so after a removal it landed on top of another. **Fixed 0e2a676** on the phone and the build computer (test added).
+- A picture or PDF on the Canvas could not be opened or seen, only its name and size. **Fixed 0e2a676**: pictures show in the card sheet; any file opens in Quick Look. Not yet tried against a real private repo's release file.
+
+## Accent / colours (all screens)
+- No app-wide accent colour, so system-presented screens (Files picker, alerts, menus) used system blue. **Fixed 0e2a676**: AccentColor asset plus the window tint follows your accent.
+- Light mode: lime text on white (Read it, Pick from Files, project rows, Don't share) was hard to read. **Fixed 0e2a676**: tint is the same lime darkened just enough to read on white; Dark is unchanged.
+- Slash skill picker: your own skills had a purple tile. **Fixed 0e2a676**: accent tile.
+
+## Chat
+- Slash skill picker showed only the first 8 skills. **Fixed 0e2a676**.
+- Only the last 30 messages were sent to the build computer. **Fixed 0e2a676**: the whole chat up to 2.5 MB; the build computer still sums up older turns itself.
+
+## Model picker
+- If the model list failed, it said "Loading models…" forever. **Fixed 23cff4f**: shows why, with Try again. (Live model list not checked from the box: no OneProvider key here.)
+
+## Files tab
+- File paths weren't encoded, so a name with # or ? broke reading or saving it. **Fixed 23cff4f**.
+
+## Solid estimate
+About 60% genuinely solid: the screens build, pass tests and look right in CI screenshots, but almost nothing has run against real GitHub/OneProvider/build-computer accounts from a phone.
+
+## Screenshots
+`docs/screenshots/{10-workspace-canvas,15-skill-picker,19-files,22-model-picker,28-add-skill,36-skill-search,37-canvas-board}-{light,dark}.png` (from CI run on 23cff4f).
