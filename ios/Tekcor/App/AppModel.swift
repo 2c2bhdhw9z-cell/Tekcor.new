@@ -51,6 +51,7 @@ final class AppModel {
     var previewURLs: [String: URL] = [:]
     var previewState: [String: String] = [:]     // slug -> "Starting…" etc.
     var skills: [SkillInfo] = []
+    var integrations = IntegrationsFile()
     var jobTick: [String: Int] = [:]             // bumps when a job in that project finishes
     var pendingSends: [String: PendingSend] = [:]
     var dataLayouts: [String: DataLayout] = [:]

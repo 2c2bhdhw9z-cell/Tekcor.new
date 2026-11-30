@@ -1,0 +1,152 @@
+import Foundation
+import TekcorCore
+
+/// A tool a server offers, as the build computer read it.
+struct ServerTool: Equatable, Identifiable {
+    var name: String
+    var description: String
+    var label: String
+    var pin: String
+    var id: String { name }
+}
+
+/// What the build computer found in a skill before it's added.
+struct SkillReview: Equatable {
+    var name: String
+    var description: String
+    var hasScripts: Bool
+    var warnings: [String]
+    var verdict: String
+    var reasons: [String]
+    var pin: String
+}
+
+enum SkillSource: Equatable {
+    case github(String)
+    case zip(Data)
+    case files([String: Data])
+
+    var body: [String: Any] {
+        switch self {
+        case .github(let u): return ["githubUrl": u.trimmingCharacters(in: .whitespacesAndNewlines)]
+        case .zip(let d): return ["zipB64": d.base64EncodedString(), "source": "files"]
+        case .files(let f): return ["files": f.map { ["path": $0.key, "b64": $0.value.base64EncodedString()] }, "source": "files"]
+        }
+    }
+}
+
+/// Adding connected tools (remote servers), web services and skills from the phone (step 9, rules 66-71).
+extension AppModel {
+    func loadIntegrations() async {
+        guard !demo, let repo = dataRepo else { return }
+        if let f = try? await repo.integrations() {
+            integrations = f
+            try? await buildComputer.applyIntegrations(f)
+        }
+    }
+
+    /// Stores the key as an E2B Secret (write-only, injected only for this host). Keys never go to tekcor-data.
+    private func storeKey(_ key: String, for item: Integration) async throws {
+        guard let e2bKey = Keychain.get(.e2bKeysProjectKey) else { throw FriendlyError("Add your E2B key in Settings first.") }
+        let e2b = E2BAPI(apiKey: e2bKey)
+        let names = try await e2b.secretNames()
+        if !names.contains(item.secretName), names.count >= 10 {
+            throw FriendlyError("E2B holds 10 keys per project and all 10 are used. Remove a service that has a key first.")
+        }
+        try await e2b.putSecret(item.secretName, value: key)
+    }
+
+    /// Opens the build computer's internet to this one server, then asks it what tools it has.
+    func checkServer(_ draft: Integration, key: String?) async throws -> (server: String?, tools: [ServerTool]) {
+        guard let url = draft.url, IntegrationCheck.check(url: url) == nil else { throw FriendlyError(IntegrationCheck.check(url: draft.url ?? "") ?? "That isn't a web address.") }
+        guard bcReady else { throw FriendlyError("Your build computer isn't connected yet. Open a project first.") }
+        var probe = draft
+        if let key, !key.isEmpty { try await storeKey(key, for: draft); probe.hasKey = true }
+        probe.projects = ["_check"]
+        var trial = integrations
+        trial.items.removeAll { $0.id == draft.id }
+        trial.items.append(probe)
+        try await buildComputer.applyIntegrations(trial)
+        defer { Task { try? await buildComputer.applyIntegrations(integrations) } }
+        let r = try await buildComputer.call("POST", "/integrations/mcp/inspect", ["url": url])
+        let name = (r["server"] as? [String: Any])?["name"] as? String
+        let tools = ((r["tools"] as? [[String: Any]]) ?? []).compactMap { t -> ServerTool? in
+            guard let n = t["name"] as? String else { return nil }
+            return ServerTool(name: n, description: t["description"] as? String ?? "", label: t["label"] as? String ?? n, pin: t["pin"] as? String ?? "")
+        }
+        return (name, tools)
+    }
+
+    /// Saves to tekcor-data/integrations.json and opens the build computer's internet to it.
+    func saveIntegration(_ draft: Integration, key: String?, tools: [ServerTool]) async throws {
+        if let c = IntegrationCheck.check(url: draft.url ?? draft.baseUrl ?? "") { throw FriendlyError(c) }
+        var item = draft
+        if let key, !key.isEmpty {
+            if draft.kind == .webapi { try await storeKey(key, for: draft) }
+            item.hasKey = true
+        }
+        if draft.kind == .mcp { item.pins = Dictionary(uniqueKeysWithValues: tools.map { ($0.name, $0.pin) }) }
+        if demo { integrations.items.removeAll { $0.id == item.id }; integrations.items.append(item); return }
+        guard let repo = dataRepo else { throw FriendlyError("Sign in to GitHub first.") }
+        let final = item
+        integrations = try await repo.updateIntegrations("tekcor: add \(item.name)") { f in
+            f.items.removeAll { $0.id == final.id }
+            f.items.append(final)
+        }
+        try await buildComputer.applyIntegrations(integrations)
+        if bcReady, let login = user?.login { _ = try? await buildComputer.call("POST", "/data/open", ["owner": login]) }
+    }
+
+    func setIntegration(_ id: String, project slug: String, on: Bool) async {
+        guard let i = integrations.items.firstIndex(where: { $0.id == id }) else { return }
+        var p = Set(integrations.items[i].projects)
+        if on { p.insert(slug) } else { p.remove(slug) }
+        integrations.items[i].projects = p.sorted()
+        guard !demo, let repo = dataRepo else { return }
+        do {
+            let projects = integrations.items[i].projects
+            integrations = try await repo.updateIntegrations("tekcor: \(on ? "use" : "stop using") \(integrations.items[i].name) in \(slug)") { f in
+                if let j = f.items.firstIndex(where: { $0.id == id }) { f.items[j].projects = projects }
+            }
+            try await buildComputer.applyIntegrations(integrations)
+            if bcReady, let login = user?.login { _ = try? await buildComputer.call("POST", "/data/open", ["owner": login]) }
+        } catch { show(error) }
+    }
+
+    func removeIntegration(_ id: String) async {
+        let name = integrations.items.first { $0.id == id }?.name ?? "a service"
+        integrations.items.removeAll { $0.id == id }
+        guard !demo, let repo = dataRepo else { return }
+        do {
+            integrations = try await repo.updateIntegrations("tekcor: remove \(name)") { $0.items.removeAll { $0.id == id } }
+            try await buildComputer.applyIntegrations(integrations)
+            if bcReady, let login = user?.login { _ = try? await buildComputer.call("POST", "/data/open", ["owner": login]) }
+        } catch { show(error) }
+    }
+
+    // MARK: Skills
+
+    func reviewSkill(_ source: SkillSource) async throws -> SkillReview {
+        guard bcReady else { throw FriendlyError("Your build computer isn't connected yet. Open a project first.") }
+        let r = try await buildComputer.call("POST", "/skills/review", source.body)
+        let meta = r["meta"] as? [String: Any] ?? [:]
+        let works = r["works"] as? [String: Any] ?? [:]
+        let warnings = ((r["findings"] as? [[String: Any]]) ?? []).map { f in
+            "\(f["file"] as? String ?? ""): \(f["detail"] as? String ?? "")"
+        }
+        return SkillReview(name: meta["name"] as? String ?? "skill", description: meta["description"] as? String ?? "",
+                           hasScripts: r["hasScripts"] as? Bool ?? false, warnings: warnings,
+                           verdict: works["verdict"] as? String ?? "works", reasons: works["reasons"] as? [String] ?? [],
+                           pin: r["pin"] as? String ?? "")
+    }
+
+    /// scope "global" puts it in tekcor-data for every project; "project" commits it to that app's .tekcor/skills.
+    func installSkill(_ source: SkillSource, review: SkillReview, slug: String?) async throws {
+        var body = source.body
+        body["approvedPin"] = review.pin
+        body["scope"] = slug == nil ? "global" : "project"
+        if let slug { body["slug"] = slug }
+        _ = try await buildComputer.call("POST", "/skills/install", body)
+        await loadSkills(slug)
+    }
+}

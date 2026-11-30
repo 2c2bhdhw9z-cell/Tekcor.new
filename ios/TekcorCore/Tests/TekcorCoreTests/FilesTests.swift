@@ -82,3 +82,24 @@ final class KeepAliveTests: XCTestCase {
         XCTAssertTrue(st.needsAttention)
     }
 }
+
+
+final class IntegrationNetworkTests: XCTestCase {
+    func testOnlyIntegrationsInUseReachTheNetwork() throws {
+        var a = Integration(id: "lin", kind: .mcp, name: "Linear", url: "https://mcp.linear.app/mcp", projects: ["x"])
+        a.hasKey = true
+        let b = Integration(id: "wx", kind: .webapi, name: "Weather", baseUrl: "https://api.weather.gov/", projects: ["x"])
+        let c = Integration(id: "off", kind: .webapi, name: "Off", baseUrl: "https://off.example.com/")
+        let f = IntegrationsFile(items: [a, b, c])
+        XCTAssertEqual(f.liveSecrets.map(\.host), ["mcp.linear.app"])
+        XCTAssertEqual(f.liveOpenHosts, ["api.weather.gov"])
+        let net = BuildComputerNetwork(integrationHosts: f.liveOpenHosts, integrationSecrets: f.liveSecrets)
+        XCTAssertTrue(net.allowOut.contains("mcp.linear.app"))
+        XCTAssertFalse(net.allowOut.contains("off.example.com"))
+        XCTAssertNotNil(net.rules["mcp.linear.app"])
+        let data = try JSONCoding.encoder.encode(f)
+        let back = try JSONCoding.decoder.decode(IntegrationsFile.self, from: data)
+        XCTAssertEqual(back, f)
+        XCTAssertTrue(String(decoding: data, as: UTF8.self).contains("has_key"))
+    }
+}

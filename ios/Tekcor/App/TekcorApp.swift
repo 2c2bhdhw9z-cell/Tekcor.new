@@ -83,7 +83,7 @@ enum MainTab: String { case projects, integrations }
 
 struct MainTabs: View {
     @Environment(AppModel.self) private var model
-    @State private var tab: MainTab = LaunchOptions.screen == "integrations" ? .integrations : .projects
+    @State private var tab: MainTab = (LaunchOptions.screen ?? "").hasPrefix("integrations") ? .integrations : .projects
     @State private var newChat = LaunchOptions.screen == "new-chat"
     @State private var path = NavigationPath()
 

@@ -107,6 +107,11 @@ extension AppModel {
                                                          .init(name: "players", columns: ["name", "number"])],
                                                 migrations: [.init(name: "20270301_matches.sql", sql: "", destructive: false)])
         supabaseProject = SupabaseProject(id: "demo", name: "tekcor-apps", region: "us-east-2", status: "ACTIVE_HEALTHY", organizationId: nil)
+        integrations = IntegrationsFile(items: [
+            { var i = Integration(id: "linear", kind: .mcp, name: "Linear", url: "https://mcp.linear.app/mcp", projects: ["club-scores"],
+                                  pins: ["list_issues": "a", "create_issue": "b"]); i.hasKey = true; return i }(),
+            Integration(id: "weather", kind: .webapi, name: "Weather", baseUrl: "https://api.weather.gov/", docsUrl: "https://www.weather.gov/documentation/services-web-api"),
+        ])
         supabaseUsage = SupabaseUsage(databaseBytes: 38_400_000, fileBytes: 12_100_000)
         keepAliveStatus = KeepAlive.Status(at: Date().addingTimeInterval(-2 * 3600), ok: true, failuresInARow: 0)
         switch LaunchOptions.phase {

@@ -247,7 +247,23 @@ final class BuildComputer {
         set { UserDefaults.standard.set(newValue, forKey: "bc.previewHosts") }
     }
 
-    var network: BuildComputerNetwork { BuildComputerNetwork(previewHosts: previewHosts) }
+    /// The integrations in use (no keys in here: those are E2B Secrets), kept so a fresh build computer starts with them.
+    var integrations: IntegrationsFile {
+        get { UserDefaults.standard.data(forKey: "bc.integrations").flatMap { try? JSONCoding.decoder.decode(IntegrationsFile.self, from: $0) } ?? IntegrationsFile() }
+        set { UserDefaults.standard.set(try? JSONCoding.encoder.encode(newValue), forKey: "bc.integrations") }
+    }
+
+    var network: BuildComputerNetwork {
+        let i = integrations
+        return BuildComputerNetwork(integrationHosts: i.liveOpenHosts, integrationSecrets: i.liveSecrets, previewHosts: previewHosts)
+    }
+
+    /// New integration hosts take effect on the running build computer straight away.
+    func applyIntegrations(_ file: IntegrationsFile) async throws {
+        integrations = file
+        guard let key = Keychain.get(.e2bKeysProjectKey), let id = sandboxId else { return }
+        try await E2BAPI(apiKey: key).updateNetwork(id, network)
+    }
 
     /// Adds exactly this host (never a wildcard) and replaces the build computer's internet rules.
     func allowPreviewHost(_ host: String) async throws {

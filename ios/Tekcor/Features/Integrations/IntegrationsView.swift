@@ -8,6 +8,9 @@ struct IntegrationsView: View {
     @Environment(Appearance.self) private var appearance
     @Environment(\.colorScheme) private var scheme
     @State private var notificationsOn = false
+    @State private var adding: Integration.Kind? = LaunchOptions.screen == "integrations-add-tool" ? .mcp : nil
+    @State private var addingSkill = LaunchOptions.screen == "integrations-add-skill"
+    @State private var opened: String?
 
     var body: some View {
         let t = TK(scheme: scheme, appearance: appearance)
@@ -18,7 +21,7 @@ struct IntegrationsView: View {
                     Spacer()
                 }
                 .padding(.top, 8)
-                Text("What your build computer can use. Secrets stay in your Keychain and go only to the services they belong to.")
+                Text("What your build computer can use. Keys are locked away and only go to the services they belong to.")
                     .font(.system(size: 14)).foregroundStyle(t.secondary).fixedSize(horizontal: false, vertical: true)
                     .padding(.bottom, 6)
 
@@ -34,17 +37,17 @@ struct IntegrationsView: View {
                 }
 
                 TKCaps("Connected tools")
-                empty(t, "server.rack", "No tools connected yet",
-                      "Ask in any chat, like “connect my Linear”. tekcor adds it here and asks before using it.")
+                services(t, .mcp, "server.rack", "No tools connected yet",
+                         "Connect a service that offers tools for AI, like Linear or Notion. tekcor asks before using anything that changes things.",
+                         add: "Connect a tool")
 
                 TKCaps("Web services")
-                empty(t, "network", "No services yet",
-                      "Paste a service's docs link in a chat. Any key stays on this phone and only goes to that site.")
+                services(t, .webapi, "network", "No services yet",
+                         "Add any web API by its address. Any key is locked away and only goes to that site.",
+                         add: "Add a web service")
 
                 TKCaps("Skills")
-                if model.skills.isEmpty {
-                    empty(t, "wand.and.stars", "Skills show up after your first message", "Built-in skills teach tekcor how to build web apps, games and more.")
-                } else {
+                if !model.skills.isEmpty {
                     group(t) {
                         ForEach(Array(model.skills.enumerated()), id: \.element.id) { i, s in
                             HStack(spacing: 14) {
@@ -62,6 +65,7 @@ struct IntegrationsView: View {
                         }
                     }
                 }
+                addButton(t, "Add a skill") { addingSkill = true }
 
                 TKCaps("On this iPhone")
                 group(t) {
@@ -72,11 +76,54 @@ struct IntegrationsView: View {
             .padding(.horizontal, 18)
         }
         .scrollIndicators(.hidden)
+        .sheet(item: $adding) { k in AddServiceSheet(kind: k, demoChecked: model.demo && LaunchOptions.screen == "integrations-add-tool") }
+        .sheet(isPresented: $addingSkill) { AddSkillSheet(demoReview: model.demo && LaunchOptions.screen == "integrations-add-skill") }
+        .sheet(item: Binding(get: { opened.map(OpenedID.init) }, set: { opened = $0?.id })) { o in IntegrationDetailSheet(id: o.id) }
         .task {
+            await model.loadIntegrations()
             await model.loadSkills(nil)
             let st = await UNUserNotificationCenter.current().notificationSettings()
             notificationsOn = st.authorizationStatus == .authorized || st.authorizationStatus == .provisional || model.demo
         }
+    }
+
+    @ViewBuilder
+    private func services(_ t: TK, _ kind: Integration.Kind, _ icon: String, _ title: String, _ body: String, add: String) -> some View {
+        let items = model.integrations.items.filter { $0.kind == kind }
+        if items.isEmpty {
+            empty(t, icon, title, body)
+        } else {
+            group(t) {
+                ForEach(Array(items.enumerated()), id: \.element.id) { i, item in
+                    Button { opened = item.id } label: {
+                        HStack(spacing: 14) {
+                            tile(icon, kind == .mcp ? .indigo : .teal)
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text(item.name).font(.system(size: 15, weight: .medium)).foregroundStyle(t.text).lineLimit(1)
+                                Text(item.host ?? "").font(.system(size: 12)).foregroundStyle(t.secondary).lineLimit(1)
+                            }
+                            Spacer()
+                            Text(item.projects.isEmpty ? "Not in use" : "In \(item.projects.count) project\(item.projects.count == 1 ? "" : "s")")
+                                .font(.system(size: 13)).foregroundStyle(t.secondary)
+                            Image(systemName: "chevron.right").font(.system(size: 12, weight: .semibold)).foregroundStyle(t.tertiary)
+                        }
+                        .padding(.horizontal, 16).frame(minHeight: 64)
+                        .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    if i < items.count - 1 { Rectangle().fill(t.hairline).frame(height: 1).padding(.leading, 62) }
+                }
+            }
+        }
+        addButton(t, add) { adding = kind }
+    }
+
+    private func addButton(_ t: TK, _ title: String, _ action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Label(title, systemImage: "plus").font(.system(size: 14, weight: .medium)).foregroundStyle(appearance.accentText)
+                .padding(.horizontal, 4).frame(height: 36)
+        }
+        .padding(.bottom, 4)
     }
 
     private func group<C: View>(_ t: TK, @ViewBuilder _ c: () -> C) -> some View {
@@ -124,3 +171,6 @@ struct IntegrationsView: View {
         .background(RoundedRectangle(cornerRadius: 22, style: .continuous).strokeBorder(t.text.opacity(0.1), style: StrokeStyle(lineWidth: 1, dash: [5, 4])))
     }
 }
+
+private struct OpenedID: Identifiable { var id: String }
+extension Integration.Kind: Identifiable { public var id: String { rawValue } }

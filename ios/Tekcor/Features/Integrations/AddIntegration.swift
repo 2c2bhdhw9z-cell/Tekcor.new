@@ -1,0 +1,276 @@
+import SwiftUI
+import UniformTypeIdentifiers
+import TekcorCore
+
+/// Add a connected tool (a remote tool server) or a web service. The key goes to E2B as a locked
+/// secret, injected only for that site; tekcor-data only records that there is one.
+struct AddServiceSheet: View {
+    let kind: Integration.Kind
+    @Environment(AppModel.self) private var model
+    @Environment(Appearance.self) private var appearance
+    @Environment(\.dismiss) private var dismiss
+    @State private var draft: Integration
+    @State private var key = ""
+    @State private var tools: [ServerTool]? = nil
+    @State private var serverName: String?
+    @State private var busy = false
+    @State private var problem: String?
+    @State private var useIn: Set<String> = []
+
+    init(kind: Integration.Kind, demoChecked: Bool = false) {
+        self.kind = kind
+        _draft = State(initialValue: Integration(kind: kind, name: demoChecked ? "Linear" : "", url: demoChecked ? "https://mcp.linear.app/mcp" : nil))
+        if demoChecked {
+            _tools = State(initialValue: [
+                ServerTool(name: "list_issues", description: "List issues in a team", label: "List issues", pin: ""),
+                ServerTool(name: "create_issue", description: "Create an issue", label: "Create an issue", pin: ""),
+                ServerTool(name: "update_issue", description: "Change an issue", label: "Change an issue", pin: ""),
+            ])
+            _useIn = State(initialValue: ["club-scores"])
+        }
+    }
+
+    private var address: Binding<String> {
+        Binding(get: { (kind == .mcp ? draft.url : draft.baseUrl) ?? "" },
+                set: { if kind == .mcp { draft.url = $0 } else { draft.baseUrl = $0 }; tools = nil; problem = nil })
+    }
+    private var checked: Bool { kind == .webapi || tools != nil }
+
+    var body: some View {
+        NavigationStack {
+            Form {
+                Section {
+                    TextField("Name", text: $draft.name)
+                    TextField(kind == .mcp ? "Server address (https://…)" : "Address the service's API starts with", text: address)
+                        .keyboardType(.URL).textInputAutocapitalization(.never).autocorrectionDisabled()
+                    if kind == .webapi {
+                        TextField("Docs link (optional)", text: Binding(get: { draft.docsUrl ?? "" }, set: { draft.docsUrl = $0.isEmpty ? nil : $0 }))
+                            .keyboardType(.URL).textInputAutocapitalization(.never).autocorrectionDisabled()
+                    }
+                } footer: {
+                    Text(kind == .mcp ? "Paste the address the service gives for connecting AI tools. tekcor asks before any tool that changes things." :
+                            "tekcor can read from it freely and asks you before anything that changes data.")
+                }
+                Section {
+                    SecureField("Key (optional)", text: $key).textInputAutocapitalization(.never).autocorrectionDisabled()
+                    DisclosureGroup("How the key is sent") {
+                        TextField("Header", text: $draft.keyHeader).textInputAutocapitalization(.never).autocorrectionDisabled()
+                        TextField("Before the key", text: $draft.keyPrefix).textInputAutocapitalization(.never).autocorrectionDisabled()
+                    }
+                } footer: {
+                    Text("The key is locked away for your build computer and only ever sent to \(draft.host ?? "this site"). tekcor can't read it back.")
+                }
+                .disabled(tools != nil)
+                if let tools {
+                    Section("\(serverName ?? draft.name) offers \(tools.count) tool\(tools.count == 1 ? "" : "s")") {
+                        ForEach(tools) { t in
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text(t.label).font(.system(size: 15, weight: .medium))
+                                if !t.description.isEmpty { Text(t.description).font(.system(size: 12)).foregroundStyle(.secondary).lineLimit(2) }
+                            }
+                        }
+                    }
+                }
+                if checked {
+                    Section("Use it in") {
+                        if model.projects.visible.isEmpty { Text("No projects yet. You can turn it on for a project later.").foregroundStyle(.secondary) }
+                        ForEach(model.projects.visible) { p in
+                            Toggle(p.name, isOn: Binding(get: { useIn.contains(p.slug) }, set: { if $0 { useIn.insert(p.slug) } else { useIn.remove(p.slug) } }))
+                                .tint(appearance.accentColor)
+                        }
+                    }
+                }
+                if let problem {
+                    Section { Label(problem, systemImage: "exclamationmark.triangle.fill").foregroundStyle(.orange).font(.system(size: 14)) }
+                }
+            }
+            .navigationTitle(kind == .mcp ? "Connect a tool" : "Add a web service")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
+                ToolbarItem(placement: .confirmationAction) {
+                    if busy { ProgressView() }
+                    else if checked { Button("Add") { Task { await add() } }.disabled(draft.name.trimmingCharacters(in: .whitespaces).isEmpty) }
+                    else { Button("Check") { Task { await check() } }.disabled(address.wrappedValue.isEmpty) }
+                }
+            }
+        }
+    }
+
+    private func check() async {
+        if let bad = IntegrationCheck.check(url: address.wrappedValue) { problem = bad; return }
+        busy = true; problem = nil
+        defer { busy = false }
+        do {
+            let r = try await model.checkServer(draft, key: key)
+            tools = r.tools
+            serverName = r.server
+            if draft.name.isEmpty { draft.name = r.server ?? draft.host ?? "Tool" }
+        } catch let f as FriendlyError { problem = f.message } catch { problem = error.localizedDescription }
+    }
+
+    private func add() async {
+        if let bad = IntegrationCheck.check(url: address.wrappedValue) { problem = bad; return }
+        busy = true; problem = nil
+        defer { busy = false }
+        var item = draft
+        item.name = item.name.trimmingCharacters(in: .whitespaces)
+        item.projects = useIn.sorted()
+        do {
+            try await model.saveIntegration(item, key: key, tools: tools ?? [])
+            dismiss()
+        } catch let f as FriendlyError { problem = f.message } catch { problem = error.localizedDescription }
+    }
+}
+
+/// One connected tool or web service: where it's used, and removing it.
+struct IntegrationDetailSheet: View {
+    let id: String
+    @Environment(AppModel.self) private var model
+    @Environment(Appearance.self) private var appearance
+    @Environment(\.dismiss) private var dismiss
+    @State private var confirmRemove = false
+
+    var body: some View {
+        NavigationStack {
+            if let item = model.integrations.items.first(where: { $0.id == id }) {
+                Form {
+                    Section {
+                        LabeledContent("Address", value: item.host ?? "")
+                        LabeledContent("Key", value: item.hasKey ? "Locked away" : "None")
+                        if item.kind == .mcp { LabeledContent("Tools", value: "\(item.pins.count)") }
+                        if let d = item.docsUrl, let u = URL(string: d) { Link("Open the docs", destination: u) }
+                    }
+                    Section("Use it in") {
+                        ForEach(model.projects.visible) { p in
+                            Toggle(p.name, isOn: Binding(get: { item.projects.contains(p.slug) },
+                                                         set: { on in Task { await model.setIntegration(id, project: p.slug, on: on) } }))
+                                .tint(appearance.accentColor)
+                        }
+                    }
+                    Section {
+                        Button("Remove \(item.name)", role: .destructive) { confirmRemove = true }
+                    }
+                }
+                .navigationTitle(item.name)
+                .navigationBarTitleDisplayMode(.inline)
+                .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } } }
+                .confirmationDialog("Remove \(item.name)?", isPresented: $confirmRemove, titleVisibility: .visible) {
+                    Button("Remove", role: .destructive) { Task { await model.removeIntegration(id); dismiss() } }
+                } message: { Text("Your apps stop being able to use it.") }
+            }
+        }
+    }
+}
+
+/// Add a skill from a GitHub link or from Files (a folder, a .zip or a SKILL.md). The build computer
+/// reads it first and shows what it found; nothing is added until you approve that exact version.
+struct AddSkillSheet: View {
+    @Environment(AppModel.self) private var model
+    @Environment(\.dismiss) private var dismiss
+    @State private var link = ""
+    @State private var source: SkillSource?
+    @State private var review: SkillReview?
+    @State private var busy = false
+    @State private var problem: String?
+    @State private var picking = false
+    @State private var scope = "global"
+
+    init(demoReview: Bool = false) {
+        if demoReview {
+            _link = State(initialValue: "https://github.com/acme/skills/tree/main/pdf-reports")
+            _review = State(initialValue: SkillReview(name: "pdf-reports", description: "Make printable PDF reports from app data.", hasScripts: true,
+                                                      warnings: [], verdict: "works", reasons: [], pin: ""))
+        }
+    }
+
+    var body: some View {
+        NavigationStack {
+            Form {
+                Section {
+                    TextField("github.com link to a skill folder", text: $link)
+                        .keyboardType(.URL).textInputAutocapitalization(.never).autocorrectionDisabled()
+                        .onSubmit { Task { await read(.github(link)) } }
+                    Button { Task { await read(.github(link)) } } label: { Label("Read it", systemImage: "text.magnifyingglass") }
+                        .disabled(!link.hasPrefix("https://github.com/") || busy)
+                    Button { picking = true } label: { Label("Pick from Files", systemImage: "folder") }.disabled(busy)
+                } footer: {
+                    Text("A skill is a folder with a SKILL.md that teaches tekcor how to do something. Pick the folder, a .zip of it, or just the SKILL.md.")
+                }
+                if let r = review {
+                    Section("What's in it") {
+                        VStack(alignment: .leading, spacing: 4) {
+                            Text(r.name).font(.system(size: 16, weight: .semibold))
+                            Text(r.description).font(.system(size: 13)).foregroundStyle(.secondary)
+                        }
+                        if r.hasScripts { Label("It includes scripts. They only run on your build computer.", systemImage: "terminal").font(.system(size: 13)) }
+                        if r.verdict == "cannot" {
+                            Label(r.reasons.first ?? "tekcor can't use this skill.", systemImage: "xmark.octagon.fill").foregroundStyle(.red).font(.system(size: 13))
+                        } else if r.verdict == "partly" {
+                            ForEach(r.reasons, id: \.self) { Label($0, systemImage: "exclamationmark.circle").foregroundStyle(.orange).font(.system(size: 13)) }
+                        }
+                        ForEach(r.warnings, id: \.self) { Label($0, systemImage: "exclamationmark.triangle.fill").foregroundStyle(.orange).font(.system(size: 13)) }
+                    }
+                    Section("Add it to") {
+                        Picker("Add it to", selection: $scope) {
+                            Text("Every project").tag("global")
+                            ForEach(model.projects.visible) { Text($0.name).tag($0.slug) }
+                        }
+                        .pickerStyle(.inline).labelsHidden()
+                    }
+                }
+                if let problem {
+                    Section { Label(problem, systemImage: "exclamationmark.triangle.fill").foregroundStyle(.orange).font(.system(size: 14)) }
+                }
+            }
+            .navigationTitle("Add a skill")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
+                ToolbarItem(placement: .confirmationAction) {
+                    if busy { ProgressView() }
+                    else { Button("Add") { Task { await install() } }.disabled(review == nil || review?.verdict == "cannot") }
+                }
+            }
+            .fileImporter(isPresented: $picking, allowedContentTypes: [.folder, .zip, .plainText, UTType(filenameExtension: "md") ?? .plainText]) { result in
+                guard case .success(let url) = result else { return }
+                do { let s = try Self.load(url); Task { await read(s) } } catch { problem = "tekcor couldn't open that." }
+            }
+        }
+    }
+
+    private static func load(_ url: URL) throws -> SkillSource {
+        let scoped = url.startAccessingSecurityScopedResource()
+        defer { if scoped { url.stopAccessingSecurityScopedResource() } }
+        if url.pathExtension.lowercased() == "zip" { return .zip(try Data(contentsOf: url)) }
+        var isDir: ObjCBool = false
+        FileManager.default.fileExists(atPath: url.path, isDirectory: &isDir)
+        if !isDir.boolValue { return .files(["SKILL.md": try Data(contentsOf: url)]) }
+        var files: [String: Data] = [:]
+        let base = url.standardizedFileURL.path
+        let e = FileManager.default.enumerator(at: url, includingPropertiesForKeys: [.isRegularFileKey], options: [.skipsHiddenFiles])
+        while let f = e?.nextObject() as? URL, files.count < 200 {
+            guard (try? f.resourceValues(forKeys: [.isRegularFileKey]).isRegularFile) == true else { continue }
+            let rel = String(f.standardizedFileURL.path.dropFirst(base.count)).trimmingCharacters(in: CharacterSet(charactersIn: "/"))
+            files[rel] = try Data(contentsOf: f)
+        }
+        return .files(files)
+    }
+
+    private func read(_ s: SkillSource) async {
+        busy = true; problem = nil; review = nil
+        defer { busy = false }
+        do { review = try await model.reviewSkill(s); source = s }
+        catch let f as FriendlyError { problem = f.message } catch { problem = error.localizedDescription }
+    }
+
+    private func install() async {
+        guard let review, let source else { return }
+        busy = true; problem = nil
+        defer { busy = false }
+        do {
+            try await model.installSkill(source, review: review, slug: scope == "global" ? nil : scope)
+            dismiss()
+        } catch let f as FriendlyError { problem = f.message } catch { problem = error.localizedDescription }
+    }
+}
