@@ -22,13 +22,14 @@ This branch is an independent build of `docs/PLAN.md` (tekcor.new v14), personal
 
 ## AI building (build computer)
 
-The build computer is an E2B sandbox made from the `tekcor-worker` template. Before the app can start one:
-
-1. In the GitHub repo: Settings → Secrets and variables → Actions → New repository secret,
-   name `E2B_API_KEY`, value = your E2B key (keys project).
-2. Actions → "E2B templates" → Run workflow (branch `grok-build`). It builds `tekcor-worker`,
-   `tekcor-preview` and `tekcor-inspector` on E2B (a few minutes).
-3. In the app: Settings → Build computer & AI → Set up build computer.
+The build computer is an E2B sandbox made from the `tekcor-worker` template. **There is nothing to set up.**
+The phone builds the template itself through E2B's API with the saved E2B key the first time you send a
+request (and again after each tekcor update): `POST /v3/templates` + `POST /v2/templates/{id}/builds/{build}`
+with a recipe that starts from the public `node:24` image and fetches the worker from the exact commit the
+app was built from (public repo, pinned). Progress lines show in the chat; E2B's own error text is shown if
+it refuses. `tekcor-preview` and `tekcor-inspector` are then built quietly in the background (with the
+sandboxes key if you added one). No GitHub workflow or repository secret is involved.
+(`worker/scripts/templates.ts` and the "E2B templates" workflow remain only as a developer tool.)
 
 ## What works / what doesn't yet
 

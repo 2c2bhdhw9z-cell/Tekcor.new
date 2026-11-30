@@ -30,6 +30,7 @@ targets:
         CFBundleDisplayName: tekcor
         CFBundleShortVersionString: $(MARKETING_VERSION)
         CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        TekcorCommit: $(TEKCOR_COMMIT)
         UILaunchScreen:
           UIColorName: LaunchBackground
         UIApplicationSupportsIndirectInputEvents: true
@@ -46,6 +47,7 @@ targets:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.tekcor.app
         PRODUCT_NAME: Tekcor
+        TEKCOR_COMMIT: grok-build
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
         TARGETED_DEVICE_FAMILY: "1"
         SWIFT_STRICT_CONCURRENCY: minimal

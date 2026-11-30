@@ -71,6 +71,14 @@ final class BuildComputer {
 
             let secret = Self.workerSecret()
             var claimed = false
+            // tekcor builds its own build computer on E2B with your key: nothing to set up on GitHub.
+            let current = UserDefaults.standard.string(forKey: Self.builtKey) == Self.commit
+            if !current, let old = sandboxId {
+                // This version of tekcor needs a newer build computer; the old one is retired (your work lives on GitHub).
+                try? await e2b.kill(old)
+                sandboxId = nil
+            }
+            try await ensureTemplate(e2b, force: !current)
             if let old = sandboxId, let existing = try? await e2b.get(old), existing.sandboxID == old {
                 status = .working("Waking your build computer…")
                 sandbox = try await e2b.connect(old)
@@ -93,13 +101,53 @@ final class BuildComputer {
             connectSocket(app)
             startHeartbeat(e2b)
             status = .ready
+            buildHelpersInBackground()
         } catch {
             let f = error as? FriendlyError
-            var msg = f?.message ?? "Your build computer didn't start."
-            if (f?.detail ?? "").contains("template") || (f?.detail ?? "").contains("404") {
-                msg = "E2B doesn't have tekcor's build computer template yet. Run the “E2B templates” workflow in the Tekcor.new repo once (it needs your E2B key as a repository secret), then try again."
-            }
+            var msg = f?.message ?? "Your build computer didn't start: \(error.localizedDescription)"
+            if let d = f?.detail, !d.isEmpty, !msg.contains(d) { msg += "\n\(d.prefix(300))" }
             status = .failed(msg)
+        }
+    }
+
+    // MARK: Building tekcor's E2B templates from the phone
+
+    static let builtKey = "bc.workerTemplateCommit"
+    static let helpersKey = "bc.helperTemplatesCommit"
+
+    /// The commit this app was built from (CI bakes it in); the build computer runs exactly this code.
+    static var commit: String {
+        let c = (Bundle.main.object(forInfoDictionaryKey: "TekcorCommit") as? String ?? "").trimmingCharacters(in: .whitespaces)
+        return c.isEmpty || c.hasPrefix("$(") ? "grok-build" : c
+    }
+
+    private func ensureTemplate(_ e2b: E2BAPI, force: Bool) async throws {
+        if !force, (try? await e2b.templateExists(name: Self.templateID)) == true { return }
+        let first = "Building your build computer on E2B (once per tekcor update, about 3–6 minutes)…"
+        status = .working(first)
+        try await e2b.buildTemplate(name: Self.templateID, cpuCount: 1, memoryMB: 1024,
+                                    template: E2BTemplates.worker(ref: Self.commit)) { [weak self] line in
+            let short = line.trimmingCharacters(in: .whitespacesAndNewlines).prefix(90)
+            await MainActor.run { self?.status = .working("\(first)\n\(short)") }
+        }
+        UserDefaults.standard.set(Self.commit, forKey: Self.builtKey)
+    }
+
+    /// Preview and inspector computers are built quietly after the build computer is up,
+    /// in the E2B project that runs them (the sandboxes key when you added one).
+    private func buildHelpersInBackground() {
+        guard UserDefaults.standard.string(forKey: Self.helpersKey) != Self.commit,
+              let key = Keychain.get(.e2bSandboxesProjectKey) ?? Keychain.get(.e2bKeysProjectKey) else { return }
+        let ref = Self.commit
+        Task.detached {
+            let e2b = E2BAPI(apiKey: key)
+            do {
+                try await e2b.buildTemplate(name: E2BTemplates.previewName, cpuCount: 2, memoryMB: 4096, template: E2BTemplates.preview(ref: ref)) { _ in }
+                try await e2b.buildTemplate(name: E2BTemplates.inspectorName, cpuCount: 1, memoryMB: 1024, template: E2BTemplates.inspector()) { _ in }
+                await MainActor.run { UserDefaults.standard.set(ref, forKey: Self.helpersKey) }
+            } catch {
+                // Retried on the next start; previews say so themselves if they can't start.
+            }
         }
     }
 
