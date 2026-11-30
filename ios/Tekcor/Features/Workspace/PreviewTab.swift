@@ -93,7 +93,7 @@ struct WebPreview: UIViewRepresentable {
         func webView(_ webView: WKWebView, decidePolicyFor navigationAction: WKNavigationAction) async -> WKNavigationActionPolicy {
             guard let u = navigationAction.request.url else { return .cancel }
             if u.host == home.host || u.scheme == "about" { return .allow }
-            UIApplication.shared.open(u)
+            await UIApplication.shared.open(u)
             return .cancel
         }
     }
