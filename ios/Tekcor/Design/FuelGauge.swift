@@ -40,12 +40,12 @@ struct FuelGauge: View {
         } else {
             HStack(spacing: 12) {
                 Image(systemName: "fuelpump.fill").font(.system(size: 15, weight: .semibold)).foregroundStyle(.white)
-                    .frame(width: 32, height: 32).background(tint.gradient, in: RoundedRectangle(cornerRadius: 9, style: .continuous))
+                    .frame(width: 32, height: 32).background(tint, in: RoundedRectangle(cornerRadius: 9, style: .continuous))
                 VStack(alignment: .leading, spacing: 4) {
                     GeometryReader { geo in
                         ZStack(alignment: .leading) {
                             Capsule().fill(Color.secondary.opacity(0.18))
-                            Capsule().fill(LinearGradient(colors: [tint.opacity(0.75), tint], startPoint: .leading, endPoint: .trailing))
+                            Capsule().fill(tint)
                                 .frame(width: max(6, geo.size.width * (1 - fraction)))
                         }
                     }

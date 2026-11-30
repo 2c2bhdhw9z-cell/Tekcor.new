@@ -57,7 +57,7 @@ PNG screenshots where possible, because the video is HDR-shifted (about 8% darke
 
 ### Home
 - Top right: three glass controls: a **fuel pill** (fuel icon + "$37" left this month), **Import** (tray.and.arrow.down), **…** (opens the Settings sheet).
-- **Fuel gauge** (tekcor's own): a 44 x 58 pt rounded glass tank with a nozzle cap, filled from the bottom with the accent, with tick marks; percent label 12 pt tertiary at its bottom right. Same place and size as the reference gauge.
+- **Fuel gauge** (tekcor's own, flat): a 56 pt open 270° arc, 5 pt stroke, accent on a 12% track, the percent left inside (13 pt semibold), with "Fuel" and "$X of $Y left" beside it. Orange from 80% used, red at 100%. Brett's rule: no glass, jar, bottle, cup or other skeuomorphic vessel anywhere in the app. The composer uses a 22 pt version without the label.
 - "Hello, Brett" 32 pt semibold, a third of the way down.
 - Projects (pinned first): header row (badge, name, chevron.down menu: Pin, Rename, Delete), then "+ New chat" in the accent, then the project's latest message row with its time.
 - Bottom: glass capsule with **Projects** and **Integrations**, and an accent **New** pill.
@@ -92,7 +92,7 @@ PNG screenshots where possible, because the video is HDR-shifted (about 8% darke
 
 ### Theme selector (tekcor's own: "Look")
 - Glass sheet, title "Look" 28 bold, caption "THEME AND COLOUR".
-- Horizontal carousel of large glass swatch cards (180 x 300, radius 28): each card is a live mini-preview of Home (page colour, fuel tank, "Hello", two rows, New pill) in the current accent; the selected card has a 3 pt accent ring and a tick; snapping, `.selection` haptic.
+- Horizontal carousel of large glass swatch cards (180 x 300, radius 28): each card is a live mini-preview of Home (page colour, flat fuel arc, "Hello", two rows, New pill) in the current accent; the selected card has a 3 pt accent ring and a tick; snapping, `.selection` haptic.
 - Colour: one row of circles (presets + Custom with Apple's picker), selected ring, live update everywhere.
 
 ## 3. Comparisons

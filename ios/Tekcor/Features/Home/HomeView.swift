@@ -153,7 +153,7 @@ struct HomeView: View {
     }
 }
 
-/// The Home fuel gauge: tekcor's tank with the percent left beside its foot.
+/// The Home fuel gauge: a flat accent arc with the percent left inside.
 struct FuelHeader: View {
     @Environment(AppModel.self) private var model
     @Environment(Appearance.self) private var appearance
@@ -163,11 +163,13 @@ struct FuelHeader: View {
         let left = cap.map { max(0, 1 - model.spentThisMonth / max($0, 0.01)) } ?? 0
         let state = Spending.capState(spent: model.spentThisMonth, cap: cap)
         let tint: Color = { switch state { case .warning: return .orange; case .stopped: return .red; default: return appearance.accentColor } }()
-        HStack(alignment: .bottom, spacing: 8) {
-            FuelTank(fraction: left, tint: tint)
-            Text(cap == nil ? "No cap" : "\(Int((left * 100).rounded()))%")
-                .font(.system(size: 12, weight: .medium)).foregroundStyle(.secondary).monospacedDigit()
-                .padding(.bottom, 2)
+        HStack(spacing: 12) {
+            FuelArc(fraction: left, size: 56, lineWidth: 5, tint: tint, showsPercent: cap != nil)
+            VStack(alignment: .leading, spacing: 2) {
+                Text("Fuel").font(.system(size: 13, weight: .semibold))
+                Text(cap.map { String(format: "$%.0f of $%.0f left", max(0, $0 - model.spentThisMonth), $0) } ?? "Set a monthly cap")
+                    .font(.system(size: 12)).foregroundStyle(.secondary).monospacedDigit()
+            }
         }
         .padding(.leading, 12)
         .accessibilityElement(children: .ignore)

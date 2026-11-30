@@ -141,43 +141,48 @@ struct TKCaps: View {
     }
 }
 
-/// tekcor's fuel gauge: a rounded glass tank with a cap and tick marks, filled with the accent from the bottom.
-/// Never a bottle or cup (PLAN Part 1).
-struct FuelTank: View {
+/// tekcor's fuel gauge: a flat, open arc in the accent colour showing fuel left. No vessels, no glass.
+struct FuelArc: View {
     var fraction: Double            // fuel left, 0...1
-    var width: CGFloat = 44
-    var height: CGFloat = 58
+    var size: CGFloat = 56
+    var lineWidth: CGFloat = 5
     var tint: Color
-    @Environment(\.colorScheme) private var scheme
+    var showsPercent = true
 
     var body: some View {
-        let body = RoundedRectangle(cornerRadius: width * 0.26, style: .continuous)
-        VStack(spacing: 2) {
-            Capsule().fill(Color.primary.opacity(0.35)).frame(width: width * 0.36, height: height * 0.07)
-            ZStack(alignment: .bottom) {
-                body.fill(Color.primary.opacity(scheme == .dark ? 0.06 : 0.04))
-                GeometryReader { g in
-                    VStack(spacing: 0) {
-                        Spacer(minLength: 0)
-                        LinearGradient(colors: [tint.opacity(0.75), tint], startPoint: .top, endPoint: .bottom)
-                            .frame(height: max(2, g.size.height * min(1, max(0, fraction))))
-                    }
-                }
-                .clipShape(body)
-                VStack(spacing: height * 0.17) {
-                    ForEach(0..<3) { _ in Capsule().fill(Color.primary.opacity(0.22)).frame(width: width * 0.22, height: 1.5) }
-                }
-                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .trailing)
-                .padding(.trailing, width * 0.12)
-                body.strokeBorder(LinearGradient(colors: [.white.opacity(scheme == .dark ? 0.5 : 0.9), .primary.opacity(0.18)],
-                                                 startPoint: .topLeading, endPoint: .bottomTrailing), lineWidth: 1.5)
-                // Glass highlight.
-                RoundedRectangle(cornerRadius: width * 0.1).fill(.white.opacity(scheme == .dark ? 0.18 : 0.5))
-                    .frame(width: width * 0.1).padding(.vertical, height * 0.14)
-                    .frame(maxWidth: .infinity, alignment: .leading).padding(.leading, width * 0.14)
+        let f = min(1, max(0, fraction))
+        ZStack {
+            Circle().trim(from: 0, to: 0.75)
+                .stroke(Color.primary.opacity(0.12), style: StrokeStyle(lineWidth: lineWidth, lineCap: .round))
+                .rotationEffect(.degrees(135))
+            Circle().trim(from: 0, to: 0.75 * max(0.01, f))
+                .stroke(tint, style: StrokeStyle(lineWidth: lineWidth, lineCap: .round))
+                .rotationEffect(.degrees(135))
+            if showsPercent {
+                Text("\(Int((f * 100).rounded()))%")
+                    .font(.system(size: size * 0.24, weight: .semibold)).monospacedDigit()
+                    .foregroundStyle(.primary)
             }
         }
-        .frame(width: width, height: height)
+        .frame(width: size, height: size)
+        .animation(.smooth, value: f)
+        .accessibilityHidden(true)
+    }
+}
+
+/// A thin flat bar version for tight spots.
+struct FuelBar: View {
+    var fraction: Double
+    var tint: Color
+    var height: CGFloat = 4
+    var body: some View {
+        GeometryReader { g in
+            ZStack(alignment: .leading) {
+                Capsule().fill(Color.primary.opacity(0.12))
+                Capsule().fill(tint).frame(width: max(height, g.size.width * min(1, max(0, fraction))))
+            }
+        }
+        .frame(height: height)
         .accessibilityHidden(true)
     }
 }

@@ -69,7 +69,7 @@ struct Composer: View {
     private var miniFuel: some View {
         let cap = model.settings.monthlyCapUsd
         let left = cap.map { max(0, 1 - model.spentThisMonth / max($0, 0.01)) } ?? 0
-        return FuelTank(fraction: left, width: 15, height: 21, tint: appearance.accentColor)
+        return FuelArc(fraction: left, size: 22, lineWidth: 2.5, tint: appearance.accentColor, showsPercent: false)
     }
 
     private var sendEnabled: Bool { canSend && !draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }

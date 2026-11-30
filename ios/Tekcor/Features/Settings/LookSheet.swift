@@ -143,7 +143,7 @@ struct ThemeCard: View {
                     Capsule().fill(text.opacity(0.1)).frame(width: 30, height: 14)
                     Circle().fill(text.opacity(0.1)).frame(width: 14, height: 14)
                 }
-                FuelTank(fraction: 0.72, width: 20, height: 27, tint: a).padding(.top, 14)
+                FuelArc(fraction: 0.72, size: 26, lineWidth: 2.5, tint: a, showsPercent: false).padding(.top, 14)
                 Text("Hello").font(.system(size: 16, weight: .semibold)).foregroundStyle(text.opacity(0.88))
                 Spacer(minLength: 0)
                 ForEach(0..<2, id: \.self) { i in
