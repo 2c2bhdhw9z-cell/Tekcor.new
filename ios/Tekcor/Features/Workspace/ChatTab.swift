@@ -10,6 +10,7 @@ struct ChatTab: View {
     @State private var draft = ""
     @State private var mode: BuildMode = .guided
     @State private var skill: String?
+    @State private var showContext = LaunchOptions.screen == "workspace-context"
 
     var body: some View {
         let milestone = model.roadmap(for: project.slug).milestones.first { $0.id == openMilestoneId }
@@ -26,7 +27,7 @@ struct ChatTab: View {
                 .background(appearance.accentColor.opacity(0.10))
             }
             ScrollView {
-                LazyVStack(alignment: .leading, spacing: 12) {
+                LazyVStack(alignment: .leading, spacing: 18) {
                     let msgs = model.threads[project.slug] ?? []
                     if msgs.isEmpty {
                         Text("Describe what you want, and tekcor plans and builds it here.")
@@ -74,12 +75,23 @@ struct ChatTab: View {
                 .background(appearance.accentColor.opacity(0.14), in: Capsule())
                 .padding(.bottom, 4)
             }
-            ChatBar(draft: $draft, mode: $mode, canSend: model.buildComputer.runningJob[project.slug] == nil && !draft.hasPrefix("/")) {
+            Composer(draft: $draft, mode: $mode, placeholder: "Ask for a change… (type / for skills)",
+                     canSend: model.buildComputer.runningJob[project.slug] == nil && !draft.hasPrefix("/"),
+                     context: contextUsed, onContext: { showContext = true },
+                     onPlus: { draft = "/" }) {
                 let text = draft
                 let use = skill
                 draft = ""
                 skill = nil
                 Task { await model.sendChat(text, slug: project.slug, milestoneId: openMilestoneId, skill: use) }
+            }
+            .padding(.horizontal, 12).padding(.bottom, 8)
+            .popover(isPresented: $showContext, arrowEdge: .bottom) {
+                ContextPopover(fraction: contextUsed) {
+                    showContext = false
+                    Task { await model.sendChat("Sum up this chat so far in a short note we can keep building from.", slug: project.slug, milestoneId: openMilestoneId) }
+                }
+                .presentationCompactAdaptation(.popover)
             }
         }
         .animation(.snappy, value: draft.hasPrefix("/"))
@@ -94,23 +106,63 @@ struct ChatTab: View {
     }
 
     private var buildComputerReady: Bool { model.buildComputer.isReady }
+
+    /// How close this chat is to its summing-up point (rule 46), estimated from the text so far.
+    private var contextUsed: Double {
+        let text = (model.threads[project.slug] ?? []).map(\.text).joined(separator: "\n")
+        let used = Compaction.estimateTokens(text) + 6_000   // rules, notes and the skill list ride along
+        return Compaction.meterFill(used: used, point: Compaction.point(context: nil, replyBudget: 16_000))
+    }
+}
+
+/// Tapping the context ring: how full the AI's memory is, and a way to make room.
+struct ContextPopover: View {
+    var fraction: Double
+    var sumUp: () -> Void
+    @Environment(Appearance.self) private var appearance
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            HStack(spacing: 10) {
+                ContextRing(fraction: fraction, size: 28)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("AI memory").font(.system(size: 15, weight: .semibold))
+                    Text("\(Int((fraction * 100).rounded()))% of this chat's memory used").font(.system(size: 12)).foregroundStyle(.secondary)
+                }
+            }
+            Text("Long chats fill the AI's memory. Summing up keeps what matters and frees the rest.")
+                .font(.system(size: 12)).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+            Button(action: sumUp) { Text("Sum up now").frame(maxWidth: .infinity) }
+                .buttonStyle(AccentPillStyle(height: 40))
+        }
+        .padding(18)
+        .frame(width: 290)
+    }
 }
 
 struct MessageRow: View {
     let message: ChatMessage
     @Environment(Appearance.self) private var appearance
+    @Environment(\.colorScheme) private var scheme
 
     var body: some View {
+        let t = TK(scheme: scheme, appearance: appearance)
         HStack {
-            if message.role == .owner { Spacer(minLength: 40) }
-            Text(message.text)
-                .font(.body)
-                .padding(.horizontal, 14).padding(.vertical, 10)
-                .foregroundStyle(message.role == .owner ? appearance.onAccent : .primary)
-                .background(RoundedRectangle(cornerRadius: 22, style: .continuous)
-                    .fill(message.role == .owner ? AnyShapeStyle(appearance.accentGradient) : AnyShapeStyle(Color(uiColor: .secondarySystemGroupedBackground))))
-                .textSelection(.enabled)
-            if message.role != .owner { Spacer(minLength: 40) }
+            if message.role == .owner {
+                Spacer(minLength: 56)
+                Text(message.text)
+                    .font(.system(size: 16))
+                    .padding(.horizontal, 16).padding(.vertical, 11)
+                    .foregroundStyle(t.text)
+                    .background(RoundedRectangle(cornerRadius: 22, style: .continuous).fill(t.raised))
+                    .textSelection(.enabled)
+            } else {
+                Text(message.text)
+                    .font(.system(size: 16)).lineSpacing(3)
+                    .foregroundStyle(t.text)
+                    .textSelection(.enabled)
+                Spacer(minLength: 24)
+            }
         }
     }
 }
@@ -123,54 +175,20 @@ struct RoadmapEventRow: View {
     @Environment(Appearance.self) private var appearance
 
     var body: some View {
-        HStack(spacing: 4) {
-            Image(systemName: "map").font(.caption)
-            Text(text).font(.footnote)
-            Button(link, action: open).font(.footnote.weight(.semibold)).foregroundStyle(appearance.accentText)
-        }
-        .foregroundStyle(.secondary)
-        .frame(maxWidth: .infinity)
-        .frame(minHeight: 32)
-    }
-}
-
-/// One rounded chat bar: attach, Quick/Guided switch, a mini fuel gauge, Send (Part 2, rule 2).
-struct ChatBar: View {
-    @Binding var draft: String
-    @Binding var mode: BuildMode
-    var canSend: Bool
-    var send: () -> Void
-    @Environment(AppModel.self) private var model
-    @Environment(Appearance.self) private var appearance
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            TextField("Ask for a change… (type / for skills)", text: $draft, axis: .vertical)
-                .lineLimit(1...5)
-                .accessibilityIdentifier("chatField")
-            HStack(spacing: 10) {
-                ModePill(mode: $mode)
-                Spacer()
-                FuelGauge(spent: model.spentThisMonth, cap: model.settings.monthlyCapUsd, compact: true)
-                Button(action: send) {
-                    Image(systemName: "arrow.up").font(.system(size: 16, weight: .bold))
-                        .foregroundStyle(sendEnabled ? appearance.onAccent : Color.secondary)
-                        .frame(width: 44, height: 44)
-                        .background(Circle().fill(sendEnabled ? AnyShapeStyle(appearance.accentGradient) : AnyShapeStyle(Color(uiColor: .tertiarySystemFill))))
-                        .shadow(color: sendEnabled ? appearance.accentColor.opacity(0.4) : .clear, radius: 8, y: 3)
-                }
-                .buttonStyle(.plain)
-                .disabled(!sendEnabled)
-                .accessibilityLabel("Send")
+        Button(action: open) {
+            HStack(spacing: 8) {
+                Image(systemName: "map.fill").foregroundStyle(appearance.accentColor)
+                Text(text).foregroundStyle(.secondary)
+                Text(link).fontWeight(.semibold).foregroundStyle(.primary)
+                Image(systemName: "chevron.right").font(.system(size: 11, weight: .semibold)).foregroundStyle(.tertiary)
             }
+            .font(.system(size: 14))
+            .padding(.horizontal, 16).frame(minHeight: 44)
+            .glassEffect(.regular.interactive(), in: Capsule())
         }
-        .padding(14)
-        .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 24, style: .continuous))
-        .padding(.horizontal, 12)
-        .padding(.bottom, 8)
+        .buttonStyle(.plain)
+        .frame(maxWidth: .infinity)
     }
-
-    private var sendEnabled: Bool { canSend && !draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
 }
 
 /// Live progress of one change, with Ask First cards (Approve / Not now) and Stop.
@@ -205,8 +223,9 @@ struct WorkingCard: View {
                 }
             }
         }
-        .padding(12)
-        .background(Color(uiColor: .secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 14))
+        .padding(14)
+        .background(RoundedRectangle(cornerRadius: 22, style: .continuous).fill(Color.primary.opacity(0.06)))
+        .overlay(RoundedRectangle(cornerRadius: 22, style: .continuous).strokeBorder(Color.primary.opacity(0.08)))
     }
 }
 

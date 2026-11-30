@@ -48,12 +48,12 @@ public struct RGB: Codable, Equatable, Hashable, Sendable {
 
 public enum Accent {
     /// About 8 ready-made circles, like the clean picker in the plan (Part 2).
-    /// The first is a FreeMilk-style pink, so the default feels familiar.
+    /// The first is a soft lime, tekcor's default.
     public static let presets: [(name: String, color: RGB)] = [
+        ("Lime", RGB(hex: "#B8D282")!),
         ("Pink", RGB(hex: "#FF5C93")!),
         ("Coral", RGB(hex: "#FF7A59")!),
         ("Amber", RGB(hex: "#F5B12E")!),
-        ("Lime", RGB(hex: "#7BC950")!),
         ("Teal", RGB(hex: "#21B8A6")!),
         ("Sky", RGB(hex: "#3D9BFF")!),
         ("Violet", RGB(hex: "#8C6CFF")!),

@@ -24,6 +24,16 @@ struct RoadmapBoard: View {
             ZStack(alignment: .bottom) {
                 ScrollView {
                     VStack(spacing: 0) {
+                        HStack(alignment: .center) {
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text("Roadmap").font(.system(size: 30, weight: .semibold)).foregroundStyle(.white)
+                                Text("\(project.name) · \(cards.filter { $0.status == .done }.count) of \(cards.count) done")
+                                    .font(.system(size: 14)).foregroundStyle(.white.opacity(0.5))
+                            }
+                            Spacer()
+                            GlassCircle(systemName: "xmark", label: "Close") { dismiss() }
+                        }
+                        .padding(.top, 20).padding(.bottom, 22)
                         if model.buildComputer.runningJob[project.slug] != nil {
                             HStack(spacing: 10) {
                                 ProgressView().tint(.white)
@@ -46,20 +56,16 @@ struct RoadmapBoard: View {
                         Button { adding = true } label: {
                             Image(systemName: "plus").font(.system(size: 26, weight: .medium)).foregroundStyle(.white)
                                 .frame(width: 62, height: 62)
-                                .background(Color.white.opacity(0.12), in: Circle())
                         }
+                        .glassEffect(.regular.interactive(), in: Circle())
                         .buttonStyle(.plain)
                         .padding(.top, 28)
                         .accessibilityLabel("Add a milestone")
                         if !cards.isEmpty {
                             Button { Task { await model.moreIdeas(project.slug) } } label: {
                                 Label("More Ideas", systemImage: "lightbulb.max.fill")
-                                    .font(.subheadline.weight(.semibold))
-                                    .foregroundStyle(appearance.onAccent)
-                                    .padding(.horizontal, 20).frame(minHeight: 46)
-                                    .background(appearance.accentGradient, in: Capsule())
                             }
-                            .buttonStyle(.plain)
+                            .buttonStyle(AccentPillStyle())
                             .disabled(model.buildComputer.runningJob[project.slug] != nil)
                             .padding(.top, 16)
                         }
@@ -71,10 +77,8 @@ struct RoadmapBoard: View {
                     UndoToast(text: undo.text, undo: undo.undo).environment(\.colorScheme, .dark).padding(.bottom, 20)
                 }
             }
-            .background(Color.black.opacity(0.55))
-            .navigationTitle("Roadmap")
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } } }
+            .background(Color(RGB(hex: "#121214")!).ignoresSafeArea())
+            .toolbar(.hidden, for: .navigationBar)
             .sheet(item: $editing) { m in
                 MilestoneEditor(milestone: m) { updated in
                     model.updateRoadmap(project.slug, "tekcor: edit milestone") { r in
@@ -102,8 +106,8 @@ struct RoadmapBoard: View {
         }
         .environment(\.colorScheme, .dark)
         .presentationDetents([.large])
-        .presentationCornerRadius(30)
-        .presentationBackground(.ultraThinMaterial)
+        .presentationCornerRadius(40)
+        .presentationBackground(Color(RGB(hex: "#121214")!))
     }
 
     @ViewBuilder
@@ -121,7 +125,7 @@ struct RoadmapBoard: View {
                 CircleIconButton(systemName: "trash", size: 40, tint: .white, background: .white.opacity(0.10)) { delete(m) }
                     .accessibilityLabel("Delete \(m.title)")
             }
-            Text(m.title).font(.title3.weight(.semibold)).foregroundStyle(.white)
+            Text(m.title).font(.system(size: 20, weight: .semibold)).foregroundStyle(.white)
             ClampedText(text: m.description, expanded: expanded.contains(m.id), accent: appearance.accentColor) {
                 expanded.insert(m.id)
             }
@@ -137,8 +141,11 @@ struct RoadmapBoard: View {
             }
         }
         .padding(18)
-        .background(current ? appearance.mutedAccent : Color.white.opacity(0.08), in: RoundedRectangle(cornerRadius: 22, style: .continuous))
-        .contentShape(RoundedRectangle(cornerRadius: 22))
+        .background(RoundedRectangle(cornerRadius: 26, style: .continuous).fill(Color(RGB(hex: "#232325")!)))
+        .overlay(RoundedRectangle(cornerRadius: 26, style: .continuous)
+            .strokeBorder(current ? appearance.accentColor.opacity(0.9) : Color.white.opacity(0.07), lineWidth: current ? 2 : 1))
+        .shadow(color: current ? appearance.accentColor.opacity(0.25) : .clear, radius: 18)
+        .contentShape(RoundedRectangle(cornerRadius: 26))
         .contextMenu {
             Button { editing = m } label: { Label("Edit", systemImage: "pencil") }
             if m.status != .done {

@@ -1,198 +1,253 @@
 import SwiftUI
 import TekcorCore
 
-struct SettingsView: View {
+/// Settings: a glass sheet opened from "…" on Home. Account first, then look, money, build computer, keys.
+struct SettingsSheet: View {
     @Environment(AppModel.self) private var model
     @Environment(Appearance.self) private var appearance
-    @State private var showAccent = LaunchOptions.screen == "settings-accent"
+    @Environment(\.colorScheme) private var scheme
+    @Environment(\.dismiss) private var dismiss
+    @State private var showLook = LaunchOptions.screen == "settings-accent"
     @State private var showKeys = false
     @State private var capText = ""
     @State private var confirmSignOut = false
+    @State private var showPerms = false
     private let profile = SigningProfile.load()
 
     var body: some View {
-        NavigationStack {
-            Form {
-                Section {
-                    HStack(spacing: 14) {
-                        Text(String((model.user?.login ?? "?").prefix(1)).uppercased())
-                            .font(.system(.title2, design: .rounded, weight: .bold))
-                            .foregroundStyle(appearance.onAccent)
-                            .frame(width: 56, height: 56)
-                            .background(appearance.accentGradient, in: Circle())
-                        VStack(alignment: .leading, spacing: 3) {
-                            Text(model.user?.name ?? model.user?.login ?? "Not signed in").font(.headline)
-                            Text(model.user.map { "@\($0.login) · your projects live on GitHub" } ?? "Sign in to keep projects in GitHub")
-                                .font(.subheadline).foregroundStyle(.secondary)
-                        }
-                    }
-                    .padding(.vertical, 6)
+        let t = TK(scheme: scheme, appearance: appearance)
+        ScrollView {
+            VStack(alignment: .leading, spacing: 10) {
+                HStack {
+                    Button("Sign out") { confirmSignOut = true }
+                        .font(.system(size: 15, weight: .semibold)).foregroundStyle(.red)
+                        .padding(.horizontal, 16).frame(minHeight: 40)
+                        .glassEffect(.regular.interactive(), in: Capsule())
+                        .disabled(model.user == nil)
+                    Spacer()
+                    GlassCircle(systemName: "xmark", label: "Close") { dismiss() }
                 }
-                Section {
-                    Picker(selection: Binding(get: { appearance.theme }, set: { model.setTheme($0) })) {
-                        ForEach(ThemeChoice.allCases, id: \.self) { Text($0.title).tag($0) }
-                    } label: { SettingsRow("Theme", "circle.lefthalf.filled", .indigo) }
-                    Button { showAccent = true } label: {
-                        HStack {
-                            SettingsRow("Colour", "paintpalette.fill", .pink).foregroundStyle(.primary)
-                            Spacer()
-                            Circle().fill(appearance.accentGradient).frame(width: 26, height: 26)
-                                .overlay(Circle().strokeBorder(.white.opacity(0.3)))
-                            Image(systemName: "chevron.right").font(.caption.weight(.semibold)).foregroundStyle(.tertiary)
-                        }
-                        .frame(minHeight: 36)
-                    }
-                    .accessibilityIdentifier("colourRow")
-                } header: { header("Appearance", "paintbrush.fill") }
+                VStack(spacing: 6) {
+                    Text(String((model.user?.login ?? "?").prefix(1)).uppercased())
+                        .font(.system(size: 30, weight: .bold, design: .rounded))
+                        .foregroundStyle(appearance.onAccent)
+                        .frame(width: 72, height: 72)
+                        .background(Circle().fill(appearance.accentColor))
+                    Text(model.user?.name ?? model.user?.login ?? "Not signed in").font(.system(size: 22, weight: .semibold))
+                    Text(model.user.map { "@\($0.login) · projects live on your GitHub" } ?? "Sign in to keep projects in GitHub")
+                        .font(.system(size: 14)).foregroundStyle(t.secondary)
+                }
+                .frame(maxWidth: .infinity).padding(.bottom, 8)
 
-                Section {
+                TKCaps("Look")
+                Button { showLook = true } label: {
+                    TKRow {
+                        HStack(spacing: 12) {
+                            SettingsRow("Theme and colour", "paintpalette.fill", appearance.accentColor)
+                            Spacer()
+                            Text(appearance.theme.title).font(.system(size: 14)).foregroundStyle(t.secondary)
+                            Circle().fill(appearance.accentColor).frame(width: 22, height: 22)
+                            chevron
+                        }
+                    }
+                }
+                .buttonStyle(.plain)
+                .accessibilityIdentifier("colourRow")
+
+                TKCaps("Fuel")
+                card {
                     HStack {
-                        SettingsRow("Monthly cap", "gauge.with.dots.needle.67percent", .green)
+                        SettingsRow("Monthly cap", "fuelpump.fill", .green)
                         Spacer()
-                        Text("$").foregroundStyle(.secondary)
+                        Text("$").foregroundStyle(t.secondary)
                         TextField("50", text: $capText)
-                            .keyboardType(.decimalPad).multilineTextAlignment(.trailing).frame(width: 90)
+                            .keyboardType(.decimalPad).multilineTextAlignment(.trailing).frame(width: 80)
                             .onSubmit(saveCap)
                     }
+                    divider
                     HStack {
                         SettingsRow("Spent this month", "dollarsign.circle.fill", .orange)
                         Spacer()
-                        Text(String(format: "$%.2f", model.spentThisMonth)).foregroundStyle(.secondary)
+                        Text(String(format: "$%.2f", model.spentThisMonth)).foregroundStyle(t.secondary).monospacedDigit()
                     }
                     if let cap = Double(capText), cap != model.settings.monthlyCapUsd, cap > 0 {
-                        Button("Save new cap", action: saveCap).fontWeight(.semibold)
+                        divider
+                        Button("Save new cap", action: saveCap).buttonStyle(AccentPillStyle(height: 40))
                     }
-                } header: { header("Spending", "creditcard.fill") } footer: {
-                    Text("tekcor warns at 80% and stops all AI at 100%. Month runs in \(model.settings.timeZone).")
                 }
+                foot("tekcor warns at 80% and stops all AI at 100%. Month runs in \(model.settings.timeZone).")
 
-                Section {
-                    BuildComputerCard()
-                    if model.buildComputer.isReady {
-                        Button("Pause build computer") { Task { await model.buildComputer.pause() } }
+                TKCaps("Build computer & AI")
+                BuildComputerCard()
+                card {
+                    menuRow("Builder model", model.settings.builderModel) { v in
+                        Task { await model.updateSettings("tekcor: builder model") { $0.builderModel = v } }
                     }
-                    Picker("Builder model", selection: Binding(
-                        get: { model.settings.builderModel ?? "" },
-                        set: { v in Task { await model.updateSettings("tekcor: builder model") { $0.builderModel = v.isEmpty ? nil : v } } })) {
-                        Text("Pick for me").tag("")
-                        ForEach(modelChoices(model.settings.builderModel), id: \.self) { Text($0).tag($0) }
+                    divider
+                    menuRow("Cheap helper", model.settings.cheapModel) { v in
+                        Task { await model.updateSettings("tekcor: cheap model") { $0.cheapModel = v } }
                     }
-                    Picker("Cheap helper model", selection: Binding(
-                        get: { model.settings.cheapModel ?? "" },
-                        set: { v in Task { await model.updateSettings("tekcor: cheap model") { $0.cheapModel = v.isEmpty ? nil : v } } })) {
-                        Text("Pick for me").tag("")
-                        ForEach(modelChoices(model.settings.cheapModel), id: \.self) { Text($0).tag($0) }
+                    divider
+                    HStack {
+                        Button("Refresh models") { Task { await model.buildComputer.loadModels(model) } }
+                        Spacer()
+                        if model.buildComputer.isReady {
+                            Button("Pause") { Task { await model.buildComputer.pause() } }
+                        }
                     }
-                    Button("Refresh model list") { Task { await model.buildComputer.loadModels(model) } }
-                } header: { header("Build computer & AI", "cpu.fill") } footer: {
-                    Text("The builder starts on a mid-priced model; pick a top model here when you want it. Your build computer pauses itself when idle.")
+                    .font(.system(size: 15, weight: .medium)).foregroundStyle(appearance.accentText)
+                    .frame(minHeight: 36)
                 }
+                foot("The builder starts on a mid-priced model; pick a top model when you want it. The build computer pauses itself when idle.")
 
                 SupabaseSection()
 
-                Section {
-                    keyRow(.oneproviderKey)
-                    keyRow(.e2bKeysProjectKey)
-                    keyRow(.e2bSandboxesProjectKey)
+                TKCaps("Keys")
+                card {
+                    keyRow(.oneproviderKey); divider
+                    keyRow(.e2bKeysProjectKey); divider
+                    keyRow(.e2bSandboxesProjectKey); divider
                     Button { showKeys = true } label: { Label("Change keys", systemImage: "key.fill") }
-                } header: { header("Keys", "key.horizontal.fill") }
+                        .foregroundStyle(appearance.accentText).frame(minHeight: 36)
+                }
 
-                Section {
-                    LabeledContent("Account", value: model.user?.login ?? "Not signed in")
-                    LabeledContent("Sign-in", value: model.token?.kind == "pat" ? "Pasted token" : "GitHub App")
+                TKCaps("GitHub")
+                card {
+                    line("Account", model.user?.login ?? "Not signed in"); divider
+                    line("Sign-in", model.token?.kind == "pat" ? "Pasted token" : "GitHub App")
                     if let perms = model.tokenPermissions {
                         if perms.canAdministerRepos {
-                            Label("This sign-in can administer repositories, so tekcor will never hand it to your build computer.",
+                            divider
+                            Label("This sign-in can administer repositories, so tekcor never hands it to your build computer.",
                                   systemImage: "exclamationmark.shield.fill")
-                                .font(.footnote).foregroundStyle(.orange)
+                                .font(.system(size: 13)).foregroundStyle(.orange)
                         }
-                        DisclosureGroup("What it can do") {
-                            ForEach(perms.summary, id: \.self) { Text($0).font(.footnote.monospaced()) }
+                        divider
+                        DisclosureGroup("What it can do", isExpanded: $showPerms) {
+                            ForEach(perms.summary, id: \.self) { Text($0).font(.footnote.monospaced()).frame(maxWidth: .infinity, alignment: .leading) }
                         }
+                        .tint(t.text)
                     }
-                    Button("Sign out of GitHub", role: .destructive) { confirmSignOut = true }
-                } header: { header("GitHub", "person.crop.circle.fill") }
+                }
 
-                Section {
+                TKCaps("Signing")
+                card {
                     if let p = profile {
-                        LabeledContent("Profile", value: p.name)
-                        LabeledContent("Team", value: p.teamName)
-                        LabeledContent("App ID", value: p.appID + (p.isWildcard ? " (wildcard)" : ""))
+                        line("Profile", p.name); divider
+                        line("Team", p.teamName); divider
+                        line("App ID", p.appID + (p.isWildcard ? " (wildcard)" : ""))
                         if let d = p.daysLeft() {
-                            LabeledContent("Certificate ends", value: "in \(d) days")
+                            divider
+                            line("Certificate ends", "in \(d) days")
                             if d <= 30 {
                                 Label("Get a new certificate, then do the Welcome back steps.", systemImage: "calendar.badge.exclamationmark")
                                     .foregroundStyle(d <= 7 ? .red : .orange).font(.footnote)
                             }
                         }
-                        LabeledContent("Push notifications key", value: p.hasPush ? "Allowed" : "Not in this profile")
-                        DisclosureGroup("Granted entitlements") {
-                            ForEach(p.entitlements.keys.sorted(), id: \.self) { k in
-                                VStack(alignment: .leading) {
-                                    Text(k).font(.footnote.weight(.semibold))
-                                    Text(p.entitlements[k] ?? "").font(.caption.monospaced()).foregroundStyle(.secondary)
-                                }
-                            }
-                        }
+                        divider
+                        line("Push notifications", p.hasPush ? "Allowed" : "Not in this profile")
                     } else {
                         Text("No signing profile found. That's normal in the simulator; on your iPhone it shows the profile your signing app used.")
-                            .font(.footnote).foregroundStyle(.secondary)
+                            .font(.system(size: 14)).foregroundStyle(t.secondary)
                     }
-                } header: { header("Signing", "signature") }
+                }
 
-                Section {
+                TKCaps("Notifications, honestly")
+                card {
                     Text("iOS decides how long the live banner lasts and when background check-ins happen, so “done” and “needs you” alerts can arrive late, especially in Low Power Mode.")
                     Text("Don't swipe tekcor away while it builds. That ends the banner and the check-ins until you open it again. Your build keeps running on your build computer either way.")
                         .fontWeight(.semibold)
-                } header: { header("Notifications, honestly", "bell.badge.fill") }
-                    .font(.footnote)
+                }
+                .font(.system(size: 14))
 
-                Section {
+                TKCaps("If you lose your phone")
+                card {
                     Text("1. On GitHub: Settings → Applications → Authorized GitHub Apps → revoke tekcor.")
                     Text("2. In OneProvider's cabinet: delete your key.")
                     Text("3. In E2B: rotate both keys and delete any paused build computers.")
-                } header: { header("If you lose your phone", "iphone.slash") }
-                    .font(.footnote)
+                }
+                .font(.system(size: 14))
 
-                Section {
-                    LabeledContent("Version", value: "\(Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "?") (\(Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? "?"))")
-                }
+                Text("tekcor \(Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "?") (\(Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? "?"))")
+                    .font(.system(size: 12)).foregroundStyle(t.tertiary)
+                    .frame(maxWidth: .infinity).padding(.vertical, 18)
             }
-            .scrollContentBackground(.hidden)
-            .background(GlowBackground())
-            .navigationTitle("Settings")
-            .onAppear { capText = model.settings.monthlyCapUsd.map { String(format: "%.0f", $0) } ?? "" }
-            .sheet(isPresented: $showAccent) { AccentPickerSheet() }
-            .sheet(isPresented: $showKeys) {
-                NavigationStack {
-                    ScrollView { KeysForm(buttonTitle: "Save keys") { showKeys = false }.padding(20) }
-                        .background(GlowBackground())
-                        .navigationTitle("Keys")
-                        .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Close") { showKeys = false } } }
-                }
+            .padding(.horizontal, 16).padding(.top, 16)
+        }
+        .scrollIndicators(.hidden)
+        .presentationDetents([.large])
+        .presentationCornerRadius(40)
+        .presentationBackground(t.sheet)
+        .onAppear { capText = model.settings.monthlyCapUsd.map { String(format: "%.0f", $0) } ?? "" }
+        .sheet(isPresented: $showLook) { LookSheet() }
+        .sheet(isPresented: $showKeys) {
+            NavigationStack {
+                ScrollView { KeysForm(buttonTitle: "Save keys") { showKeys = false }.padding(20) }
+                    .background(GlowBackground())
+                    .navigationTitle("Keys")
+                    .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Close") { showKeys = false } } }
             }
-            .confirmationDialog("Sign out of GitHub on this phone?", isPresented: $confirmSignOut, titleVisibility: .visible) {
-                Button("Sign out", role: .destructive) { model.signOut() }
-            } message: {
-                Text("Your projects stay in your GitHub account. Your AI and E2B keys stay in the Keychain.")
-            }
+        }
+        .confirmationDialog("Sign out of GitHub on this phone?", isPresented: $confirmSignOut, titleVisibility: .visible) {
+            Button("Sign out", role: .destructive) { dismiss(); model.signOut() }
+        } message: {
+            Text("Your projects stay in your GitHub account. Your AI and E2B keys stay in the Keychain.")
         }
     }
 
-    private func header(_ title: String, _ icon: String) -> some View {
-        Label(title, systemImage: icon).font(.footnote.weight(.semibold)).textCase(nil)
+    private var chevron: some View {
+        Image(systemName: "chevron.right").font(.system(size: 12, weight: .semibold)).foregroundStyle(.tertiary)
+    }
+    private var divider: some View { Rectangle().fill(Color.primary.opacity(0.07)).frame(height: 1) }
+
+    private func card<C: View>(@ViewBuilder _ c: () -> C) -> some View {
+        WithTK { t in
+            VStack(alignment: .leading, spacing: 10) { c() }
+                .padding(.horizontal, 18).padding(.vertical, 14)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .background(RoundedRectangle(cornerRadius: 22, style: .continuous).fill(t.raised))
+                .overlay(RoundedRectangle(cornerRadius: 22, style: .continuous).strokeBorder(t.hairline))
+        }
+    }
+
+    private func foot(_ s: String) -> some View {
+        Text(s).font(.system(size: 12)).foregroundStyle(.secondary).padding(.horizontal, 6)
+            .fixedSize(horizontal: false, vertical: true)
+    }
+
+    private func line(_ k: String, _ v: String) -> some View {
+        HStack { Text(k); Spacer(); Text(v).foregroundStyle(.secondary).lineLimit(1) }.font(.system(size: 15)).frame(minHeight: 32)
+    }
+
+    private func menuRow(_ title: String, _ current: String?, set: @escaping (String?) -> Void) -> some View {
+        HStack {
+            Text(title).font(.system(size: 15))
+            Spacer()
+            Menu {
+                Button("Pick for me") { set(nil) }
+                ForEach(modelChoices(current), id: \.self) { id in Button(id) { set(id) } }
+            } label: {
+                HStack(spacing: 4) {
+                    Text(current ?? "Pick for me").lineLimit(1)
+                    Image(systemName: "chevron.up.chevron.down").font(.system(size: 11, weight: .semibold))
+                }
+                .font(.system(size: 14)).foregroundStyle(appearance.accentText)
+            }
+        }
+        .frame(minHeight: 36)
     }
 
     private func keyRow(_ item: Keychain.Item) -> some View {
         HStack {
-            Text(item.title)
+            Text(item.title).font(.system(size: 15))
             Spacer()
             if model.demo || Keychain.has(item) {
-                Label("Saved", systemImage: "lock.fill").labelStyle(.titleAndIcon).font(.footnote).foregroundStyle(.green)
+                Label("Saved", systemImage: "lock.fill").font(.footnote).foregroundStyle(.green)
             } else {
                 Text("Not set").font(.footnote).foregroundStyle(.secondary)
             }
         }
+        .frame(minHeight: 32)
     }
 
     private func modelChoices(_ current: String?) -> [String] {
@@ -204,83 +259,6 @@ struct SettingsView: View {
     private func saveCap() {
         guard let v = Double(capText.replacingOccurrences(of: ",", with: ".")), v > 0 else { return }
         Task { await model.updateSettings("tekcor: monthly cap") { $0.monthlyCapUsd = v } }
-    }
-}
-
-/// The colour picker, kept clean (Part 2): live preview, 8 circles with a tick, and Custom.
-struct AccentPickerSheet: View {
-    @Environment(AppModel.self) private var model
-    @Environment(Appearance.self) private var appearance
-    @Environment(\.dismiss) private var dismiss
-    @State private var custom: Color = .pink
-
-    var body: some View {
-        NavigationStack {
-            VStack(spacing: 28) {
-                preview
-                LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 14), count: 5), spacing: 18) {
-                    ForEach(Accent.presets, id: \.name) { preset in
-                        Button { model.setAccent(preset.color) } label: {
-                            ZStack {
-                                Circle().fill(Color(preset.color)).frame(width: 46, height: 46)
-                                if preset.color == appearance.accent {
-                                    Image(systemName: "checkmark").font(.system(size: 17, weight: .bold))
-                                        .foregroundStyle(Color(Accent.textColor(on: preset.color)))
-                                }
-                            }
-                            .frame(minWidth: 48, minHeight: 48)
-                        }
-                        .buttonStyle(.plain)
-                        .accessibilityLabel(preset.name)
-                    }
-                    ZStack {
-                        ColorPicker("Custom", selection: $custom, supportsOpacity: false)
-                            .labelsHidden()
-                            .scaleEffect(1.6)
-                            .frame(width: 46, height: 46)
-                        if !Accent.presets.contains(where: { $0.color == appearance.accent }) {
-                            Image(systemName: "checkmark").font(.system(size: 13, weight: .bold)).foregroundStyle(.white)
-                                .allowsHitTesting(false)
-                        }
-                    }
-                    .accessibilityLabel("Custom colour")
-                }
-                Text("Custom opens Apple's colour picker, so any colour works.").font(.footnote).foregroundStyle(.secondary)
-                Spacer()
-            }
-            .padding(24)
-            .navigationTitle("Colour")
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } } }
-            .onAppear { custom = appearance.accentColor }
-            .onChange(of: custom) { _, c in model.setAccent(c.rgb) }
-        }
-        .presentationDetents([.large])
-    }
-
-    /// A roadmap card, "Read more" and the Send button in the chosen colour.
-    private var preview: some View {
-        HStack(alignment: .bottom, spacing: 14) {
-            VStack(alignment: .leading, spacing: 8) {
-                Image(systemName: "trophy").font(.system(size: 26, weight: .ultraLight)).foregroundStyle(.white)
-                Text("Scoreboard").font(.headline).foregroundStyle(.white)
-                Text("A home screen listing this season's matches…").font(.caption).foregroundStyle(.white.opacity(0.6)).lineLimit(2)
-                HStack {
-                    Text("Read more").font(.caption.weight(.semibold)).foregroundStyle(Color(Accent.readable(appearance.accent, on: RGB(hex: "#141416")!)))
-                    Spacer()
-                    Image(systemName: "play.fill").font(.system(size: 13, weight: .bold)).foregroundStyle(appearance.accentColor)
-                        .frame(width: 34, height: 34).background(appearance.mutedAccent, in: Circle())
-                }
-            }
-            .padding(14)
-            .background(appearance.mutedAccent, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
-            Image(systemName: "arrow.up").font(.system(size: 16, weight: .bold)).foregroundStyle(appearance.onAccent)
-                .frame(width: 44, height: 44).background(appearance.accentGradient, in: Circle())
-                .accessibilityLabel("Send preview")
-        }
-        .padding(16)
-        .background(Color(RGB(hex: "#141416")!), in: RoundedRectangle(cornerRadius: 24, style: .continuous))
-        .animation(.smooth, value: appearance.accent)
     }
 }
 
@@ -306,51 +284,60 @@ struct SettingsRow: View {
 /// The token stays on this phone; tekcor applies each app's database changes itself.
 struct SupabaseSection: View {
     @Environment(AppModel.self) private var model
+    @Environment(Appearance.self) private var appearance
     @Environment(\.openURL) private var openURL
     @State private var token = ""
     @State private var working = false
 
     var body: some View {
-        Section {
-            if let p = model.supabaseProject {
-                HStack {
-                    SettingsRow("tekcor-apps", "cylinder.split.1x2.fill", .green)
-                    Spacer()
-                    Text(p.status?.replacingOccurrences(of: "_", with: " ").capitalized ?? "Ready").font(.footnote).foregroundStyle(.secondary)
-                }
-                LabeledContent("Region", value: p.region ?? SupabaseAPI.region)
-            } else if model.demo || Keychain.has(.supabaseToken) {
-                HStack {
-                    SettingsRow("Supabase", "cylinder.split.1x2.fill", .green)
-                    Spacer()
-                    Label("Connected", systemImage: "lock.fill").font(.footnote).foregroundStyle(.green)
-                }
-                Button {
-                    working = true
-                    Task { await model.createSupabaseProject(); working = false }
-                } label: { Label(working ? "Making tekcor-apps…" : "Make the shared tekcor-apps project", systemImage: "plus.circle.fill") }
-                .disabled(working || model.demo)
-            } else {
-                SecureField("Supabase access token (sbp_…)", text: $token)
-                    .textInputAutocapitalization(.never).autocorrectionDisabled()
-                HStack {
-                    Button("Paste") { token = UIPasteboard.general.string ?? "" }
-                    Spacer()
-                    Button("Connect") {
-                        working = true
-                        Task { await model.connectSupabase(token: token); token = ""; working = false }
+        VStack(alignment: .leading, spacing: 10) {
+            TKCaps("Apps that remember things")
+            TKRow {
+                VStack(alignment: .leading, spacing: 12) {
+                    if let p = model.supabaseProject {
+                        HStack {
+                            SettingsRow("tekcor-apps", "cylinder.split.1x2.fill", .green)
+                            Spacer()
+                            Text(p.status?.replacingOccurrences(of: "_", with: " ").capitalized ?? "Ready").font(.footnote).foregroundStyle(.secondary)
+                        }
+                        HStack { Text("Region"); Spacer(); Text(p.region ?? SupabaseAPI.region).foregroundStyle(.secondary) }.font(.system(size: 15))
+                    } else if model.demo || Keychain.has(.supabaseToken) {
+                        HStack {
+                            SettingsRow("Supabase", "cylinder.split.1x2.fill", .green)
+                            Spacer()
+                            Label("Connected", systemImage: "lock.fill").font(.footnote).foregroundStyle(.green)
+                        }
+                        Button {
+                            working = true
+                            Task { await model.createSupabaseProject(); working = false }
+                        } label: { Label(working ? "Making tekcor-apps…" : "Make the shared tekcor-apps project", systemImage: "plus.circle.fill") }
+                        .foregroundStyle(appearance.accentText)
+                        .disabled(working || model.demo)
+                    } else {
+                        SecureField("Supabase access token (sbp_…)", text: $token)
+                            .textInputAutocapitalization(.never).autocorrectionDisabled()
+                        HStack {
+                            Button("Paste") { token = UIPasteboard.general.string ?? "" }
+                            Spacer()
+                            Button("Connect") {
+                                working = true
+                                Task { await model.connectSupabase(token: token); token = ""; working = false }
+                            }
+                            .fontWeight(.semibold)
+                            .disabled(token.count < 20 || working)
+                        }
+                        .foregroundStyle(appearance.accentText)
+                        Button { openURL(URL(string: "https://supabase.com/dashboard/account/tokens")!) } label: {
+                            Label("Get a token from Supabase", systemImage: "arrow.up.right.square")
+                        }
+                        .foregroundStyle(appearance.accentText)
                     }
-                    .fontWeight(.semibold)
-                    .disabled(token.count < 20 || working)
                 }
-                Button { openURL(URL(string: "https://supabase.com/dashboard/account/tokens")!) } label: {
-                    Label("Get a token from Supabase", systemImage: "arrow.up.right.square")
-                }
+                .padding(.vertical, 4)
             }
-        } header: {
-            Label("Apps that remember things", systemImage: "cylinder.split.1x2.fill").font(.footnote.weight(.semibold)).textCase(nil)
-        } footer: {
             Text("Optional. Logins and saved data for the apps you build, all in one free Supabase project. Each app gets its own private space.")
+                .font(.system(size: 12)).foregroundStyle(.secondary).padding(.horizontal, 6)
+                .fixedSize(horizontal: false, vertical: true)
         }
         .task { if model.supabaseProject == nil, Keychain.has(.supabaseToken) { await model.findSupabase() } }
     }

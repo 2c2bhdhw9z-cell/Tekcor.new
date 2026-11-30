@@ -20,6 +20,10 @@ final class ScreenshotTests: XCTestCase {
         ("14-import", ["-screen", "home-import"]),
         ("15-skill-picker", ["-screen", "workspace-skills"]),
         ("16-project-skills", ["-screen", "workspace-project-skills"]),
+        ("17-new-chat", ["-screen", "new-chat"]),
+        ("18-integrations", ["-screen", "integrations"]),
+        ("19-files", ["-screen", "workspace-files"]),
+        ("20-context-meter", ["-screen", "workspace-context"]),
     ]
 
     override func setUp() { continueAfterFailure = true }

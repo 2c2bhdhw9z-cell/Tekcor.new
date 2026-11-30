@@ -3,172 +3,138 @@ import UniformTypeIdentifiers
 import TekcorCore
 
 struct HomeView: View {
+    @Binding var path: NavigationPath
     @Environment(AppModel.self) private var model
     @Environment(Appearance.self) private var appearance
-    @State private var path = NavigationPath()
-    @State private var prompt = ""
-    @State private var mode: BuildMode = .guided
+    @Environment(\.colorScheme) private var scheme
     @State private var renaming: Project?
     @State private var newName = ""
-    @State private var creating = false
     @State private var importing = LaunchOptions.screen == "home-import"
+    @State private var settings = LaunchOptions.screen?.hasPrefix("settings") == true
 
     var body: some View {
-        NavigationStack(path: $path) {
-            List {
-                Section {
-                    VStack(alignment: .leading, spacing: 4) {
-                        Text(greeting).font(.subheadline.weight(.semibold)).foregroundStyle(.secondary)
-                            .lineLimit(1).minimumScaleFactor(0.8)
-                        Text("What shall we make?").font(.system(.title, design: .rounded, weight: .bold))
-                            .fixedSize(horizontal: false, vertical: true)
+        let t = TK(scheme: scheme, appearance: appearance)
+        ScrollView {
+            VStack(alignment: .leading, spacing: 0) {
+                topBar.padding(.top, 8)
+                FuelHeader().padding(.top, 72)
+                Text(greeting)
+                    .font(.system(size: 32, weight: .semibold))
+                    .foregroundStyle(t.text.opacity(0.88))
+                    .lineLimit(2).minimumScaleFactor(0.8)
+                    .padding(.top, 22).padding(.leading, 13)
+                    .accessibilityAddTraits(.isHeader)
+                let list = model.projects.visible.filter(\.pinned) + model.projects.visible.filter { !$0.pinned }
+                if list.isEmpty {
+                    Text("Tap New and describe an app. tekcor plans it, builds it and keeps it on your GitHub.")
+                        .font(.system(size: 15)).foregroundStyle(t.secondary)
+                        .padding(.top, 14).padding(.leading, 13).padding(.trailing, 40)
+                        .fixedSize(horizontal: false, vertical: true)
+                } else {
+                    VStack(alignment: .leading, spacing: 22) {
+                        ForEach(list) { projectBlock($0, t) }
                     }
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .padding(.vertical, 6)
-                    .listRowBackground(Color.clear)
-                    .listRowSeparator(.hidden)
-                    .listRowInsets(EdgeInsets(top: 8, leading: 4, bottom: 8, trailing: 4))
-                    FuelGauge(spent: model.spentThisMonth, cap: model.settings.monthlyCapUsd)
-                        .padding(14)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                        .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
-                        .listRowBackground(Color.clear)
-                        .listRowSeparator(.hidden)
-                        .listRowInsets(EdgeInsets(top: 4, leading: 0, bottom: 6, trailing: 0))
-                    composer
-                        .listRowBackground(Color.clear)
-                        .listRowSeparator(.hidden)
-                        .listRowInsets(EdgeInsets(top: 6, leading: 0, bottom: 4, trailing: 0))
+                    .padding(.top, 120)
                 }
-                let pinned = model.projects.visible.filter(\.pinned)
-                let recent = model.projects.visible.filter { !$0.pinned }
-                if !pinned.isEmpty {
-                    Section { ForEach(pinned) { row($0) } } header: { sectionHeader("Pinned", "pin.fill") }
-                }
-                Section {
-                    if recent.isEmpty && pinned.isEmpty {
-                        HStack(spacing: 12) {
-                            IconTile(systemName: "sparkles", size: 40)
-                            VStack(alignment: .leading, spacing: 2) {
-                                Text("No projects yet").font(.headline)
-                                Text("Describe one above to start.").font(.subheadline).foregroundStyle(.secondary)
-                            }
-                        }
-                        .padding(.vertical, 6)
-                    }
-                    ForEach(recent) { row($0) }
-                } header: { sectionHeader(pinned.isEmpty ? "Projects" : "Recent", "square.stack.3d.up.fill") }
+                Spacer(minLength: 120)
             }
-            .listStyle(.insetGrouped)
-            .scrollDismissesKeyboard(.interactively)
-            .background(GlowBackground())
-            .scrollContentBackground(.hidden)
-            .navigationTitle("tekcor")
-            .navigationDestination(for: Project.self) { WorkspaceView(project: $0) }
-            .toolbar {
-                ToolbarItem(placement: .topBarTrailing) {
-                    Button { importing = true } label: { Image(systemName: "square.and.arrow.down") }
-                        .frame(minWidth: 44, minHeight: 44)
-                        .accessibilityLabel("Bring in a project")
+            .padding(.horizontal, 18)
+        }
+        .scrollIndicators(.hidden)
+        .sheet(isPresented: $importing) {
+            ImportSheet { p in importing = false; path.append(p) }
+        }
+        .sheet(isPresented: $settings) { SettingsSheet() }
+        .alert("Rename project", isPresented: Binding(get: { renaming != nil }, set: { if !$0 { renaming = nil } })) {
+            TextField("Name", text: $newName)
+            Button("Save") { if let r = renaming { model.rename(r, to: newName) }; renaming = nil }
+            Button("Cancel", role: .cancel) { renaming = nil }
+        }
+        .onAppear(perform: openDemoScreen)
+    }
+
+    private var topBar: some View {
+        HStack(spacing: 8) {
+            Spacer()
+            GlassPill(action: { settings = true }) {
+                HStack(spacing: 6) {
+                    Image(systemName: "fuelpump.fill").foregroundStyle(appearance.accentColor)
+                    Text(fuelLeft).monospacedDigit()
                 }
             }
-            .sheet(isPresented: $importing) {
-                ImportSheet { p in importing = false; path.append(p) }
-            }
-            .alert("Rename project", isPresented: Binding(get: { renaming != nil }, set: { if !$0 { renaming = nil } })) {
-                TextField("Name", text: $newName)
-                Button("Save") { if let r = renaming { model.rename(r, to: newName) }; renaming = nil }
-                Button("Cancel", role: .cancel) { renaming = nil }
-            }
-            .onAppear(perform: openDemoScreen)
+            .accessibilityLabel("Fuel left this month: \(fuelLeft)")
+            GlassCircle(systemName: "tray.and.arrow.down", label: "Bring in a project") { importing = true }
+            GlassCircle(systemName: "ellipsis", label: "Settings") { settings = true }
+                .accessibilityIdentifier("settingsButton")
         }
     }
 
-    private var composer: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            TextField("What do you want to make?", text: $prompt, axis: .vertical)
-                .lineLimit(2...6)
-                .font(.title3)
-                .accessibilityIdentifier("homePrompt")
-            HStack(spacing: 10) {
-                ModePill(mode: $mode)
-                Spacer()
-                FuelGauge(spent: model.spentThisMonth, cap: model.settings.monthlyCapUsd, compact: true)
-                Button {
-                    Task { await make() }
-                } label: {
-                    Group {
-                        if creating { ProgressView().tint(appearance.onAccent) }
-                        else { Image(systemName: "arrow.up").font(.system(size: 17, weight: .bold)) }
-                    }
-                    .foregroundStyle(canMake ? appearance.onAccent : Color.secondary)
-                    .frame(width: 44, height: 44)
-                    .background(Circle().fill(canMake ? AnyShapeStyle(appearance.accentGradient) : AnyShapeStyle(Color(uiColor: .tertiarySystemFill))))
-                    .shadow(color: canMake ? appearance.accentColor.opacity(0.4) : .clear, radius: 8, y: 3)
-                }
-                .buttonStyle(.plain)
-                .disabled(!canMake)
-                .accessibilityLabel("Make it")
-            }
-        }
-        .padding(18)
-        .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 28, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: 28, style: .continuous).strokeBorder(appearance.accentColor.opacity(0.25), lineWidth: 1))
-        .shadow(color: .black.opacity(0.08), radius: 16, y: 6)
+    private var fuelLeft: String {
+        guard let cap = model.settings.monthlyCapUsd else { return "Set cap" }
+        return String(format: "$%.0f", max(0, cap - model.spentThisMonth))
     }
 
     private var greeting: String {
-        let h = Calendar.current.component(.hour, from: Date())
         let first = model.user?.name?.split(separator: " ").first.map(String.init) ?? model.user?.login
-        let base = h < 12 ? "Good morning" : h < 18 ? "Good afternoon" : "Good evening"
-        return first.map { "\(base), \($0)" } ?? base
+        return first.map { "Hello, \($0)" } ?? "Hello"
     }
 
-    private func sectionHeader(_ title: String, _ icon: String) -> some View {
-        Label(title, systemImage: icon).font(.footnote.weight(.semibold)).foregroundStyle(.secondary).textCase(nil)
-    }
-
-    private var canMake: Bool { !prompt.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && !creating }
-
-    private func row(_ p: Project) -> some View {
-        NavigationLink(value: p) {
-            HStack(spacing: 12) {
-                ProjectBadge(name: p.name)
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(p.name).font(.body.weight(.medium))
-                    Text("\(p.mode.title) Build · \(p.updatedAt.formatted(.relative(presentation: .named)))")
-                        .font(.caption).foregroundStyle(.secondary)
+    @ViewBuilder
+    private func projectBlock(_ p: Project, _ t: TK) -> some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Menu {
+                Button { path.append(p) } label: { Label("Open", systemImage: "arrow.up.right") }
+                Button { model.togglePin(p) } label: { Label(p.pinned ? "Unpin" : "Pin", systemImage: "pin") }
+                Button { newName = p.name; renaming = p } label: { Label("Rename", systemImage: "pencil") }
+                Button(role: .destructive) { model.delete(p) } label: { Label("Delete", systemImage: "trash") }
+            } label: {
+                HStack(spacing: 12) {
+                    ProjectBadge(name: p.name, size: 36)
+                    Text(p.name).font(.system(size: 16, weight: .semibold)).foregroundStyle(t.text)
+                    Image(systemName: "chevron.down").font(.system(size: 11, weight: .semibold)).foregroundStyle(t.tertiary)
+                    if p.pinned { Image(systemName: "pin.fill").font(.system(size: 11)).foregroundStyle(appearance.accentColor) }
+                    Spacer()
                 }
-                Spacer()
-                if p.pinned { Image(systemName: "pin.fill").font(.caption).foregroundStyle(appearance.accentColor) }
+                .contentShape(Rectangle())
             }
-            .frame(minHeight: 48)
-        }
-        .swipeActions(edge: .leading) {
-            Button { model.togglePin(p) } label: { Label(p.pinned ? "Unpin" : "Pin", systemImage: p.pinned ? "pin.slash" : "pin") }
-                .tint(appearance.accentColor)
-        }
-        .swipeActions(edge: .trailing) {
-            Button(role: .destructive) { model.delete(p) } label: { Label("Delete", systemImage: "trash") }
-            Button { newName = p.name; renaming = p } label: { Label("Rename", systemImage: "pencil") }
-        }
-        .contextMenu {
-            Button { model.togglePin(p) } label: { Label(p.pinned ? "Unpin" : "Pin", systemImage: "pin") }
-            Button { newName = p.name; renaming = p } label: { Label("Rename", systemImage: "pencil") }
-            Button(role: .destructive) { model.delete(p) } label: { Label("Delete", systemImage: "trash") }
+            .buttonStyle(.plain)
+            .accessibilityLabel("\(p.name) project menu")
+            Button { path.append(p) } label: {
+                Label("New chat", systemImage: "plus").font(.system(size: 15, weight: .medium))
+                    .foregroundStyle(appearance.accentText)
+                    .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+                    .padding(.horizontal, 16)
+                    .background(RoundedRectangle(cornerRadius: 16, style: .continuous).fill(t.surface))
+                    .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).strokeBorder(t.hairline))
+            }
+            .buttonStyle(.plain)
+            Button { path.append(p) } label: {
+                HStack {
+                    Text(lastLine(p)).font(.system(size: 15)).foregroundStyle(t.text).lineLimit(1)
+                    Spacer(minLength: 12)
+                    Text(ago(p.updatedAt)).font(.system(size: 12)).foregroundStyle(t.tertiary)
+                }
+                .frame(minHeight: 44).padding(.horizontal, 16)
+                .background(RoundedRectangle(cornerRadius: 16, style: .continuous).fill(t.surface))
+                .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).strokeBorder(t.hairline))
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel("Open \(p.name)")
         }
     }
 
-    private func make() async {
-        let text = prompt.trimmingCharacters(in: .whitespacesAndNewlines)
-        creating = true
-        defer { creating = false }
-        // The project is made right away; the request goes to the build computer, which sets itself up if needed.
-        if let p = await model.createProject(name: Self.name(from: text), mode: mode, firstMessage: model.demo ? text : nil) {
-            prompt = ""
-            path.append(p)
-            if !model.demo { Task { await model.sendChat(text, slug: p.slug, milestoneId: nil) } }
-        }
+    private func lastLine(_ p: Project) -> String {
+        if let m = (model.threads[p.slug] ?? []).last(where: { $0.role == .owner }) { return m.text }
+        return "\(p.mode.title) Build"
+    }
+
+    private func ago(_ d: Date) -> String {
+        let s = max(0, Date().timeIntervalSince(d))
+        if s < 60 { return "now" }
+        if s < 3600 { return "\(Int(s / 60))m ago" }
+        if s < 86400 { return "\(Int(s / 3600))h ago" }
+        return "\(Int(s / 86400))d ago"
     }
 
     /// A short project name from the first words of the request; rename any time.
@@ -184,6 +150,28 @@ struct HomeView: View {
         guard model.demo, path.isEmpty, let s = LaunchOptions.screen, s.hasPrefix("workspace") || s == "roadmap",
               let p = model.projects.visible.first else { return }
         path.append(p)
+    }
+}
+
+/// The Home fuel gauge: tekcor's tank with the percent left beside its foot.
+struct FuelHeader: View {
+    @Environment(AppModel.self) private var model
+    @Environment(Appearance.self) private var appearance
+
+    var body: some View {
+        let cap = model.settings.monthlyCapUsd
+        let left = cap.map { max(0, 1 - model.spentThisMonth / max($0, 0.01)) } ?? 0
+        let state = Spending.capState(spent: model.spentThisMonth, cap: cap)
+        let tint: Color = { switch state { case .warning: return .orange; case .stopped: return .red; default: return appearance.accentColor } }()
+        HStack(alignment: .bottom, spacing: 8) {
+            FuelTank(fraction: left, tint: tint)
+            Text(cap == nil ? "No cap" : "\(Int((left * 100).rounded()))%")
+                .font(.system(size: 12, weight: .medium)).foregroundStyle(.secondary).monospacedDigit()
+                .padding(.bottom, 2)
+        }
+        .padding(.leading, 12)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(cap.map { String(format: "$%.2f left of $%.0f this month", max(0, $0 - model.spentThisMonth), $0) } ?? "Set a monthly cap to start")
     }
 }
 
@@ -217,6 +205,7 @@ struct ModePill: View {
 
 struct ProjectBadge: View {
     var name: String
+    var size: CGFloat = 42
     @Environment(Appearance.self) private var appearance
 
     /// Each project gets its own steady colour, picked from its name.
@@ -228,10 +217,10 @@ struct ProjectBadge: View {
 
     var body: some View {
         Text(String(name.prefix(1)).uppercased())
-            .font(.system(.headline, design: .rounded, weight: .bold))
+            .font(.system(size: size * 0.42, weight: .bold, design: .rounded))
             .foregroundStyle(.white)
-            .frame(width: 42, height: 42)
-            .background(tint.gradient, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+            .frame(width: size, height: size)
+            .background(tint.gradient, in: RoundedRectangle(cornerRadius: size * 0.26, style: .continuous))
     }
 }
 

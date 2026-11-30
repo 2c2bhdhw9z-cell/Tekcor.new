@@ -77,14 +77,92 @@ struct RootView: View {
     }
 }
 
+/// Home and Integrations share one glass bar at the bottom with the accent New pill beside it.
+enum MainTab: String { case projects, integrations }
+
 struct MainTabs: View {
     @Environment(AppModel.self) private var model
-    @State private var tab: String = LaunchOptions.screen == "settings" || LaunchOptions.screen?.hasPrefix("settings") == true ? "settings" : "home"
+    @State private var tab: MainTab = LaunchOptions.screen == "integrations" ? .integrations : .projects
+    @State private var newChat = LaunchOptions.screen == "new-chat"
+    @State private var path = NavigationPath()
 
     var body: some View {
-        TabView(selection: $tab) {
-            Tab("Projects", systemImage: "square.grid.2x2", value: "home") { HomeView() }
-            Tab("Settings", systemImage: "gearshape", value: "settings") { SettingsView() }
+        NavigationStack(path: $path) {
+            ZStack(alignment: .bottom) {
+                Group {
+                    switch tab {
+                    case .projects: HomeView(path: $path)
+                    case .integrations: IntegrationsView()
+                    }
+                }
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                BottomBar(tab: $tab) { newChat = true }
+            }
+            .tkPage()
+            .navigationDestination(for: Project.self) { WorkspaceView(project: $0) }
+            .toolbar(.hidden, for: .navigationBar)
         }
+        .fullScreenCover(isPresented: $newChat) {
+            NewChatView { p in
+                newChat = false
+                tab = .projects
+                path.append(p)
+            }
+        }
+    }
+}
+
+/// The glass capsule (Projects / Integrations) and the accent New pill.
+struct BottomBar: View {
+    @Binding var tab: MainTab
+    var new: () -> Void
+    @Environment(Appearance.self) private var appearance
+    @Namespace private var ns
+
+    var body: some View {
+        HStack(alignment: .bottom) {
+            HStack(spacing: 0) {
+                segment(.projects, "Projects", "square.stack.fill")
+                segment(.integrations, "Integrations", "puzzlepiece.extension.fill")
+            }
+            .padding(4)
+            .glassEffect(.regular, in: Capsule())
+            Spacer()
+            Button(action: new) {
+                Label("New", systemImage: "square.and.pencil")
+                    .font(.system(size: 17, weight: .semibold))
+                    .foregroundStyle(appearance.onAccent)
+                    .padding(.horizontal, 22)
+                    .frame(height: 60)
+                    .background(Capsule().fill(appearance.accentColor))
+                    .shadow(color: appearance.accentColor.opacity(0.35), radius: 16, y: 6)
+            }
+            .buttonStyle(.plain)
+            .accessibilityIdentifier("newButton")
+            .sensoryFeedback(.impact(weight: .light), trigger: tab)
+        }
+        .padding(.horizontal, 20)
+        .padding(.bottom, 4)
+    }
+
+    private func segment(_ t: MainTab, _ title: String, _ icon: String) -> some View {
+        Button {
+            withAnimation(.snappy) { tab = t }
+        } label: {
+            VStack(spacing: 3) {
+                Image(systemName: icon).font(.system(size: 20, weight: .semibold))
+                    .foregroundStyle(tab == t ? appearance.accentColor : Color.primary)
+                Text(title).font(.system(size: 11, weight: .semibold)).foregroundStyle(.primary)
+            }
+            .frame(width: 96, height: 54)
+            .background {
+                if tab == t { Capsule().fill(Color.primary.opacity(0.08)).matchedGeometryEffect(id: "seg", in: ns) }
+            }
+            .contentShape(Capsule())
+        }
+        .buttonStyle(.plain)
+        .sensoryFeedback(.selection, trigger: tab)
+        .accessibilityLabel(title)
+        .accessibilityAddTraits(tab == t ? .isSelected : [])
     }
 }

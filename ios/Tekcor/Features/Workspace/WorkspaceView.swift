@@ -2,8 +2,17 @@ import SwiftUI
 import TekcorCore
 
 enum WorkspaceTab: String, CaseIterable, Identifiable {
-    case preview = "Preview", chat = "Chat", plan = "Plan", canvas = "Canvas"
+    case chat = "Chat", files = "Files", plan = "Plan", canvas = "Canvas", preview = "Preview"
     var id: String { rawValue }
+    var icon: String {
+        switch self {
+        case .chat: return "bubble.left.and.text.bubble.right"
+        case .files: return "folder"
+        case .plan: return "checklist"
+        case .canvas: return "square.grid.2x2"
+        case .preview: return "globe"
+        }
+    }
 }
 
 struct WorkspaceView: View {
@@ -17,58 +26,22 @@ struct WorkspaceView: View {
     @State private var exported: ExportedZip?
     @State private var exporting = false
 
+    @Environment(\.dismiss) private var dismiss
+    @Namespace private var ns
+
     var body: some View {
         VStack(spacing: 0) {
-            Picker("Workspace", selection: $tab) {
-                ForEach(WorkspaceTab.allCases) { Text($0.rawValue).tag($0) }
-            }
-            .pickerStyle(.segmented)
-            .padding(.horizontal, 16)
-            .padding(.vertical, 8)
-
+            header
             switch tab {
             case .preview: PreviewTab(project: project)
             case .chat: ChatTab(project: project, openMilestoneId: $openMilestoneId, showRoadmap: $showRoadmap)
+            case .files: FilesTab(project: currentProject)
             case .plan: PlanTab(project: project, openMilestoneId: openMilestoneId, showRoadmap: $showRoadmap)
             case .canvas: CanvasTab(project: project)
             }
         }
-        .background(Color(uiColor: .systemGroupedBackground))
-        .navigationTitle(currentProject.name)
-        .navigationBarTitleDisplayMode(.inline)
-        .toolbar {
-            ToolbarItem(placement: .topBarTrailing) {
-                Menu {
-                    Button { showRoadmap = true } label: { Label("Roadmap", systemImage: "map") }
-                    Picker("Build mode", selection: Binding(get: { currentProject.mode }, set: { model.setMode(currentProject, $0) })) {
-                        ForEach(BuildMode.allCases, id: \.self) { Text("\($0.title) Build").tag($0) }
-                    }
-                    Button { model.togglePin(currentProject) } label: {
-                        Label(currentProject.pinned ? "Unpin" : "Pin", systemImage: "pin")
-                    }
-                    Divider()
-                    Button { showSkills = true } label: { Label("Skills", systemImage: "wand.and.stars") }
-                    if model.buildComputer.isReady {
-                        Button {
-                            exporting = true
-                            Task {
-                                if let u = await model.exportZip(project.slug) { exported = ExportedZip(url: u) }
-                                exporting = false
-                            }
-                        } label: { Label("Download as ZIP", systemImage: "arrow.down.doc") }
-                    }
-                    if let login = model.user?.login, let u = URL(string: "https://github.com/\(login)/\(currentProject.repo)\(currentProject.branch.map { "/tree/\($0)" } ?? "")") {
-                        Link(destination: u) { Label("Open on GitHub", systemImage: "arrow.up.right.square") }
-                    }
-                } label: {
-                    Group {
-                        if exporting { ProgressView() } else { Image(systemName: "ellipsis.circle") }
-                    }
-                    .frame(minWidth: 44, minHeight: 44)
-                }
-                .accessibilityLabel("Project menu")
-            }
-        }
+        .tkPage()
+        .toolbar(.hidden, for: .navigationBar)
         .sheet(isPresented: $showRoadmap) {
             RoadmapBoard(project: project) { milestone in
                 openMilestoneId = milestone.id
@@ -85,6 +58,7 @@ struct WorkspaceView: View {
                 if LaunchOptions.screen == "workspace-preview" { tab = .preview }
                 if LaunchOptions.screen == "workspace-plan" { tab = .plan }
                 if LaunchOptions.screen == "workspace-canvas" { tab = .canvas }
+                if LaunchOptions.screen == "workspace-files" { tab = .files }
                 if LaunchOptions.screen == "workspace-project-skills" { showSkills = true }
                 if LaunchOptions.screen == "workspace-milestone" {
                     openMilestoneId = model.roadmap(for: project.slug).milestones.first { $0.status == .inProgress }?.id
@@ -94,6 +68,64 @@ struct WorkspaceView: View {
     }
 
     private var currentProject: Project { model.projects.projects.first { $0.slug == project.slug } ?? project }
+
+    /// Back, the project, a glass switch for Chat / Files / Plan / Canvas, Preview and the menu.
+    private var header: some View {
+        HStack(spacing: 8) {
+            GlassCircle(systemName: "chevron.left", label: "Back") { dismiss() }
+            Menu { menuItems } label: {
+                ProjectBadge(name: currentProject.name, size: 36).frame(width: 44, height: 44)
+            }
+            .accessibilityLabel("Project menu")
+            Spacer(minLength: 0)
+            HStack(spacing: 0) {
+                ForEach([WorkspaceTab.chat, .files, .plan, .canvas]) { w in
+                    Button { withAnimation(.snappy) { tab = w } } label: {
+                        Image(systemName: w.icon).font(.system(size: 15, weight: .semibold))
+                            .foregroundStyle(tab == w ? Color.primary : Color.secondary)
+                            .frame(width: 44, height: 36)
+                            .background { if tab == w { Capsule().fill(Color.primary.opacity(0.1)).matchedGeometryEffect(id: "ws", in: ns) } }
+                            .contentShape(Capsule())
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel(w.rawValue)
+                    .accessibilityAddTraits(tab == w ? .isSelected : [])
+                }
+            }
+            .padding(4)
+            .glassEffect(.regular, in: Capsule())
+            .sensoryFeedback(.selection, trigger: tab)
+            Spacer(minLength: 0)
+            GlassCircle(systemName: "globe", accentGlyph: tab != .preview, label: "Preview") { withAnimation(.snappy) { tab = tab == .preview ? .chat : .preview } }
+            GlassCircle(systemName: "map", label: "Roadmap") { showRoadmap = true }
+                .accessibilityIdentifier("roadmapButton")
+        }
+        .padding(.horizontal, 14).padding(.top, 6).padding(.bottom, 8)
+        .overlay(alignment: .center) { if exporting { ProgressView() } }
+    }
+
+    @ViewBuilder private var menuItems: some View {
+        Text(currentProject.name)
+        Button { showRoadmap = true } label: { Label("Roadmap", systemImage: "map") }
+        Picker("Build mode", selection: Binding(get: { currentProject.mode }, set: { model.setMode(currentProject, $0) })) {
+            ForEach(BuildMode.allCases, id: \.self) { Text("\($0.title) Build").tag($0) }
+        }
+        Button { model.togglePin(currentProject) } label: {
+            Label(currentProject.pinned ? "Unpin" : "Pin", systemImage: "pin")
+        }
+        Divider()
+        Button { showSkills = true } label: { Label("Skills", systemImage: "wand.and.stars") }
+        Button {
+            exporting = true
+            Task {
+                if let u = await model.exportZip(project.slug) { exported = ExportedZip(url: u) }
+                exporting = false
+            }
+        } label: { Label("Download as ZIP", systemImage: "arrow.down.doc") }
+        if let login = model.user?.login, let u = URL(string: "https://github.com/\(login)/\(currentProject.repo)\(currentProject.branch.map { "/tree/\($0)" } ?? "")") {
+            Link(destination: u) { Label("Open on GitHub", systemImage: "arrow.up.right.square") }
+        }
+    }
 }
 
 struct DotGrid: View {

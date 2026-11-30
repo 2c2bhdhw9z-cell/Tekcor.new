@@ -248,7 +248,7 @@ struct GlowBackground: View {
     private var pageColor: Color {
         switch appearance.theme {
         case .softMatcha, .warmPaper: return appearance.palette.background
-        default: return scheme == .dark ? .black : Color(uiColor: .systemGroupedBackground)
+        default: return scheme == .dark ? .black : .white
         }
     }
 }

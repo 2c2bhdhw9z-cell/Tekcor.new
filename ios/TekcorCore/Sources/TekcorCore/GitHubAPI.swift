@@ -24,6 +24,24 @@ public struct GitHubRepo: Codable, Equatable, Sendable {
     public var defaultBranch: String?
 }
 
+/// One item in a repo folder, from the Contents API.
+public struct RepoEntry: Codable, Equatable, Sendable, Identifiable {
+    public var name: String
+    public var path: String
+    public var type: String
+    public var size: Int?
+    public var id: String { path }
+    public var isFolder: Bool { type == "dir" }
+    public init(name: String, path: String, type: String, size: Int? = nil) {
+        self.name = name; self.path = path; self.type = type; self.size = size
+    }
+    public static func sorted(_ e: [RepoEntry]) -> [RepoEntry] {
+        e.sorted { a, b in
+            a.isFolder != b.isFolder ? a.isFolder : a.name.localizedCaseInsensitiveCompare(b.name) == .orderedAscending
+        }
+    }
+}
+
 public struct GitHubFile: Equatable, Sendable {
     public var path: String
     public var sha: String
@@ -172,13 +190,25 @@ public struct GitHubAPI: Sendable {
 
     // MARK: Files (the Contents API, used by the phone only when no build computer holds the lease)
 
-    public func getFile(owner: String, repo: String, path: String) async throws -> GitHubFile? {
-        let r = try await request("GET", "/repos/\(owner)/\(repo)/contents/\(path)")
+    public func getFile(owner: String, repo: String, path: String, ref: String? = nil) async throws -> GitHubFile? {
+        var p = "/repos/\(owner)/\(repo)/contents/\(path)"
+        if let ref, !ref.isEmpty { p += "?ref=\(ref.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) ?? ref)" }
+        let r = try await request("GET", p)
         if r.status == 404 { return nil }
         struct C: Decodable { var sha: String; var content: String?; var encoding: String? }
         let c = try Self.decode(C.self, r, "read \(path)")
         let b64 = (c.content ?? "").replacingOccurrences(of: "\n", with: "")
         return GitHubFile(path: path, sha: c.sha, content: Data(base64Encoded: b64) ?? Data())
+    }
+
+    /// Lists one folder of a repo (folders first, then files, by name). `ref` picks a branch.
+    public func listDirectory(owner: String, repo: String, path: String = "", ref: String? = nil) async throws -> [RepoEntry] {
+        let clean = path.trimmingCharacters(in: CharacterSet(charactersIn: "/"))
+        var p = "/repos/\(owner)/\(repo)/contents" + (clean.isEmpty ? "" : "/\(clean)")
+        if let ref, !ref.isEmpty { p += "?ref=\(ref.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) ?? ref)" }
+        let r = try await request("GET", p)
+        if r.status == 404 { return [] }
+        return RepoEntry.sorted(try Self.decode([RepoEntry].self, r, "list \(clean.isEmpty ? "the project" : clean)"))
     }
 
     @discardableResult

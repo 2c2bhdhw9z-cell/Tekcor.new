@@ -94,3 +94,23 @@ extension AppModel {
         }
     }
 }
+
+/// Files for the demo Files tab (no network).
+enum DemoData {
+    static func files(_ dir: String) -> [RepoEntry] {
+        func f(_ n: String, _ s: Int) -> RepoEntry { RepoEntry(name: n, path: dir.isEmpty ? n : "\(dir)/\(n)", type: "file", size: s) }
+        func d(_ n: String) -> RepoEntry { RepoEntry(name: n, path: dir.isEmpty ? n : "\(dir)/\(n)", type: "dir") }
+        switch dir {
+        case "": return RepoEntry.sorted([d("src"), d("public"), d(".tekcor"), f("package.json", 812), f("index.html", 420),
+                                          f("vite.config.ts", 233), f("README.md", 1290), f("tailwind.config.js", 301)])
+        case "src": return RepoEntry.sorted([d("components"), f("App.tsx", 2380), f("main.tsx", 244), f("matches.ts", 1630), f("index.css", 96)])
+        case "src/components": return RepoEntry.sorted([f("MatchRow.tsx", 1104), f("ScoreBadge.tsx", 512), f("AddMatchSheet.tsx", 2210)])
+        default: return []
+        }
+    }
+
+    static func fileText(_ path: String) -> String {
+        if path.hasSuffix("README.md") { return "# Club Scores\n\nA home screen listing this season's matches with the score of each.\n\nBuilt with tekcor." }
+        return "export default function App() {\n  return <MatchList />\n}\n"
+    }
+}
