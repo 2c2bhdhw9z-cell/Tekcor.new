@@ -1,0 +1,109 @@
+name: Grok's screens (comparison only)
+
+# Runs once, to photograph the other AI builder's shell on the same simulator, so the two
+# UIs can be put side by side. It only triggers on changes to this file, so it never gets
+# in the way of the real build. It doesn't touch the grok-build branch: it checks it out,
+# runs its own UI test, and publishes the pictures to a release.
+
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - ".github/workflows/compare-screens.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  grok-screens:
+    name: Grok's screens
+    runs-on: macos-26
+    timeout-minutes: 60
+    permissions:
+      contents: write # only to publish the pictures
+    env:
+      XCODE_VERSION: "26.6"
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - name: Check out Grok's branch
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: grok-build
+
+      - name: Keep tekcor's screenshot helpers
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: build-step-1
+          path: helpers
+
+      - name: Select Xcode
+        run: bash helpers/ios/ci/select-xcode.sh
+
+      - name: Generate their Xcode project
+        working-directory: ios
+        run: |
+          brew install xcodegen
+          xcodegen generate
+
+      - name: Boot a simulator
+        working-directory: ios
+        run: |
+          UDID="$(python3 ../helpers/ios/ci/pick-simulator.py)"
+          echo "UDID=$UDID" >> "$GITHUB_ENV"
+          xcrun simctl boot "$UDID" || true
+          xcrun simctl bootstatus "$UDID" -b
+          xcrun simctl status_bar "$UDID" override \
+            --time "9:41" --batteryState charged --batteryLevel 100 \
+            --wifiBars 3 --cellularBars 4 || true
+
+      - name: Run their screenshot test
+        working-directory: ios
+        run: |
+          mkdir -p build
+          # No SCREENSHOT_DIR is passed: their test falls back to the simulator's own temp
+          # folder, which it can actually write to, and attaches every picture.
+          xcodebuild test \
+            -project Tekcor.xcodeproj -scheme Tekcor \
+            -destination "platform=iOS Simulator,id=${UDID}" \
+            -resultBundlePath build/Screens.xcresult \
+            -configuration Debug \
+            -only-testing:TekcorUITests/ScreenshotTests/testPhotographEveryScreen \
+            > build/test.log 2>&1 || true
+          grep -E "Test Case|\*\* TEST" build/test.log | tail -30
+
+      - name: Collect their screenshots
+        working-directory: ios
+        run: |
+          mkdir -p shots
+          xcrun xcresulttool export attachments \
+            --path build/Screens.xcresult \
+            --output-path shots/raw
+          python3 ../helpers/ios/ci/collect-shots.py shots/raw shots
+          python3 -m pip install --quiet --break-system-packages pillow \
+            || python3 -m pip install --quiet pillow \
+            || echo "Pillow could not be installed; the contact sheets are skipped."
+          python3 ../helpers/ios/ci/contact-sheets.py shots || true
+
+      - name: Publish their pictures
+        working-directory: ios
+        run: |
+          if [ -z "$(ls -A shots/*.png 2>/dev/null)" ]; then
+            echo "Their test attached no pictures." >> "$GITHUB_STEP_SUMMARY"
+            exit 1
+          fi
+          TAG="grok-screens-${GITHUB_RUN_NUMBER}"
+          if ! gh release view "$TAG" >/dev/null 2>&1; then
+            gh release create "$TAG" \
+              --title "Grok's screens (comparison)" \
+              --notes "Pictures of the grok-build shell, taken for a side-by-side look."
+          fi
+          gh release upload "$TAG" shots/*.png shots/sheet-*.jpg --clobber
+          echo "https://github.com/${GITHUB_REPOSITORY}/releases/tag/${TAG}" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Keep their log when something went wrong
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: grok-screenshot-log
+          path: ios/build/test.log
+          retention-days: 14
