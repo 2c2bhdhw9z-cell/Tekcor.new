@@ -7,15 +7,27 @@ import UIKit
 enum PhoneGroup: String, CaseIterable, Identifiable {
     case calendar, reminders, photos
     var id: String { rawValue }
-    var title: String { switch self { case .calendar: "Calendar"; case .reminders: "Reminders"; case .photos: "Photos" } }
-    var detail: String {
+    var title: String {
         switch self {
-        case .calendar: "Read events you approve, add events after asking"
-        case .reminders: "Read reminders you approve, add after asking"
-        case .photos: "Only the photos you pick"
+        case .calendar: return "Calendar"
+        case .reminders: return "Reminders"
+        case .photos: return "Photos"
         }
     }
-    var icon: String { switch self { case .calendar: "calendar"; case .reminders: "checklist"; case .photos: "photo.on.rectangle" } }
+    var detail: String {
+        switch self {
+        case .calendar: return "Read events you approve, add events after asking"
+        case .reminders: return "Read reminders you approve, add after asking"
+        case .photos: return "Only the photos you pick"
+        }
+    }
+    var icon: String {
+        switch self {
+        case .calendar: return "calendar"
+        case .reminders: return "checklist"
+        case .photos: return "photo.on.rectangle"
+        }
+    }
 
     static var on: Set<PhoneGroup> {
         get { Set((UserDefaults.standard.stringArray(forKey: "phone.on") ?? []).compactMap(PhoneGroup.init)) }
@@ -111,7 +123,9 @@ enum PhoneTools {
             let includeDone = r.inputBools["include_done"] ?? false
             let pred = includeDone ? store.predicateForReminders(in: nil)
                 : store.predicateForIncompleteReminders(withDueDateStarting: nil, ending: nil, calendars: nil)
-            let items: [EKReminder] = await withCheckedContinuation { c in store.fetchReminders(matching: pred) { c.resume(returning: $0 ?? []) } }
+            let items: [EKReminder] = await withCheckedContinuation { c in
+                _ = store.fetchReminders(matching: pred) { c.resume(returning: $0 ?? []) }
+            }
             let lines = items.prefix(200).map { m in
                 let due = m.dueDateComponents.flatMap { Calendar.current.date(from: $0) }.map { " · due \(f.string(from: $0))" } ?? ""
                 return "\(m.isCompleted ? "[done] " : "")\(m.title ?? "(no title)")\(due) · \(m.calendar.title)"

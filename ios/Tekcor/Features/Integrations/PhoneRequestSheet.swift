@@ -46,9 +46,9 @@ struct PhoneRequestSheet: View {
 
     private var title: String {
         switch request.tool {
-        case "phone_calendar_events": "Share your calendar?"
-        case "phone_reminders_list": "Share your reminders?"
-        default: "Pick photos for tekcor"
+        case "phone_calendar_events": return "Share your calendar?"
+        case "phone_reminders_list": return "Share your reminders?"
+        default: return "Pick photos for tekcor"
         }
     }
 

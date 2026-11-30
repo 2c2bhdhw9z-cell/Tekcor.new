@@ -244,7 +244,7 @@ struct AddSkillSheet: View {
         defer { if scoped { url.stopAccessingSecurityScopedResource() } }
         if url.pathExtension.lowercased() == "zip" { return .zip(try Data(contentsOf: url)) }
         var isDir: ObjCBool = false
-        FileManager.default.fileExists(atPath: url.path, isDirectory: &isDir)
+        _ = FileManager.default.fileExists(atPath: url.path, isDirectory: &isDir)
         if !isDir.boolValue { return .files(["SKILL.md": try Data(contentsOf: url)]) }
         var files: [String: Data] = [:]
         let base = url.standardizedFileURL.path

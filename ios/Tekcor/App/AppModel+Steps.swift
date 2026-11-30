@@ -523,9 +523,9 @@ extension AppModel {
         if let e = existing, String(decoding: e.content, as: UTF8.self).contains(KeepAlive.version), String(decoding: e.content, as: UTF8.self).contains(ref) { return }
         let sb = SupabaseAPI(token: t)
         do {
-            try await sb.query(ref: ref, KeepAlive.functionSQL)
+            _ = try await sb.query(ref: ref, KeepAlive.functionSQL)
             guard let key = try await sb.publishableKey(ref: ref) else { throw FriendlyError("Supabase didn't give tekcor the app key it needs for the check-in.") }
-            try await api.putFile(owner: login, repo: TekcorDataRepo.name, path: path, content: Data(KeepAlive.workflow(ref: ref, publishableKey: key).utf8),
+            _ = try await api.putFile(owner: login, repo: TekcorDataRepo.name, path: path, content: Data(KeepAlive.workflow(ref: ref, publishableKey: key).utf8),
                                   message: "tekcor: keep tekcor-apps awake", sha: existing?.sha)
         } catch let f as FriendlyError {
             keepAliveProblem = f.message + ((f.detail + f.message).lowercased().contains("workflow") ? " tekcor's GitHub App needs the Workflows permission for this." : "")
