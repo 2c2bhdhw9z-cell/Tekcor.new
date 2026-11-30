@@ -42,6 +42,8 @@ final class ScreenshotTests: XCTestCase {
         ("36-skill-search", ["-screen", "integrations-skill-search"]),
         ("37-canvas-board", ["-screen", "workspace-canvas-board"]),
         ("38-home-large-text", ["-screen", "home", "-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityL"]),
+        ("39-helpers", ["-screen", "workspace-helpers"]),
+        ("40-watch-sites", ["-screen", "workspace-watch"]),
     ]
 
     override func setUp() { continueAfterFailure = true }

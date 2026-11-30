@@ -24,6 +24,10 @@ struct WorkspaceView: View {
     @State private var openMilestoneId: String?
     @State private var showSkills = false
     @State private var showRules = LaunchOptions.screen == "workspace-rules"
+    @State private var showHelpers = LaunchOptions.screen == "workspace-helpers"
+    @State private var showWatch = LaunchOptions.screen == "workspace-watch"
+    /// Watched-page notes are written once per launch, the first time a project opens.
+    private static var wroteNotes = false
     @State private var exported: ExportedZip?
     @State private var exporting = false
     @State private var confirmPublish = false
@@ -53,6 +57,8 @@ struct WorkspaceView: View {
         }
         .sheet(isPresented: $showSkills) { ProjectSkillsSheet(slug: project.slug) }
         .sheet(isPresented: $showRules) { RulesSheet(slug: project.slug) }
+        .sheet(isPresented: $showHelpers) { HelpersSheet(slug: project.slug) }
+        .sheet(isPresented: $showWatch) { WatchSitesSheet(project: project, onPlanned: { showWatch = false; showRoadmap = true }) }
         .confirmationDialog("Publish to the web?", isPresented: $confirmPublish, titleVisibility: .visible) {
             Button("Publish") { tab = .chat; Task { await model.publish(project.slug) } }
             Button("Cancel", role: .cancel) {}
@@ -63,6 +69,8 @@ struct WorkspaceView: View {
         .task {
             await model.loadRoadmap(project.slug)
             await model.loadPublished(project.slug)
+            await model.runDailyHelpers(project.slug)
+            if !Self.wroteNotes, model.bcReady { Self.wroteNotes = true; await model.writeIntelligenceNotes() }
             if model.demo {
                 if LaunchOptions.screen?.hasPrefix("roadmap") == true { showRoadmap = true }
                 if LaunchOptions.screen == "workspace-preview" || LaunchOptions.screen == "workspace-point" { tab = .preview }
@@ -135,6 +143,8 @@ struct WorkspaceView: View {
         }
         Button { showRules = true } label: { Label("Rules", systemImage: "list.bullet.rectangle") }
         Button { showSkills = true } label: { Label("Skills", systemImage: "wand.and.stars") }
+        Button { showHelpers = true } label: { Label("Helpers", systemImage: "checkmark.shield") }
+        Button { showWatch = true } label: { Label("Watch sites", systemImage: "binoculars") }
         Button {
             exporting = true
             Task {

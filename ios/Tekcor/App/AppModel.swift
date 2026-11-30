@@ -55,6 +55,8 @@ final class AppModel {
     /// The OneProvider key's balance and when it runs out (keys last up to 90 days).
     var keyBalance: KeyBalance? = LaunchOptions.screen == "home-key-expiring"
         ? KeyBalance(balanceUsd: 41.2, expiresAt: Date().addingTimeInterval(4.5 * 86_400), isActive: true) : nil
+    /// Watched pages, their last check and the notes about what changed (Intelligence).
+    var intelligence = Intelligence.Snapshot()
     /// What rides along with each chat message, per project (context meter breakdown).
     var contextParts: [String: [ContextPart]] = [:]
     /// A file shared to tekcor from another app ("Copy to tekcor"), waiting for a project.

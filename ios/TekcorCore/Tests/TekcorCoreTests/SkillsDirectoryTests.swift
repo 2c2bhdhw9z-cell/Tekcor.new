@@ -36,3 +36,23 @@ final class SkillsDirectoryTests: XCTestCase {
         XCTAssertEqual(link, "https://github.com/anthropics/skills/tree/main/skills/pdf")
     }
 }
+
+final class IntelligenceTests: XCTestCase {
+    func testWorkflowRunsAtAnOddMinuteAndOnlyCommitsItsOwnPaths() {
+        let y = Intelligence.workflow()
+        XCTAssertTrue(y.contains(Intelligence.version))
+        XCTAssertTrue(y.contains("cron: \"41 6 * * *\""))
+        XCTAssertTrue(y.contains("git add intelligence/pages intelligence/changes.jsonl intelligence/status.json"))
+        XCTAssertFalse(y.lowercased().contains("api_key"))
+        XCTAssertTrue(y.contains("          const UA = 'tekcor-watch/1"))
+        XCTAssertTrue(y.contains("\n          TEKCOR_EOF\n"))
+    }
+
+    func testSnapshotDecodes() throws {
+        let json = #"{"links":[{"id":"a1","url":"https://www.example.com/p","slug":"club","added_at":"x"}],"status":{"a1":{"at":"t","ok":true,"changed":true}},"notes":[{"id":"n","link_id":"a1","url":"https://www.example.com/p","slug":"club","at":"t","change_at":"t","text":"Prices went up.","milestone_id":null}]}"#
+        let s = try JSONDecoder().decode(Intelligence.Snapshot.self, from: Data(json.utf8))
+        XCTAssertEqual(s.links[0].host, "example.com")
+        XCTAssertEqual(s.notes[0].linkId, "a1")
+        XCTAssertNil(s.notes[0].milestoneId)
+    }
+}

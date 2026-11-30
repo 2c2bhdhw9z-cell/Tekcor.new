@@ -355,6 +355,11 @@ final class BuildComputer {
     private func handle(_ s: String, _ app: AppModel) {
         guard let obj = (try? JSONSerialization.jsonObject(with: Data(s.utf8))) as? [String: Any],
               let slug = obj["slug"] as? String, let jobId = obj["jobId"] as? String, let type = obj["type"] as? String else { return }
+        // Jobs that belong to no project (watched-page notes): refresh their screen, no chat line.
+        if slug.hasPrefix("_") {
+            if type == "done" || type == "failed" { Task { await app.loadIntelligence() } }
+            return
+        }
         var ev = WorkerEvent(type: type, text: "", jobId: jobId)
         switch type {
         case "progress":

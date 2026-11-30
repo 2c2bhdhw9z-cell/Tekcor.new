@@ -24,6 +24,9 @@ import { scrub } from './security/scrub.js'
 import { withMain, titleFor, cleanHistory, forkBranch, FORK_BRANCH, type ChatsFile, type ChatEntry } from './features/chats.js'
 import { compact } from './ai/harness.js'
 import { estimateTokens } from './ai/compaction.js'
+import { setLinks, pending, writeNotes, WATCH_DIR, type WatchLink, type PageChange, type Notes } from './features/intelligence.js'
+import { newMilestone } from './features/roadmap.js'
+import { parseHelpers, readHelpers, helpersFor, runHelpers, helperLine, type HelperRun } from './features/helpers.js'
 import { drawPictures, needsPicture, PICTURE_ESTIMATE_USD, type DrawPicture } from './features/pictures.js'
 
 const SLUG = /^[a-z0-9][a-z0-9-]{0,60}$/
@@ -396,6 +399,26 @@ export function createApp(d: AppDeps): Handlers & { jobs: Map<string, RunningJob
   const runCommandFor = (slug: string) => async (cmd: string) =>
     d.previews?.url(slug) ? d.previews.run(slug, cmd) : 'Previews are not running for this project, so commands are skipped for now.'
 
+  // ---- Helpers (v2): the owner's check-and-report jobs from .tekcor/hooks.json ----
+  const helpersOf = async (slug: string) => readHelpers(await fs.readFile(path.join(projectDir(slug), '.tekcor', 'hooks.json'), 'utf8').catch(() => ''))
+  const helperRunsOf = async (slug: string): Promise<HelperRun[]> => data ? (await data.readJson<{ runs: HelperRun[] }>(`projects/${slug}/helper-runs.json`, { runs: [] })).runs ?? [] : []
+  async function saveHelperRuns(slug: string, runs: HelperRun[]) {
+    if (!data || !runs.length) return
+    await data.apply({ kind: 'write_json', file: `projects/${slug}/helper-runs.json`, value: { runs: [...runs, ...(await helperRunsOf(slug))].slice(0, 40) } })
+  }
+  /** After a build that committed something: the after-each-task helpers, and the screen ones if screen files changed. */
+  async function helpersAfterBuild(slug: string, before: string | undefined, emit: (e: object) => void) {
+    if (!d.previews?.url(slug)) return
+    const all = await helpersOf(slug)
+    if (!all.length) return
+    const changed = before ? (await git(projectDir(slug), ['diff', '--name-only', before, 'HEAD'], opt).catch(() => '')).split('\n').filter(Boolean) : []
+    const list = helpersFor(all, 'build', changed)
+    if (!list.length) return
+    const runs = await runHelpers(list, (h) => h.when, runCommandFor(slug), () => isoNow(now()))
+    await saveHelperRuns(slug, runs).catch(() => undefined)
+    emit({ type: 'progress', event: { type: 'text', text: helperLine(runs) } })
+  }
+
   /**
    * Re-test finished milestones: run each green card's own checks again (no AI, no cost) and flag
    * the ones a later change broke. Cards marked done by hand without a checklist have nothing to run.
@@ -452,7 +475,7 @@ export function createApp(d: AppDeps): Handlers & { jobs: Map<string, RunningJob
       extraProtected: [...(extraBrief ? [extraBrief] : []), ...ctx.extraProtected], extraTools: ctx.extraTools, extraExecute: ctx.extraExecute, mustAsk: ctx.mustAsk,
     })
     await ctx.afterTurn()
-    if (r.commitSha) { await pushProject(b.slug, b.fork); await syncPreview(b.slug, before) }
+    if (r.commitSha) { await pushProject(b.slug, b.fork); await syncPreview(b.slug, before); await helpersAfterBuild(b.slug, before, c.emit).catch(() => undefined) }
     if (b.milestoneId && r.commitSha) await saveRoadmap(b.slug, [{ op: 'commit', id: b.milestoneId, sha: r.commitSha }], `tekcor: milestone commit ${b.slug}`)
     return r
   }
@@ -495,6 +518,100 @@ export function createApp(d: AppDeps): Handlers & { jobs: Map<string, RunningJob
         await pushProject(m[1])
         await syncPreview(m[1], before)
         return { status: 200, body: { sha } }
+      }
+
+      // ---- Intelligence: watched public pages and the notes about what changed ----
+      if (method === 'GET' && p === '/intelligence') {
+        if (!data) return { status: 503, body: { error: 'tekcor-data is not open yet.' } }
+        await data.refresh().catch(() => undefined)
+        const links = (await data.readJson<{ links: WatchLink[] }>(`${WATCH_DIR}/watch.json`, { links: [] })).links ?? []
+        const status = await data.readJson<Record<string, unknown>>(`${WATCH_DIR}/status.json`, {})
+        const notes = (await data.readJson<Notes>(`${WATCH_DIR}/notes.json`, { cursor: null, notes: [] })).notes ?? []
+        return { status: 200, body: { links, status, notes } }
+      }
+      if (method === 'PUT' && p === '/intelligence/watch') {
+        if (!data) return { status: 503, body: { error: 'tekcor-data is not open yet.' } }
+        if (!SLUG.test(b.slug ?? '') || !Array.isArray(b.urls)) return { status: 400, body: { error: 'bad request' } }
+        const cur = (await data.readJson<{ links: WatchLink[] }>(`${WATCH_DIR}/watch.json`, { links: [] })).links ?? []
+        const r = setLinks(cur, b.slug, b.urls.map(String), isoNow(now()))
+        if ('error' in r) return { status: 400, body: { error: r.error } }
+        await data.apply({ kind: 'write_json', file: `${WATCH_DIR}/watch.json`, value: { links: r.links } })
+        await data.save('tekcor: watched pages', { force: true }).catch(() => undefined)
+        return { status: 200, body: { links: r.links.filter((l) => l.slug === b.slug) } }
+      }
+      if (method === 'POST' && p === '/intelligence/notes') {
+        if (!data) return { status: 503, body: { error: 'tekcor-data is not open yet.' } }
+        if (typeof b.capUsd !== 'number' || b.capUsd <= 0) return { status: 400, body: { error: 'Set a monthly cap first.' } }
+        await data.refresh().catch(() => undefined)
+        const links = (await data.readJson<{ links: WatchLink[] }>(`${WATCH_DIR}/watch.json`, { links: [] })).links ?? []
+        const prior = await data.readJson<Notes>(`${WATCH_DIR}/notes.json`, { cursor: null, notes: [] })
+        const changes = (await fs.readFile(path.join(d.root, 'tekcor-data', WATCH_DIR, 'changes.jsonl'), 'utf8').catch(() => ''))
+          .split('\n').filter(Boolean).flatMap((l) => { try { return [JSON.parse(l) as PageChange] } catch { return [] } })
+        const todo = pending(changes, prior.cursor ?? null, links)
+        if (!todo.length) return { status: 200, body: { written: 0 } }
+        const id = startJob('_intelligence', 'intelligence', b, async () => {
+          const { model, cheap } = models(b)
+          const use = cheap ?? model
+          const r = await writeNotes({ changes: todo, links, prior, model: use, budget: await budgetFor(b), now: isoNow(now()),
+            onCost: async (usd, m) => { await data!.apply({ kind: 'usage', month: monthKey(new Date(now()), b.timeZone ?? 'America/New_York'), entry: { at: isoNow(now()), job: 'intelligence', model: m, usd } }) } })
+          await data!.apply({ kind: 'write_json', file: `${WATCH_DIR}/notes.json`, value: r.notes })
+          const text = r.capped ? 'The monthly cap is reached, so some watched-page notes wait for next month.' : `${r.written} new note${r.written === 1 ? '' : 's'} about pages you watch.`
+          return { status: 'done', text, written: r.written }
+        })
+        return { status: 202, body: { jobId: id } }
+      }
+      if (method === 'POST' && p === '/intelligence/plan') {
+        if (!data) return { status: 503, body: { error: 'tekcor-data is not open yet.' } }
+        const all = await data.readJson<Notes>(`${WATCH_DIR}/notes.json`, { cursor: null, notes: [] })
+        const note = all.notes.find((n) => n.id === b.noteId)
+        if (!note) return { status: 404, body: { error: 'That note is gone.' } }
+        if (note.milestone_id) return { status: 200, body: { milestoneId: note.milestone_id, already: true } }
+        let host = note.url
+        try { host = new URL(note.url).hostname.replace(/^www\./, '') } catch {}
+        const ms = newMilestone({ title: `A better version: ${host}`, description: `${note.text}\n\nFrom watching ${note.url}. Plan how the app could do this better.` }, now())
+        await saveRoadmap(note.slug, [{ op: 'add', milestone: ms }], `tekcor: plan a better version (${host})`)
+        note.milestone_id = ms.id
+        await data.apply({ kind: 'write_json', file: `${WATCH_DIR}/notes.json`, value: all })
+        await data.save('tekcor: note planned', { force: true }).catch(() => undefined)
+        return { status: 200, body: { milestoneId: ms.id } }
+      }
+
+      // ---- Helpers ----
+      m = p.match(/^\/projects\/([a-z0-9-]+)\/helpers$/)
+      if (method === 'GET' && m) return { status: 200, body: { helpers: await helpersOf(m[1]), runs: await helperRunsOf(m[1]) } }
+      if (method === 'PUT' && m) {
+        const slug = m[1]
+        if (queues.has(slug)) return { status: 409, body: { error: 'A build is running in this project. Save your Helpers when it finishes.' } }
+        const parsed = parseHelpers(b)
+        if ('error' in parsed) return { status: 400, body: { error: parsed.error } }
+        const dir = projectDir(slug)
+        await fs.mkdir(path.join(dir, '.tekcor'), { recursive: true })
+        await fs.writeFile(path.join(dir, '.tekcor', 'hooks.json'), JSON.stringify({ helpers: parsed.helpers }, null, 2) + '\n')
+        await git(dir, ['add', '.tekcor/hooks.json'], opt)
+        const changed = await git(dir, ['diff', '--cached', '--name-only'], opt)
+        if (!changed.trim()) return { status: 200, body: { ok: true, sha: null } }
+        await git(dir, ['commit', '-q', '-m', 'Update Helpers'], opt)
+        await pushProject(slug)
+        return { status: 200, body: { ok: true, sha: await git(dir, ['rev-parse', 'HEAD'], opt) } }
+      }
+      m = p.match(/^\/projects\/([a-z0-9-]+)\/helpers\/run$/)
+      if (method === 'POST' && m) {
+        const slug = m[1]
+        const daily = b.daily === true
+        const all = await helpersOf(slug)
+        const list = helpersFor(all, daily ? 'daily' : 'manual', [], typeof b.id === 'string' ? b.id : undefined)
+        if (!list.length) return { status: 200, body: { skipped: daily ? 'No daily helpers.' : 'No helpers to run.' } }
+        if (!d.previews?.url(slug)) return daily ? { status: 200, body: { skipped: 'Previews are not running.' } } : { status: 409, body: { error: 'Helpers run on the preview computer, which is asleep. Open the Preview tab, then try again.' } }
+        if (daily) {
+          const last = (await helperRunsOf(slug)).find((r) => r.when === 'daily')
+          if (last && now() - Date.parse(last.at) < 20 * 3600_000) return { status: 200, body: { skipped: 'Daily helpers already ran today.' } }
+        }
+        const id = startJob(slug, 'helpers', undefined, async () => {
+          const runs = await runHelpers(list, (h) => (daily ? 'daily' : 'manual'), runCommandFor(slug), () => isoNow(now()))
+          await saveHelperRuns(slug, runs)
+          return { status: 'done', text: helperLine(runs), runs }
+        })
+        return { status: 202, body: { jobId: id } }
       }
 
       // ---- What rides along with every chat message, for the context meter's breakdown ----
@@ -894,6 +1011,7 @@ export function createApp(d: AppDeps): Handlers & { jobs: Map<string, RunningJob
           await ctx.afterTurn()
           await pushProject(b.slug).catch(() => undefined)
           await syncPreview(b.slug, before)
+          if (r.commitShas.length) await helpersAfterBuild(b.slug, before, c.emit).catch(() => undefined)
           const ops: RoadmapOp[] = r.commitShas.map((sha) => ({ op: 'commit' as const, id: ms.id, sha }))
           const passed = await allTasksPassed(dir, ms.spec_slug!)
           const merged = { ...ms, commit_shas: [...ms.commit_shas, ...r.commitShas] }
