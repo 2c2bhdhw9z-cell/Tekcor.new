@@ -44,6 +44,21 @@ struct FuelGauge: View {
         }
     }
 
+    private var headline: String {
+        guard let cap else { return "No spending cap yet" }
+        switch level {
+        case .stopped:
+            return "Cap reached"
+        default:
+            return "\(Format.money(max(0, cap - spent))) left"
+        }
+    }
+
+    private var detail: String {
+        guard let cap else { return "Set one in Settings" }
+        return "of \(Format.money(cap)) this month"
+    }
+
     private var label: String {
         guard let cap else { return "No spending cap yet" }
         let left = max(0, cap - spent)
@@ -79,14 +94,17 @@ struct FuelGauge: View {
             .accessibilityElement(children: .ignore)
             .accessibilityLabel(label)
         } else {
-            VStack(alignment: .leading, spacing: 8) {
-                HStack(spacing: 8) {
+            VStack(alignment: .leading, spacing: 9) {
+                HStack(alignment: .firstTextBaseline, spacing: 6) {
                     Image(systemName: "fuelpump.fill")
-                        .font(.system(size: 14, weight: .semibold))
+                        .font(.system(size: 13, weight: .semibold))
                         .foregroundStyle(tint)
-                    Text(label)
-                        .font(.subheadline.weight(.medium))
+                    Text(headline)
+                        .font(.subheadline.weight(.semibold))
                         .foregroundStyle(appearance.palette.text)
+                    Text(detail)
+                        .font(.caption)
+                        .foregroundStyle(appearance.palette.secondaryText)
                     Spacer(minLength: 4)
                     if cap != nil {
                         Text("\(Int((fraction * 100).rounded()))%")
@@ -103,7 +121,7 @@ struct FuelGauge: View {
                             .frame(width: max(6, geometry.size.width * fraction))
                     }
                 }
-                .frame(height: 8)
+                .frame(height: 7)
             }
             .accessibilityElement(children: .ignore)
             .accessibilityLabel(label)

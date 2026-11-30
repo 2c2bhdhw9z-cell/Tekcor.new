@@ -90,7 +90,7 @@ struct WorkspaceView: View {
         switch tab {
         case .preview:
             panelCard {
-                EmptyState(systemImage: "rectangle.on.rectangle",
+                EmptyState(art: .preview,
                            title: "Nothing to preview yet",
                            message: "Your app appears here once it has been built. Nothing has been built for \(project.name) yet.")
             }
@@ -98,13 +98,13 @@ struct WorkspaceView: View {
             chatPanel(project)
         case .plan:
             panelCard {
-                EmptyState(systemImage: "list.bullet.rectangle",
+                EmptyState(art: .plan,
                            title: "No plan yet",
                            message: "A plan appears here while a milestone is being built. This project has no milestones yet.")
             }
         case .canvas:
             panelCard {
-                EmptyState(systemImage: "square.on.square.dashed",
+                EmptyState(art: .canvas,
                            title: "Nothing on the canvas",
                            message: "The files, screenshots and notes you keep for this project will live here.")
             }
@@ -121,7 +121,7 @@ struct WorkspaceView: View {
 
         if saved.isEmpty {
             panelCard {
-                EmptyState(systemImage: "bubble.left.and.bubble.right",
+                EmptyState(art: .chat,
                            title: "No messages yet",
                            message: "This project's conversation appears here.")
             }

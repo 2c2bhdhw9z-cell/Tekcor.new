@@ -18,38 +18,23 @@ struct SignInView: View {
         NavigationStack {
             ScrollView {
                 VStack(spacing: 22) {
-                    header
-                    if let code {
-                        codeCard(code)
-                    } else {
-                        clientIDField
-                        PrimaryButton("Sign in with GitHub",
-                                      enabled: canStart,
-                                      busy: waiting) { begin() }
-                    }
-                    if !status.isEmpty {
-                        Text(status)
-                            .font(.footnote)
-                            .foregroundStyle(.secondary)
-                            .multilineTextAlignment(.center)
+                    hero
+
+                    Card(padding: 18) {
+                        VStack(alignment: .leading, spacing: 14) {
+                            if let code {
+                                codeSection(code)
+                            } else {
+                                startSection
+                            }
+                        }
                     }
 
-                    Button {
-                        model.lookAround()
-                    } label: {
-                        Text("Look around with sample data")
-                            .font(.subheadline.weight(.semibold))
-                            .foregroundStyle(appearance.accentColor)
-                            .frame(minHeight: 44)
-                    }
-                    .buttonStyle(.plain)
-                    .accessibilityIdentifier("lookAround")
-
-                    Footnote("Sample data is just for looking: nothing is saved and nothing reaches GitHub. Sign in when you want to make a real project.")
-                        .multilineTextAlignment(.center)
-                        .padding(.top, 2)
+                    lookAroundSection
                 }
-                .padding(20)
+                .padding(.horizontal, 20)
+                .padding(.top, 6)
+                .padding(.bottom, 28)
             }
             .themedScreen()
             .navigationBarTitleDisplayMode(.inline)
@@ -60,88 +45,146 @@ struct SignInView: View {
         }
     }
 
+    // MARK: The top
+
+    private var hero: some View {
+        VStack(spacing: 16) {
+            ZStack {
+                RoundedRectangle(cornerRadius: 26, style: .continuous)
+                    .fill(appearance.accentTint)
+                    .frame(width: 92, height: 92)
+                Image(systemName: "square.stack.3d.up.fill")
+                    .font(.system(size: 40, weight: .regular))
+                    .foregroundStyle(appearance.accentColor)
+            }
+            .padding(.top, 20)
+
+            VStack(spacing: 6) {
+                Text("tekcor")
+                    .font(.largeTitle.bold())
+                Text("Build an app from your phone,\none piece at a time.")
+                    .multilineTextAlignment(.center)
+                    .foregroundStyle(.secondary)
+            }
+        }
+    }
+
+    // MARK: Signing in
+
     private var canStart: Bool {
         !model.githubClientID.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && !waiting
     }
 
-    private var header: some View {
-        VStack(spacing: 10) {
-            Image(systemName: "point.topleft.down.to.point.bottomright.curvepath.fill")
-                .font(.system(size: 52, weight: .light))
-                .foregroundStyle(appearance.accentColor)
-                .padding(.top, 28)
-            Text("tekcor")
-                .font(.largeTitle.bold())
-            Text("Build an app from your phone, one piece at a time.")
-                .multilineTextAlignment(.center)
-                .foregroundStyle(.secondary)
+    private var startSection: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            VStack(alignment: .leading, spacing: 8) {
+                Text("tekcor's GitHub App client ID")
+                    .font(.footnote.weight(.semibold))
+                    .foregroundStyle(.secondary)
+                TextField("Iv23li…", text: Binding(get: { model.githubClientID },
+                                                   set: { model.githubClientID = $0 }))
+                    .textInputAutocapitalization(.never)
+                    .autocorrectionDisabled()
+                    .font(.body.monospaced())
+                    .padding(14)
+                    .background(Color(uiColor: .tertiarySystemFill),
+                                in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                    .accessibilityIdentifier("clientId")
+                Button("How do I get this?") { showSetup = true }
+                    .font(.footnote.weight(.semibold))
+                    .foregroundStyle(appearance.accentColor)
+                    .frame(minHeight: 34)
+            }
+
+            PrimaryButton("Sign in with GitHub", enabled: canStart, busy: waiting) { begin() }
+
+            if !status.isEmpty {
+                Text(status)
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
         }
     }
 
-    private var clientIDField: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            Text("tekcor's GitHub App client ID")
-                .font(.footnote.weight(.semibold))
-                .foregroundStyle(.secondary)
-            TextField("Iv23li…", text: Binding(get: { model.githubClientID },
-                                               set: { model.githubClientID = $0 }))
-                .textInputAutocapitalization(.never)
-                .autocorrectionDisabled()
-                .font(.body.monospaced())
-                .padding(14)
-                .background(Color(uiColor: .secondarySystemGroupedBackground),
+    private func codeSection(_ deviceCode: DeviceCode) -> some View {
+        VStack(alignment: .leading, spacing: 14) {
+            Text("Type this code on GitHub")
+                .font(.subheadline.weight(.semibold))
+
+            Text(deviceCode.userCode)
+                .font(.system(size: 32, weight: .bold, design: .monospaced))
+                .tracking(3)
+                .textSelection(.enabled)
+                .frame(maxWidth: .infinity)
+                .padding(.vertical, 14)
+                .background(Color(uiColor: .tertiarySystemFill),
                             in: RoundedRectangle(cornerRadius: 14, style: .continuous))
-                .accessibilityIdentifier("clientId")
-            Button("How do I get this?") { showSetup = true }
-                .font(.footnote.weight(.semibold))
+                .accessibilityIdentifier("deviceCode")
+
+            HStack(spacing: 10) {
+                Button {
+                    UIPasteboard.general.string = deviceCode.userCode
+                    copied = true
+                } label: {
+                    Label(copied ? "Copied" : "Copy", systemImage: copied ? "checkmark" : "doc.on.doc")
+                        .font(.subheadline.weight(.semibold))
+                        .frame(maxWidth: .infinity, minHeight: 44)
+                }
+                .buttonStyle(.bordered)
+
+                Button {
+                    openURL(GitHubDeviceFlow.verificationPage)
+                } label: {
+                    Label("Open GitHub", systemImage: "safari")
+                        .font(.subheadline.weight(.semibold))
+                        .frame(maxWidth: .infinity, minHeight: 44)
+                }
+                .buttonStyle(.borderedProminent)
+                .tint(appearance.accentColor)
+            }
+
+            HStack(spacing: 8) {
+                ProgressView().controlSize(.small)
+                Text("Waiting for you to approve it on GitHub.")
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
+            }
+
+            Button("Cancel") { cancel() }
+                .font(.footnote)
+                .foregroundStyle(appearance.accentColor)
                 .frame(minHeight: 36)
         }
     }
 
-    private func codeCard(_ deviceCode: DeviceCode) -> some View {
-        Card {
-            VStack(spacing: 14) {
-                Text("Type this code on GitHub")
-                    .font(.subheadline.weight(.semibold))
-                Text(deviceCode.userCode)
-                    .font(.system(size: 32, weight: .bold, design: .monospaced))
-                    .tracking(3)
-                    .textSelection(.enabled)
-                    .accessibilityIdentifier("deviceCode")
+    // MARK: Looking around
 
-                HStack(spacing: 10) {
-                    Button {
-                        UIPasteboard.general.string = deviceCode.userCode
-                        copied = true
-                    } label: {
-                        Label(copied ? "Copied" : "Copy", systemImage: copied ? "checkmark" : "doc.on.doc")
-                            .font(.subheadline.weight(.semibold))
-                    }
-                    .buttonStyle(.bordered)
-
-                    Button {
-                        openURL(GitHubDeviceFlow.verificationPage)
-                    } label: {
-                        Label("Open GitHub", systemImage: "safari")
-                            .font(.subheadline.weight(.semibold))
-                    }
-                    .buttonStyle(.borderedProminent)
-                }
-
+    private var lookAroundSection: some View {
+        VStack(spacing: 10) {
+            Button {
+                model.lookAround()
+            } label: {
                 HStack(spacing: 8) {
-                    ProgressView().controlSize(.small)
-                    Text("Waiting for you to approve it on GitHub.")
-                        .font(.footnote)
-                        .foregroundStyle(.secondary)
+                    Image(systemName: "sparkles")
+                        .font(.system(size: 14, weight: .semibold))
+                    Text("Look around with sample data")
+                        .font(.subheadline.weight(.semibold))
                 }
-
-                Button("Cancel") { cancel() }
-                    .font(.footnote)
-                    .frame(minHeight: 40)
+                .foregroundStyle(appearance.accentColor)
+                .frame(maxWidth: .infinity, minHeight: 48)
+                .background(appearance.accentTint,
+                            in: RoundedRectangle(cornerRadius: 14, style: .continuous))
             }
-            .frame(maxWidth: .infinity)
+            .buttonStyle(.plain)
+            .accessibilityIdentifier("lookAround")
+
+            Footnote("Sample data is just for looking: nothing is saved and nothing reaches GitHub. Sign in when you want to make a real project.")
+                .multilineTextAlignment(.center)
         }
     }
+
+    // MARK: The device flow
 
     private func begin() {
         model.rememberClientID()

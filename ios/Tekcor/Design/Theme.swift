@@ -246,8 +246,8 @@ struct PrimaryButton: View {
             }
             .font(.headline)
             .frame(maxWidth: .infinity, minHeight: 52)
-            .foregroundStyle(appearance.onAccent)
-            .background(enabled ? appearance.accentColor : appearance.accentColor.opacity(0.35),
+            .foregroundStyle(enabled ? appearance.onAccent : appearance.palette.secondaryText)
+            .background(enabled ? appearance.accentColor : Color(uiColor: .tertiarySystemFill),
                         in: RoundedRectangle(cornerRadius: 16, style: .continuous))
         }
         .buttonStyle(.plain)
@@ -285,23 +285,36 @@ struct CircleIconButton: View {
 /// What a screen with nothing on it yet says. It never promises a "coming soon" feature:
 /// it says what is true now (design rule 10).
 struct EmptyState: View {
+    /// One small drawing per empty screen, so three empty tabs never look like the same tab.
+    enum Art {
+        case symbol(String)
+        case preview
+        case plan
+        case canvas
+        case chat
+    }
+
     @Environment(Appearance.self) private var appearance
 
-    private let systemImage: String
+    private let art: Art
     private let title: String
     private let message: String
 
     init(systemImage: String, title: String, message: String) {
-        self.systemImage = systemImage
+        self.art = .symbol(systemImage)
+        self.title = title
+        self.message = message
+    }
+
+    init(art: Art, title: String, message: String) {
+        self.art = art
         self.title = title
         self.message = message
     }
 
     var body: some View {
-        VStack(spacing: 12) {
-            Image(systemName: systemImage)
-                .font(.system(size: 40, weight: .light))
-                .foregroundStyle(appearance.accentColor)
+        VStack(spacing: 14) {
+            EmptyArt(art: art)
             Text(title)
                 .font(.headline)
                 .multilineTextAlignment(.center)
@@ -311,9 +324,110 @@ struct EmptyState: View {
                 .multilineTextAlignment(.center)
                 .fixedSize(horizontal: false, vertical: true)
         }
-        .padding(.horizontal, 28)
-        .padding(.vertical, 36)
+        .padding(.horizontal, 24)
+        .padding(.vertical, 30)
         .frame(maxWidth: .infinity)
+    }
+}
+
+/// Thin line drawings, drawn from shapes so they stay sharp at any text size.
+struct EmptyArt: View {
+    @Environment(Appearance.self) private var appearance
+
+    let art: EmptyState.Art
+
+    var body: some View {
+        ZStack {
+            switch art {
+            case .symbol(let name):
+                Image(systemName: name)
+                    .font(.system(size: 34, weight: .light))
+                    .foregroundStyle(appearance.accentColor)
+            case .preview:
+                phone
+            case .plan:
+                checklist
+            case .canvas:
+                board
+            case .chat:
+                bubbles
+            }
+        }
+        .frame(height: 76)
+        .accessibilityHidden(true)
+    }
+
+    private var phone: some View {
+        ZStack {
+            RoundedRectangle(cornerRadius: 10, style: .continuous)
+                .strokeBorder(appearance.accentColor.opacity(0.5), lineWidth: 1.5)
+                .frame(width: 46, height: 70)
+            VStack(alignment: .leading, spacing: 5) {
+                Capsule().fill(appearance.accentColor.opacity(0.5)).frame(width: 22, height: 4)
+                Capsule().fill(appearance.accentColor.opacity(0.22)).frame(width: 26, height: 4)
+                Capsule().fill(appearance.accentColor.opacity(0.22)).frame(width: 16, height: 4)
+            }
+            .offset(y: -2)
+        }
+    }
+
+    private var checklist: some View {
+        VStack(alignment: .leading, spacing: 9) {
+            checklistRow(done: true, width: 58)
+            checklistRow(done: true, width: 44)
+            checklistRow(done: false, width: 52)
+        }
+    }
+
+    private func checklistRow(done: Bool, width: CGFloat) -> some View {
+        HStack(spacing: 8) {
+            ZStack {
+                Circle()
+                    .strokeBorder(appearance.accentColor.opacity(done ? 0.85 : 0.3), lineWidth: 1.4)
+                    .frame(width: 15, height: 15)
+                if done {
+                    Image(systemName: "checkmark")
+                        .font(.system(size: 7, weight: .bold))
+                        .foregroundStyle(appearance.accentColor)
+                }
+            }
+            Capsule()
+                .fill(appearance.accentColor.opacity(done ? 0.3 : 0.13))
+                .frame(width: width, height: 5)
+        }
+    }
+
+    private var board: some View {
+        ZStack {
+            RoundedRectangle(cornerRadius: 10, style: .continuous)
+                .strokeBorder(appearance.accentColor.opacity(0.28),
+                              style: StrokeStyle(lineWidth: 1.3, dash: [3.5, 3.5]))
+                .frame(width: 88, height: 64)
+            RoundedRectangle(cornerRadius: 6, style: .continuous)
+                .fill(appearance.accentColor.opacity(0.16))
+                .frame(width: 34, height: 24)
+                .offset(x: -16, y: -8)
+            RoundedRectangle(cornerRadius: 6, style: .continuous)
+                .fill(appearance.accentColor.opacity(0.3))
+                .frame(width: 28, height: 20)
+                .offset(x: 18, y: 12)
+        }
+    }
+
+    private var bubbles: some View {
+        VStack(alignment: .trailing, spacing: 7) {
+            Capsule()
+                .fill(appearance.accentColor.opacity(0.5))
+                .frame(width: 54, height: 15)
+            Capsule()
+                .fill(appearance.accentColor.opacity(0.18))
+                .frame(width: 38, height: 15)
+                .frame(maxWidth: .infinity, alignment: .leading)
+            Capsule()
+                .fill(appearance.accentColor.opacity(0.32))
+                .frame(width: 46, height: 15)
+        }
+        .frame(width: 96)
     }
 }
 
