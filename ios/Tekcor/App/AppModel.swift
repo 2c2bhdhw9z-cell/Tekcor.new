@@ -48,7 +48,7 @@ final class AppModel {
     }
 
     var phase: Phase = .loading
-    let demo: Bool
+    private(set) var demo: Bool
     let appearance: Appearance
 
     var user: GitHubUser?
@@ -83,6 +83,13 @@ final class AppModel {
 
     func attach(_ context: ModelContext) {
         modelContext = context
+    }
+
+    /// Fills the app with sample projects so every screen can be looked at without signing
+    /// in. Nothing is saved, and nothing reaches GitHub while this is on.
+    func lookAround() {
+        demo = true
+        loadDemo()
     }
 
     // MARK: - Services

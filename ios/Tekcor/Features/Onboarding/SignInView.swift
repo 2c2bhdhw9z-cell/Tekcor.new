@@ -33,9 +33,21 @@ struct SignInView: View {
                             .foregroundStyle(.secondary)
                             .multilineTextAlignment(.center)
                     }
-                    Footnote("tekcor keeps your projects in your own GitHub account, so they're always yours. Your keys stay on this phone.")
+
+                    Button {
+                        model.lookAround()
+                    } label: {
+                        Text("Look around with sample data")
+                            .font(.subheadline.weight(.semibold))
+                            .foregroundStyle(appearance.accentColor)
+                            .frame(minHeight: 44)
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityIdentifier("lookAround")
+
+                    Footnote("Sample data is just for looking: nothing is saved and nothing reaches GitHub. Sign in when you want to make a real project.")
                         .multilineTextAlignment(.center)
-                        .padding(.top, 6)
+                        .padding(.top, 2)
                 }
                 .padding(20)
             }
