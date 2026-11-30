@@ -1,0 +1,78 @@
+# tekcor audit against docs/PLAN.md (29 Nov 2026, branch grok-build)
+
+Checked against the code, not notes. Statuses:
+**Works end-to-end** = proven on Brett's phone with real GitHub/OneProvider/E2B.
+**Built, untested on real services** = code path exists on phone and build computer and passes local tests with fakes, but nobody has run it for real.
+**Demo data only** = the screen exists but nothing real feeds it.
+**Broken** = known to fail.
+**Not built** = no code.
+
+Honest headline: only sign-in, key entry and the spending cap screen are proven on a real phone. Brett's first real build-computer call returned HTTP 500 (DNS rule, fixed in 133ff70 but not yet re-tested by him). So **every build-computer feature below is at best "untested on real services"**.
+
+| Item (PLAN.md) | Status | Evidence |
+|---|---|---|
+| Sign in with GitHub (device flow) | Works end-to-end | `Onboarding/SignInView.swift`; Brett reached Home |
+| OneProvider + E2B keys in Keychain | Works end-to-end | `Onboarding/KeysViews.swift`, `Services/Keychain.swift` |
+| Monthly spending cap required before any AI | Built, untested on real services | `KeysViews.swift` cap step; worker `app.ts` cap check on every job |
+| Hard limits at source (tap-by-tap steps) | Works end-to-end (instructions only) | `KeysViews.swift` `limitCard` |
+| "Welcome back" after re-install, never re-creates tekcor-data | Built, untested on real services | `TekcorCore/TekcorData.swift`, `KeysViews.swift` |
+| OneProvider key 90-day expiry warning | Not built | no expiry read for the AI key anywhere in `ios/Tekcor` |
+| Home: one prompt bar, attach, import ZIP/GitHub | Built, untested on real services | `HomeView.swift`, `NewChat/NewChatView.swift`, `ImportSheet`, worker `/import` |
+| Quick/Guided switch in the bar | Removed on purpose (Brett found it confusing); now "How tekcor works" in the project menu | `WorkspaceView.swift` |
+| Fuel gauge (money) | Built, untested on real services | `Design/Kit.swift FuelArc`; reads worker `/usage` from 3b47909 on; before that it reset to $0 every launch (**was broken**) |
+| Fuel gauge mini next to Send | Not built (replaced by a memory chip shown at 50%+) | `NewChat/Composer.swift` |
+| Composer: + Photos (multi, removable)/Files/Camera, model pill, send | Built, untested on real services | `NewChat/Composer.swift`; worker `cleanImages`, `providers.toModelMessages` image parts; test `clone.test.ts` photos |
+| Model picker from OneProvider list | Built, untested on real services | `ModelPickerSheet` in `Composer.swift`, `BuildComputer.loadModels` → worker `/models` |
+| Plain-English errors with Try again + Details | Built, untested on real services | `ChatTab.swift BuildComputerCard`, `BuildComputer.failureDetail`, worker `server.ts` `{error, detail}` |
+| Build computer start/resume (E2B) | Broken on Brett's phone (HTTP 500); fix pushed, untested | `TekcorCore/E2BAPI.swift dnsServers`, `BuildComputer.swift`, worker `trust.ts` |
+| AI clones Brett's repos | Built, untested on real services | worker `app.ts CLONE_REPO_TOOL`, test `clone.test.ts` |
+| Roadmap board (dark sheet, zig-zag, dotted path, play/tick, tint) | Built, untested on real services | `Roadmap/RoadmapBoard.swift`; data in tekcor-data via `TekcorData` |
+| Roadmap: pencil → Title/Icon/Description/Status editor | Built, untested on real services | `MilestoneEditor` in `RoadmapBoard.swift` |
+| Roadmap: bin with 5-second Undo | Built, untested on real services | `UndoToast`, `RoadmapBoard.swift` |
+| Roadmap: hold and drag to reorder | Built, untested (first compile in CI run for cdf94a8) | `draggable`/`dropDestination` in `RoadmapBoard.swift` |
+| Roadmap written by AI in Guided planning (read-only tools) | Built, untested on real services | worker `/plan`, `features/roadmap.ts`, milestone_* tools |
+| "5 milestones added to roadmap" chat line | Built, untested on real services | worker `roadmap.ts` notices, `ChatTab.swift` |
+| Card turns green only after real checks | Built, untested on real services | worker `roadmap.ts`/`guided.ts` (AI tool can't set done) |
+| Re-test older green cards, flag failures | Not built | no re-test job found |
+| Undo this milestone (side branch, approve) | Built, untested on real services | worker `features/undo.ts`, `/milestones/undo(/apply)` |
+| More Ideas when all green | Built, untested on real services | `RoadmapBoard.swift`, `AppModel.moreIdeas` → `/plan` |
+| One milestone builds at a time per project | Built, untested on real services | worker `jobs.ts` |
+| Card pictures drawn by an image model | Not built | `mockup_brief` tool text only; nothing generates or sets `mockup_paths`; no "Redraw" |
+| Guided Build 3-part spec, approve each part | Built, untested on real services | worker `features/guided.ts`, `/specs/approve`; `PlanTab.swift` |
+| Run Next Step / Build All with live ticks | Built, untested on real services | `PlanTab.swift`, worker `guided.ts` |
+| Workspace tabs Preview/Chat/Plan/Canvas (+Files) | Built, untested on real services | `WorkspaceView.swift` |
+| Live preview + Open in Safari | Built, untested on real services | `PreviewTab.swift`, worker `previews.ts`, `previewHost.ts` |
+| Point & Change in the preview | Not built | no code |
+| Auto-Run / Ask First | Built, untested on real services | `askFirst` in `AppModel`, worker `runner.ts`; approval card in `ChatTab.swift` |
+| Rules (saved, used every request) | Built on worker only, no phone screen to edit them | worker reads `rules.md` (`app.ts`); no Rules UI in `ios/Tekcor` |
+| Helpers (v2) | Not built | — |
+| Restore points and forks; fork any reply | Not built | no fork/restore UI or route |
+| Code view one tap away | Built, untested on real services | `FilesTab.swift` via GitHub Contents API |
+| Long chats summed up automatically | Built, untested on real services | worker `ai/compaction.ts`, `harness.ts compact()` |
+| "Earlier messages summed up" line, tap to read | Built, untested on real services | `ChatTab.swift` |
+| Sum up now | Built, untested on real services | `ContextPopover` in `ChatTab.swift` |
+| Context meter with breakdown | Built, untested; shows total only, no per-part breakdown | `Composer.swift` memory chip, `ContextPopover` |
+| Continue in a new chat | Not built | phone keeps one thread per project |
+| Background builds: Dynamic Island / Live Activity | Not built | no ActivityKit code (row removed from Integrations in 3b47909; it falsely said "On") |
+| Notification when done | Built, untested on real services | `Services/BackgroundWork.swift` |
+| Supabase tekcor-apps (Test/Live) | Built, untested on real services | `TekcorCore/Supabase.swift`, `AppModel.createSupabaseProject`, worker `migrations.ts` |
+| Supabase 6-hour keep-alive + Wake button | Not built | no scheduled workflow written to tekcor-data |
+| Supabase usage meter (70%/90%) | Not built | — |
+| Publish to GitHub Pages | Not built | no publish route or button |
+| Each project in its own private repo | Built, untested on real services | `TekcorCore/TekcorData.swift createProject` |
+| ZIP download via share sheet | Built, untested on real services | worker `features/zip.ts`, `AppModel.exportZip` |
+| Intelligence: watch links (v2) | Not built | — |
+| Canvas board (drag, zoom) | Built, untested on real services; list/grid, no true infinite pan-zoom board | `CanvasTab.swift`, `TekcorCore/Canvas.swift` |
+| Canvas + from Files/Photos | Built, untested on real services | `CanvasTab.swift` fileImporter/PhotosPicker |
+| Canvas from camera/clipboard; Copy to tekcor share extension | Not built | no share extension target |
+| Canvas: AI reads PDFs/images/ipa/zip on sealed inspector | Built, untested on real services | worker `features/canvas.ts`, inspector template in `E2BTemplates.swift` |
+| Canvas versions, search, Remember, Project notes | Built, untested on real services | `Canvas.swift`, `CanvasTab.swift`, worker `canvas.ts` |
+| Canvas: Ask about this, Tidy up | Not built | — |
+| Skills: built-in list, AI opens when relevant | Built, untested on real services | worker `features/skills.ts`, `skill_open`; `IntegrationsView.swift` |
+| Skills: add from Files/GitHub/skills.sh, review before install | Not built on phone (worker `/skills/install` and `/skills/draft` exist, no phone UI calls them) | `app.ts` only |
+| Integrations screen layout | Built; GitHub/Supabase rows real, MCP and web API sections empty | `IntegrationsView.swift` |
+| Add MCP server / web API | Not built on phone (worker has `/integrations/mcp/inspect` and runtime support; + button removed because it led nowhere) | `features/integrations.ts` |
+| On this iPhone (Calendar, Photos…) | Not built | no EventKit; switches are not wired |
+| Theme System/Light/Dark + Matcha/Paper, colour picker with Custom | Built (device only, no service needed) | `Design/Theme.swift`, `Settings/LookSheet.swift` |
+| Gentle haptics, big tap targets, Dynamic Type | Partly built | `sensoryFeedback` in places; fixed font sizes in many views (no Dynamic Type scaling) |
+| Android app | Not built | no Android code |

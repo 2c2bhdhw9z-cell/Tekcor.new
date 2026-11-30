@@ -7,7 +7,6 @@ struct IntegrationsView: View {
     @Environment(AppModel.self) private var model
     @Environment(Appearance.self) private var appearance
     @Environment(\.colorScheme) private var scheme
-    @State private var adding = false
     @State private var notificationsOn = false
 
     var body: some View {
@@ -17,7 +16,6 @@ struct IntegrationsView: View {
                 HStack {
                     Text("Integrations").font(.system(size: 32, weight: .semibold)).foregroundStyle(t.text.opacity(0.9))
                     Spacer()
-                    GlassCircle(systemName: "plus", accentGlyph: true, label: "Connect a service") { adding = true }
                 }
                 .padding(.top, 8)
                 Text("What your build computer can use. Secrets stay in your Keychain and go only to the services they belong to.")
@@ -78,11 +76,6 @@ struct IntegrationsView: View {
             await model.loadSkills(nil)
             let st = await UNUserNotificationCenter.current().notificationSettings()
             notificationsOn = st.authorizationStatus == .authorized || st.authorizationStatus == .provisional || model.demo
-        }
-        .alert("Connect a service", isPresented: $adding) {
-            Button("OK", role: .cancel) {}
-        } message: {
-            Text("Open a project and ask in the chat, for example “connect the Stripe API” or “connect my Notion”. tekcor sets it up and asks before using it.")
         }
     }
 
