@@ -38,6 +38,7 @@ final class AppModel {
     var pendingUndo: PendingUndo?
     var tokenPermissions: TokenPermissions?
     var busy = false
+    let buildComputer = BuildComputer()
 
     private var clientIdStorage: String = ""
     var githubClientId: String {
@@ -90,8 +91,10 @@ final class AppModel {
     }
 
     func storeToken(_ t: GitHubToken) {
+        let changed = token?.accessToken != nil && token?.accessToken != t.accessToken
         token = t
         if let d = try? JSONCoding.encoder.encode(t) { Keychain.set(String(decoding: d, as: UTF8.self), for: .githubToken) }
+        if changed { Task { await buildComputer.updateGitHubSecret(t.accessToken) } }
     }
 
     func signedIn(with t: GitHubToken) async {
@@ -113,6 +116,9 @@ final class AppModel {
             applySettingsAppearance()
             saveCache()
             decidePhase()
+            if phase == .ready, !demo, buildComputer.sandboxId != nil, buildComputer.blocker(for: self) == nil {
+                Task { await buildComputer.setUp(self) }
+            }
         } catch {
             show(error)
             // Still let a signed-in owner in if we have a cached copy.
@@ -272,6 +278,82 @@ final class AppModel {
         list.append(ChatMessage(threadId: slug, parentId: list.last?.id, role: .owner, provenance: .owner,
                                 text: SecretScrubber.scrub(text)))
         threads[slug] = list
+    }
+
+
+    // MARK: Quick Build through the build computer (build step 3)
+
+    private var openedProjects: Set<String> = []
+
+    func sendChat(_ text: String, slug: String, milestoneId: String?) async {
+        let clean = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !clean.isEmpty, let p = projects.projects.first(where: { $0.slug == slug }) else { return }
+        guard let cap = settings.monthlyCapUsd else { problem = FriendlyError("Set your monthly cap first.", action: "OK"); return }
+        let history = (threads[slug] ?? []).suffix(30).compactMap { m -> [String: String]? in
+            switch m.role {
+            case .owner: return ["role": "user", "content": m.text]
+            case .assistant: return ["role": "assistant", "content": m.text]
+            default: return nil
+            }
+        }
+        addLocalMessage(clean, to: slug)
+        let bc = buildComputer
+        do {
+            if !openedProjects.contains(slug) {
+                try await bc.call("POST", "/projects/open", ["owner": user?.login ?? "", "repo": p.repo, "slug": slug])
+                openedProjects.insert(slug)
+            }
+            var body: [String: Any] = [
+                "slug": slug, "message": clean, "capUsd": cap, "spentUsd": spentThisMonth,
+                "timeZone": settings.timeZone, "askFirst": settings.runMode == .askFirst, "history": history,
+            ]
+            if let milestoneId { body["milestoneId"] = milestoneId }
+            if let m = modelPayload(settings.builderModel) { body["model"] = m; body["connection"] = connection(for: settings.builderModel) }
+            if let c = modelPayload(settings.cheapModel) { body["cheap"] = c }
+            let r = try await bc.call("POST", "/quick-build", body)
+            if let job = r["jobId"] as? String { bc.runningJob[slug] = job }
+        } catch {
+            show(error)
+        }
+    }
+
+    func stopChat(slug: String) async {
+        guard let job = buildComputer.runningJob[slug] else { return }
+        _ = try? await buildComputer.call("POST", "/jobs/\(job)/stop")
+    }
+
+    /// Called by the build computer when a change finishes or fails.
+    func finishChat(slug: String, event: WorkerEvent) {
+        var list = threads[slug] ?? []
+        var text = event.text
+        if let sha = event.commitSha { text += "\n\nSaved as a checkpoint (\(sha.prefix(7)))." }
+        list.append(ChatMessage(threadId: slug, parentId: list.last?.id, role: .assistant, provenance: .agent,
+                                text: SecretScrubber.scrub(text), commitSha: event.commitSha))
+        threads[slug] = list
+        if let c = event.costUsd { spentThisMonth += c }
+        saveCache()
+    }
+
+    private func modelPayload(_ id: String?) -> [String: Any]? {
+        guard let id else { return nil }
+        var m: [String: Any] = ["id": id]
+        if let found = buildComputer.models.first(where: { $0.id == id }) {
+            if let p = found.price {
+                var price: [String: Any] = ["input": p.input, "output": p.output]
+                if let r = p.cacheRead { price["cacheRead"] = r }
+                if let w = p.cacheWrite { price["cacheWrite"] = w }
+                m["price"] = price
+            }
+            if let c = found.contextLength { m["context"] = c }
+        }
+        return m
+    }
+
+    /// Claude models use OneProvider's Anthropic-style endpoint (prompt caching); others the OpenAI-style one.
+    private func connection(for id: String?) -> [String: Any] {
+        let claude = (id ?? "").lowercased().contains("claude")
+        return ["id": claude ? "oneprovider" : "oneprovider-openai", "preset": "oneprovider",
+                "protocol": claude ? "anthropic" : "openai", "baseURL": "https://api.oneprovider.dev/v1"]
     }
 
     // MARK: Roadmap

@@ -1,0 +1,267 @@
+import Foundation
+import Security
+import TekcorCore
+
+/// One live line from the build computer, shown in the chat while a change is building.
+struct WorkerEvent: Identifiable, Equatable {
+    let id = UUID()
+    var type: String
+    var text: String
+    var jobId: String
+    var requestId: String?
+    var actionHash: String?
+    var commitSha: String?
+    var costUsd: Double?
+}
+
+/// The phone's side of the build computer (build step 2): creates, wakes and talks to it.
+/// Keys never go to it directly: the phone stores them as locked E2B Secrets that E2B adds
+/// to outgoing requests (rule 1).
+@MainActor
+@Observable
+final class BuildComputer {
+    enum Status: Equatable { case notSetUp, working(String), ready, failed(String) }
+
+    static let templateID = "tekcor-worker"
+    var status: Status = .notSetUp
+    var events: [String: [WorkerEvent]] = [:]
+    var runningJob: [String: String] = [:]
+    var models: [ProviderModel] = []
+
+    private var sandbox: E2BSandbox?
+    private var socket: URLSessionWebSocketTask?
+    private var heartbeat: Task<Void, Never>?
+
+    var sandboxId: String? {
+        get { UserDefaults.standard.string(forKey: "bc.sandbox") }
+        set { UserDefaults.standard.set(newValue, forKey: "bc.sandbox") }
+    }
+
+    var isReady: Bool { status == .ready }
+
+    // MARK: Set up
+
+    /// Rule 50: the build computer never gets a token that can administer repositories.
+    func blocker(for app: AppModel) -> String? {
+        guard let token = app.token else { return "Sign in to GitHub first." }
+        if token.kind == "pat" || app.tokenPermissions?.canAdministerRepos == true {
+            return "Your build computer needs the GitHub App sign-in. A pasted token can do more than tekcor lets its build computer do (rule: never administer repositories). Sign out and sign in with the GitHub App to build with AI."
+        }
+        if !Keychain.has(.oneproviderKey) { return "Add your OneProvider key in Settings." }
+        if !Keychain.has(.e2bKeysProjectKey) { return "Add your E2B keys-project key in Settings." }
+        if app.settings.monthlyCapUsd == nil { return "Set your monthly cap first." }
+        return nil
+    }
+
+    func setUp(_ app: AppModel) async {
+        if let b = blocker(for: app) { status = .failed(b); return }
+        guard let e2bKey = Keychain.get(.e2bKeysProjectKey), let ai = Keychain.get(.oneproviderKey), let gh = app.token?.accessToken else { return }
+        let e2b = E2BAPI(apiKey: e2bKey)
+        do {
+            status = .working("Locking your keys away as E2B Secrets…")
+            try await e2b.putSecret(SecretName.oneprovider, value: ai)
+            try await e2b.putSecret(SecretName.githubBearer, value: gh)
+            try await e2b.putSecret(SecretName.githubBasic, value: Data("x-access-token:\(gh)".utf8).base64EncodedString())
+            if let sbx = Keychain.get(.e2bSandboxesProjectKey) { try await e2b.putSecret(SecretName.e2bSandboxesKey, value: sbx) }
+
+            status = .working("Choosing models…")
+            await loadModels(app)
+
+            let secret = Self.workerSecret()
+            var claimed = false
+            if let old = sandboxId, let existing = try? await e2b.get(old), existing.sandboxID == old {
+                status = .working("Waking your build computer…")
+                sandbox = try await e2b.connect(old)
+                try await waitForHealth()
+                claimed = try await claim(secret)
+                if !claimed { try? await e2b.kill(old); sandboxId = nil }
+            }
+            if !claimed {
+                status = .working("Starting your build computer…")
+                let s = try await e2b.createBuildComputer(
+                    templateID: Self.templateID, network: BuildComputerNetwork(),
+                    env: [:], metadata: ["app": "tekcor", "kind": "build-computer"])
+                sandbox = s
+                sandboxId = s.sandboxID
+                status = .working("Connecting…")
+                try await waitForHealth()
+                guard try await claim(secret) else { throw FriendlyError("Your build computer is locked to another phone.") }
+            }
+            _ = try await call("POST", "/data/open", ["owner": app.user?.login ?? ""])
+            connectSocket(app)
+            startHeartbeat(e2b)
+            status = .ready
+        } catch {
+            let f = error as? FriendlyError
+            var msg = f?.message ?? "Your build computer didn't start."
+            if (f?.detail ?? "").contains("template") || (f?.detail ?? "").contains("404") {
+                msg = "E2B doesn't have tekcor's build computer template yet. Run the “E2B templates” workflow in the Tekcor.new repo once (it needs your E2B key as a repository secret), then try again."
+            }
+            status = .failed(msg)
+        }
+    }
+
+    /// Refresh the locked GitHub token after the phone renews it (rule 42).
+    func updateGitHubSecret(_ token: String) async {
+        guard let key = Keychain.get(.e2bKeysProjectKey), sandboxId != nil else { return }
+        let e2b = E2BAPI(apiKey: key)
+        try? await e2b.putSecret(SecretName.githubBearer, value: token)
+        try? await e2b.putSecret(SecretName.githubBasic, value: Data("x-access-token:\(token)".utf8).base64EncodedString())
+    }
+
+    func pause() async {
+        guard let key = Keychain.get(.e2bKeysProjectKey), let id = sandboxId else { return }
+        heartbeat?.cancel()
+        socket?.cancel()
+        try? await E2BAPI(apiKey: key).pause(id)
+        status = .notSetUp
+    }
+
+    func loadModels(_ app: AppModel) async {
+        guard let key = Keychain.get(.oneproviderKey) else { return }
+        if let list = try? await ModelCatalog(baseURL: "https://api.oneprovider.dev/v1", key: key).fetch(), !list.isEmpty {
+            models = list
+            if app.settings.builderModel == nil || app.settings.cheapModel == nil {
+                let b = ModelPick.builder(from: list)?.id
+                let c = ModelPick.cheap(from: list)?.id
+                await app.updateSettings("tekcor: pick models") { s in
+                    if s.builderModel == nil { s.builderModel = b }
+                    if s.cheapModel == nil { s.cheapModel = c }
+                }
+            }
+        }
+    }
+
+    private static func workerSecret() -> String {
+        if let s = Keychain.get(.workerSecret) { return s }
+        var bytes = [UInt8](repeating: 0, count: 32)
+        _ = SecRandomCopyBytes(kSecRandomDefault, bytes.count, &bytes)
+        let s = Data(bytes).base64EncodedString()
+        Keychain.set(s, for: .workerSecret)
+        return s
+    }
+
+    // MARK: Talking to it
+
+    private var baseURL: URL? { sandbox?.url(port: 8080) }
+
+    private func request(_ method: String, _ path: String, _ body: Any? = nil) throws -> URLRequest {
+        guard let base = baseURL, let url = URL(string: base.absoluteString + path) else { throw FriendlyError("Your build computer isn't connected.") }
+        var req = URLRequest(url: url)
+        req.httpMethod = method
+        req.timeoutInterval = 60
+        if let t = sandbox?.trafficAccessToken { req.setValue(t, forHTTPHeaderField: "e2b-traffic-access-token") }
+        req.setValue(Keychain.get(.workerSecret), forHTTPHeaderField: "x-tekcor-secret")
+        if let body {
+            req.httpBody = try JSONSerialization.data(withJSONObject: body)
+            req.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        }
+        return req
+    }
+
+    @discardableResult
+    func call(_ method: String, _ path: String, _ body: Any? = nil) async throws -> [String: Any] {
+        let r = try await URLSessionTransport().send(try request(method, path, body))
+        let obj = (try? JSONSerialization.jsonObject(with: r.body)) as? [String: Any] ?? [:]
+        if !r.ok { throw FriendlyError((obj["error"] as? String) ?? "Your build computer had a problem.", detail: "HTTP \(r.status)") }
+        return obj
+    }
+
+    /// The template's worker starts before any phone exists; the phone hands it the connection
+    /// secret once. Only the phone can reach the sandbox (E2B traffic token), so the first claim is ours.
+    private func claim(_ secret: String) async throws -> Bool {
+        var req = try request("POST", "/claim")
+        req.setValue(secret, forHTTPHeaderField: "x-tekcor-secret")
+        let r = try await URLSessionTransport().send(req)
+        return r.ok
+    }
+
+    private func waitForHealth() async throws {
+        for _ in 0..<30 {
+            if let req = try? request("GET", "/health"), let r = try? await URLSessionTransport().send(req), r.ok { return }
+            try await Task.sleep(for: .seconds(2))
+        }
+        throw FriendlyError("Your build computer started but isn't answering.")
+    }
+
+    /// While busy, keep the sandbox alive: URL traffic alone doesn't extend E2B's timeout (rule 2).
+    private func startHeartbeat(_ e2b: E2BAPI) {
+        heartbeat?.cancel()
+        heartbeat = Task { [weak self] in
+            while !Task.isCancelled {
+                try? await Task.sleep(for: .seconds(60))
+                guard let self, let id = self.sandboxId, !self.runningJob.isEmpty else { continue }
+                _ = try? await e2b.connect(id, timeout: 600)
+            }
+        }
+    }
+
+    private func connectSocket(_ app: AppModel) {
+        guard var req = try? request("GET", "/events") else { return }
+        req.url = URL(string: req.url!.absoluteString.replacingOccurrences(of: "https://", with: "wss://"))
+        let task = URLSession.shared.webSocketTask(with: req)
+        socket = task
+        task.resume()
+        receive(task, app)
+    }
+
+    private func receive(_ task: URLSessionWebSocketTask, _ app: AppModel) {
+        task.receive { [weak self] result in
+            Task { @MainActor in
+                guard let self else { return }
+                switch result {
+                case .success(.string(let s)):
+                    self.handle(s, app)
+                    self.receive(task, app)
+                case .success:
+                    self.receive(task, app)
+                case .failure:
+                    // Reconnect after a short wait; jobs keep running on the build computer.
+                    try? await Task.sleep(for: .seconds(3))
+                    if self.status == .ready { self.connectSocket(app) }
+                }
+            }
+        }
+    }
+
+    private func handle(_ s: String, _ app: AppModel) {
+        guard let obj = (try? JSONSerialization.jsonObject(with: Data(s.utf8))) as? [String: Any],
+              let slug = obj["slug"] as? String, let jobId = obj["jobId"] as? String, let type = obj["type"] as? String else { return }
+        var ev = WorkerEvent(type: type, text: "", jobId: jobId)
+        switch type {
+        case "progress":
+            let e = obj["event"] as? [String: Any] ?? [:]
+            switch e["type"] as? String {
+            case "tool":
+                let name = (e["name"] as? String ?? "").replacingOccurrences(of: "_", with: " ")
+                ev.text = ((e["ok"] as? Bool) ?? true) ? "✓ \(name)" : "✗ \(name): \(e["detail"] as? String ?? "")"
+            case "compacted": ev.text = "Earlier messages summed up"
+            case "text": ev.text = e["text"] as? String ?? ""
+            default: return
+            }
+        case "needs_answer":
+            let a = obj["action"] as? [String: Any] ?? [:]
+            let input = a["input"] as? [String: Any] ?? [:]
+            ev.text = "Wants to \((a["name"] as? String ?? "").replacingOccurrences(of: "_", with: " ")) \(input["path"] as? String ?? input["command"] as? String ?? "")"
+            ev.requestId = obj["requestId"] as? String
+            ev.actionHash = obj["actionHash"] as? String
+        case "done":
+            runningJob[slug] = nil
+            ev.text = (obj["message"] as? String) ?? (obj["text"] as? String ?? "Done.")
+            ev.commitSha = obj["commitSha"] as? String
+            ev.costUsd = obj["costUsd"] as? Double
+            app.finishChat(slug: slug, event: ev)
+        case "failed":
+            runningJob[slug] = nil
+            ev.text = obj["message"] as? String ?? "That didn't work."
+            app.finishChat(slug: slug, event: ev)
+        default: return
+        }
+        events[slug, default: []].append(ev)
+    }
+
+    func answer(_ ev: WorkerEvent, approve: Bool) async {
+        guard let rid = ev.requestId else { return }
+        _ = try? await call("POST", "/approvals/\(rid)", ["approve": approve, "actionHash": ev.actionHash ?? "", "fromLockScreen": false])
+    }
+}

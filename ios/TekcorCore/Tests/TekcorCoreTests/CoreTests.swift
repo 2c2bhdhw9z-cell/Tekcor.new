@@ -236,3 +236,16 @@ final class NetworkTests: XCTestCase {
         XCTAssertLessThan(SecretName.all.count, SecretName.warnAt)
     }
 }
+
+final class SettingsDecodingTests: XCTestCase {
+    func testOldSettingsKeepTheCap() throws {
+        let json = #"{"monthly_cap_usd": 42, "theme": "warm_paper"}"#.data(using: .utf8)!
+        var s = try JSONCoding.decoder.decode(Settings.self, from: json)
+        s.createdAt = Date(timeIntervalSince1970: 1_800_000_000)
+        XCTAssertEqual(s.monthlyCapUsd, 42)
+        XCTAssertEqual(s.theme, .warmPaper)
+        XCTAssertFalse(s.sourceLimitsConfirmed)
+        let round = try JSONCoding.decoder.decode(Settings.self, from: JSONCoding.encoder.encode(s))
+        XCTAssertEqual(round, s)
+    }
+}

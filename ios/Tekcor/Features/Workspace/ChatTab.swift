@@ -36,13 +36,10 @@ struct ChatTab: View {
                     if count > 0 {
                         RoadmapEventRow(text: "\(count) milestones on the", link: "roadmap") { showRoadmap = true }
                     }
-                    if !buildComputerReady {
-                        Label("AI replies start once your build computer is set up. That's the next build step of tekcor.",
-                              systemImage: "cpu")
-                            .font(.footnote).foregroundStyle(.secondary)
-                            .padding(12)
-                            .background(Color(uiColor: .secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 14))
+                    if model.buildComputer.runningJob[project.slug] != nil {
+                        WorkingCard(slug: project.slug)
                     }
+                    if !buildComputerReady { BuildComputerCard() }
                 }
                 .padding(16)
             }
@@ -56,15 +53,16 @@ struct ChatTab: View {
                     .background(appearance.accentColor.opacity(0.9), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
                     .padding(.horizontal, 12)
             }
-            ChatBar(draft: $draft, mode: $mode, canSend: buildComputerReady) {
-                model.addLocalMessage(draft, to: project.slug)
+            ChatBar(draft: $draft, mode: $mode, canSend: buildComputerReady && model.buildComputer.runningJob[project.slug] == nil) {
+                let text = draft
                 draft = ""
+                Task { await model.sendChat(text, slug: project.slug, milestoneId: openMilestoneId) }
             }
         }
         .onAppear { mode = project.mode }
     }
 
-    private var buildComputerReady: Bool { false }
+    private var buildComputerReady: Bool { model.buildComputer.isReady }
 }
 
 struct MessageRow: View {
@@ -141,4 +139,71 @@ struct ChatBar: View {
     }
 
     private var sendEnabled: Bool { canSend && !draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
+}
+
+/// Live progress of one change, with Ask First cards (Approve / Not now) and Stop.
+struct WorkingCard: View {
+    let slug: String
+    @Environment(AppModel.self) private var model
+    @Environment(Appearance.self) private var appearance
+
+    var body: some View {
+        let job = model.buildComputer.runningJob[slug]
+        let evs = (model.buildComputer.events[slug] ?? []).filter { $0.jobId == job }
+        VStack(alignment: .leading, spacing: 8) {
+            HStack {
+                ProgressView()
+                Text("Building…").font(.subheadline.weight(.semibold))
+                Spacer()
+                Button("Stop") { Task { await model.stopChat(slug: slug) } }.frame(minWidth: 44, minHeight: 44)
+            }
+            ForEach(evs.suffix(6)) { ev in
+                if ev.type == "needs_answer" {
+                    VStack(alignment: .leading, spacing: 6) {
+                        Text(ev.text).font(.footnote)
+                        HStack {
+                            Button("Approve") { Task { await model.buildComputer.answer(ev, approve: true) } }
+                                .buttonStyle(AccentButtonStyle())
+                            Button("Not now") { Task { await model.buildComputer.answer(ev, approve: false) } }
+                                .frame(minHeight: 44)
+                        }
+                    }
+                } else {
+                    Text(ev.text).font(.caption.monospaced()).foregroundStyle(.secondary).lineLimit(2)
+                }
+            }
+        }
+        .padding(12)
+        .background(Color(uiColor: .secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 14))
+    }
+}
+
+/// Shown until the build computer is running; one tap sets it up.
+struct BuildComputerCard: View {
+    @Environment(AppModel.self) private var model
+    @Environment(Appearance.self) private var appearance
+
+    var body: some View {
+        let bc = model.buildComputer
+        VStack(alignment: .leading, spacing: 10) {
+            Label("AI building runs on your own build computer (an E2B sandbox).", systemImage: "cpu")
+                .font(.footnote.weight(.semibold))
+            switch bc.status {
+            case .working(let step):
+                HStack { ProgressView(); Text(step).font(.footnote) }
+            case .failed(let why):
+                Text(why).font(.footnote).foregroundStyle(.secondary)
+                Button("Try again") { Task { await bc.setUp(model) } }.buttonStyle(AccentButtonStyle())
+            default:
+                if let b = bc.blocker(for: model) {
+                    Text(b).font(.footnote).foregroundStyle(.secondary)
+                } else {
+                    Button("Set up build computer") { Task { await bc.setUp(model) } }.buttonStyle(AccentButtonStyle())
+                }
+            }
+        }
+        .padding(12)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(Color(uiColor: .secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 14))
+    }
 }

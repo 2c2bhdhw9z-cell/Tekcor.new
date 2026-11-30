@@ -38,9 +38,35 @@ public struct Settings: Codable, Equatable, Sendable {
     public var buildAllLimitUsd: Double = 15
     public var runMode: RunMode = .askFirst
     public var sourceLimitsConfirmed: Bool = false
+    /// Role routing (rule 13). nil = tekcor picks a mid-priced model from the list.
+    public var builderModel: String?
+    public var cheapModel: String?
     public var createdAt: Date = Date()
 
     public init() {}
+
+    enum CodingKeys: String, CodingKey {
+        case schemaVersion, monthlyCapUsd, timeZone, theme, accentHex, compactionCeiling, buildAllLimitUsd
+        case runMode, sourceLimitsConfirmed, builderModel, cheapModel, createdAt
+    }
+
+    /// Every field is optional when reading, so an older or newer settings.json never resets the cap.
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        let d = Settings()
+        schemaVersion = (try? c.decodeIfPresent(Int.self, forKey: .schemaVersion)) ?? d.schemaVersion
+        monthlyCapUsd = try? c.decodeIfPresent(Double.self, forKey: .monthlyCapUsd)
+        timeZone = (try? c.decodeIfPresent(String.self, forKey: .timeZone)) ?? d.timeZone
+        theme = (try? c.decodeIfPresent(ThemeChoice.self, forKey: .theme)) ?? d.theme
+        accentHex = (try? c.decodeIfPresent(String.self, forKey: .accentHex)) ?? d.accentHex
+        compactionCeiling = (try? c.decodeIfPresent(Int.self, forKey: .compactionCeiling)) ?? d.compactionCeiling
+        buildAllLimitUsd = (try? c.decodeIfPresent(Double.self, forKey: .buildAllLimitUsd)) ?? d.buildAllLimitUsd
+        runMode = (try? c.decodeIfPresent(RunMode.self, forKey: .runMode)) ?? d.runMode
+        sourceLimitsConfirmed = (try? c.decodeIfPresent(Bool.self, forKey: .sourceLimitsConfirmed)) ?? false
+        builderModel = try? c.decodeIfPresent(String.self, forKey: .builderModel)
+        cheapModel = try? c.decodeIfPresent(String.self, forKey: .cheapModel)
+        createdAt = (try? c.decodeIfPresent(Date.self, forKey: .createdAt)) ?? d.createdAt
+    }
 }
 
 public struct Project: Codable, Equatable, Identifiable, Hashable, Sendable {

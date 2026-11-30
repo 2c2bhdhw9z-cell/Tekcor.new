@@ -13,16 +13,33 @@ export interface Handlers {
  * The sandbox itself refuses outside traffic without E2B's traffic token (allowPublicTraffic: false);
  * this secret is a second lock, compared in constant time.
  */
-export function createServer(secret: string, handlers: Handlers) {
+export interface SecretStore {
+  get(): string | null
+  /** First claim wins. Only the phone can reach the sandbox (E2B traffic token), so it is the first caller. */
+  claim(s: string): void
+}
+
+export function fixedSecret(s: string): SecretStore {
+  return { get: () => s, claim: () => { throw new Error('already set') } }
+}
+
+export function createServer(secrets: string | SecretStore, handlers: Handlers) {
+  const store = typeof secrets === 'string' ? fixedSecret(secrets) : secrets
   const sockets = new Set<WebSocket>()
   const server = http.createServer(async (req, res) => {
     const url = new URL(req.url ?? '/', 'http://localhost')
-    if (url.pathname === '/health') {
-      res.writeHead(200, { 'content-type': 'application/json' })
-      res.end(JSON.stringify({ ok: true, version: VERSION }))
-      return
+    const send = (status: number, body: unknown) => { res.writeHead(status, { 'content-type': 'application/json' }); res.end(JSON.stringify(body)) }
+    if (url.pathname === '/health') return send(200, { ok: true, version: VERSION, claimed: store.get() !== null })
+    if (url.pathname === '/claim' && req.method === 'POST') {
+      const offered = req.headers['x-tekcor-secret']
+      const current = store.get()
+      if (current !== null) return secretMatches(offered, current) ? send(200, { claimed: true }) : send(409, { error: 'already claimed' })
+      if (typeof offered !== 'string' || offered.length < 32) return send(400, { error: 'secret too short' })
+      store.claim(offered)
+      return send(200, { claimed: true })
     }
-    if (!secretMatches(req.headers['x-tekcor-secret'], secret)) {
+    const secret = store.get()
+    if (secret === null || !secretMatches(req.headers['x-tekcor-secret'], secret)) {
       res.writeHead(401, { 'content-type': 'application/json' })
       res.end(JSON.stringify({ error: 'not allowed' }))
       return
@@ -42,7 +59,8 @@ export function createServer(secret: string, handlers: Handlers) {
   })
   const wss = new WebSocketServer({ noServer: true })
   server.on('upgrade', (req, socket, head) => {
-    if (!secretMatches(req.headers['x-tekcor-secret'], secret)) { socket.write('HTTP/1.1 401 Unauthorized\r\n\r\n'); socket.destroy(); return }
+    const secret = store.get()
+    if (secret === null || !secretMatches(req.headers['x-tekcor-secret'], secret)) { socket.write('HTTP/1.1 401 Unauthorized\r\n\r\n'); socket.destroy(); return }
     wss.handleUpgrade(req, socket, head, (ws) => {
       sockets.add(ws)
       ws.on('close', () => sockets.delete(ws))

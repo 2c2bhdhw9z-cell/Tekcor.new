@@ -1,4 +1,6 @@
-import { createServer, VERSION } from './server.js'
+import fs from 'node:fs'
+import path from 'node:path'
+import { createServer, VERSION, type SecretStore } from './server.js'
 import { createApp } from './app.js'
 
 /**
@@ -6,15 +8,20 @@ import { createApp } from './app.js'
  * CA is trusted (NODE_EXTRA_CA_CERTS=/etc/ssl/certs/ca-certificates.crt, rule 2).
  * No keys live here: E2B's egress proxy adds them to requests for the allowed hosts.
  */
-const secret = process.env.TEKCOR_WORKER_SECRET
-if (!secret) {
-  console.error('TEKCOR_WORKER_SECRET is missing')
-  process.exit(1)
+// The template snapshot starts this process before any phone exists, so the connection secret
+// arrives later: the phone claims it once (POST /claim) and it is kept in a 0600 file.
+const home = process.env.TEKCOR_HOME ?? '/home/user/tekcor'
+const secretFile = path.join(path.dirname(home), '.tekcor-secret')
+let secret: string | null = process.env.TEKCOR_WORKER_SECRET ?? null
+try { secret ??= fs.readFileSync(secretFile, 'utf8').trim() || null } catch { /* not claimed yet */ }
+const secrets: SecretStore = {
+  get: () => secret,
+  claim: (s) => { fs.mkdirSync(path.dirname(secretFile), { recursive: true }); fs.writeFileSync(secretFile, s, { mode: 0o600 }); secret = s },
 }
 const port = Number(process.env.PORT ?? 8080)
 let broadcast: (e: unknown) => void = () => {}
 const app = createApp({
-  root: process.env.TEKCOR_HOME ?? '/home/user/tekcor',
+  root: home,
   broadcast: (e) => broadcast(e),
   fetchModels: async () => {
     const r = await fetch('https://api.oneprovider.dev/v1/models', { headers: { authorization: 'Bearer injected-by-e2b-egress-proxy' } })
@@ -22,7 +29,7 @@ const app = createApp({
     return r.json()
   },
 })
-const srv = createServer(secret, {
+const srv = createServer(secrets, {
   async route(method, path, body) {
     if (method === 'GET' && path === '/status') return { status: 200, body: { version: VERSION, sandbox: process.env.E2B_SANDBOX_ID ?? null } }
     return app.route(method, path, body)

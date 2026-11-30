@@ -83,3 +83,21 @@ describe('build computer API', () => {
     srv.server.close()
   })
 })
+
+describe('claiming the connection secret', () => {
+  it('lets the first caller claim, then requires it', async () => {
+    const { createServer } = await import('../src/server.js')
+    let s: string | null = null
+    const srv = createServer({ get: () => s, claim: (v) => { s = v } }, { route: async () => ({ status: 200, body: { hi: 1 } }) })
+    await new Promise<void>((r) => srv.server.listen(0, r))
+    const port = (srv.server.address() as any).port
+    const base = `http://127.0.0.1:${port}`
+    const good = 'a'.repeat(40)
+    expect((await fetch(`${base}/x`, { headers: { 'x-tekcor-secret': good } })).status).toBe(401)
+    expect((await fetch(`${base}/claim`, { method: 'POST', headers: { 'x-tekcor-secret': 'short' } })).status).toBe(400)
+    expect((await fetch(`${base}/claim`, { method: 'POST', headers: { 'x-tekcor-secret': good } })).status).toBe(200)
+    expect((await fetch(`${base}/claim`, { method: 'POST', headers: { 'x-tekcor-secret': 'b'.repeat(40) } })).status).toBe(409)
+    expect((await fetch(`${base}/x`, { headers: { 'x-tekcor-secret': good } })).status).toBe(200)
+    srv.server.close()
+  })
+})

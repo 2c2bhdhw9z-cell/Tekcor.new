@@ -50,6 +50,28 @@ struct SettingsView: View {
                     Text("tekcor warns at 80% and stops all AI at 100%. Month runs in \(model.settings.timeZone).")
                 }
 
+                Section {
+                    BuildComputerCard()
+                    if model.buildComputer.isReady {
+                        Button("Pause build computer") { Task { await model.buildComputer.pause() } }
+                    }
+                    Picker("Builder model", selection: Binding(
+                        get: { model.settings.builderModel ?? "" },
+                        set: { v in Task { await model.updateSettings("tekcor: builder model") { $0.builderModel = v.isEmpty ? nil : v } } })) {
+                        Text("Pick for me").tag("")
+                        ForEach(modelChoices(model.settings.builderModel), id: \.self) { Text($0).tag($0) }
+                    }
+                    Picker("Cheap helper model", selection: Binding(
+                        get: { model.settings.cheapModel ?? "" },
+                        set: { v in Task { await model.updateSettings("tekcor: cheap model") { $0.cheapModel = v.isEmpty ? nil : v } } })) {
+                        Text("Pick for me").tag("")
+                        ForEach(modelChoices(model.settings.cheapModel), id: \.self) { Text($0).tag($0) }
+                    }
+                    Button("Refresh model list") { Task { await model.buildComputer.loadModels(model) } }
+                } header: { Text("Build computer & AI") } footer: {
+                    Text("The builder starts on a mid-priced model; pick a top model here when you want it. Your build computer pauses itself when idle.")
+                }
+
                 Section("Keys") {
                     keyRow(.oneproviderKey)
                     keyRow(.e2bKeysProjectKey)
@@ -148,6 +170,12 @@ struct SettingsView: View {
                 Text("Not set").font(.footnote).foregroundStyle(.secondary)
             }
         }
+    }
+
+    private func modelChoices(_ current: String?) -> [String] {
+        var ids = model.buildComputer.models.map(\.id)
+        if let current, !ids.contains(current) { ids.insert(current, at: 0) }
+        return ids
     }
 
     private func saveCap() {
