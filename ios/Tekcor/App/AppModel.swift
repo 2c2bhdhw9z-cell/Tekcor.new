@@ -72,6 +72,15 @@ final class AppModel {
         self.clientIdStorage = saved.isEmpty ? Self.builtInClientId : saved
         if let t = ThemeChoice(rawValue: UserDefaults.standard.string(forKey: "theme") ?? "") { appearance.theme = t }
         if let a = RGB(hex: UserDefaults.standard.string(forKey: "accent") ?? "") { appearance.accent = a }
+        buildComputer.projectName = { [weak self] slug in self?.projects.projects.first { $0.slug == slug }?.name }
+    }
+
+    /// tekcor://project/<slug> (from the Lock Screen build card) opens that project.
+    var openRequest: String?
+    func handle(url: URL) {
+        guard url.scheme == "tekcor", url.host == "project", let slug = url.pathComponents.dropFirst().first,
+              projects.projects.contains(where: { $0.slug == slug }) else { return }
+        openRequest = slug
     }
 
     func attach(_ context: ModelContext) { modelContext = context }

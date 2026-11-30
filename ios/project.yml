@@ -22,8 +22,10 @@ targets:
     platform: iOS
     sources:
       - path: Tekcor
+      - path: Shared
     dependencies:
       - package: TekcorCore
+      - target: TekcorWidgets
     info:
       path: Tekcor/Resources/Info.plist
       properties:
@@ -43,6 +45,10 @@ targets:
         NSPhotoLibraryUsageDescription: tekcor lets you attach screenshots and pictures you pick.
         NSCameraUsageDescription: tekcor lets you take a photo to put on a project's Canvas.
         NSFaceIDUsageDescription: tekcor asks for Face ID before approving a build step from the Lock Screen.
+        NSSupportsLiveActivities: true
+        CFBundleURLTypes:
+          - CFBundleURLName: com.tekcor.app
+            CFBundleURLSchemes: [tekcor]
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.tekcor.app
@@ -51,6 +57,27 @@ targets:
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
         TARGETED_DEVICE_FAMILY: "1"
         SWIFT_STRICT_CONCURRENCY: minimal
+  TekcorWidgets:
+    type: app-extension
+    platform: iOS
+    sources:
+      - path: TekcorWidgets
+      - path: Shared
+    info:
+      path: TekcorWidgets/Info.plist
+      properties:
+        CFBundleDisplayName: tekcor
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        NSExtension:
+          NSExtensionPointIdentifier: com.apple.widgetkit-extension
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.tekcor.app.widgets
+        PRODUCT_NAME: TekcorWidgets
+        TARGETED_DEVICE_FAMILY: "1"
+        SWIFT_STRICT_CONCURRENCY: minimal
+        SKIP_INSTALL: YES
   TekcorUITests:
     type: bundle.ui-testing
     platform: iOS
@@ -68,7 +95,28 @@ schemes:
     build:
       targets:
         Tekcor: all
-        TekcorUITests: [test]
+        TekcorWidgets:
+    type: app-extension
+    platform: iOS
+    sources:
+      - path: TekcorWidgets
+      - path: Shared
+    info:
+      path: TekcorWidgets/Info.plist
+      properties:
+        CFBundleDisplayName: tekcor
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        NSExtension:
+          NSExtensionPointIdentifier: com.apple.widgetkit-extension
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.tekcor.app.widgets
+        PRODUCT_NAME: TekcorWidgets
+        TARGETED_DEVICE_FAMILY: "1"
+        SWIFT_STRICT_CONCURRENCY: minimal
+        SKIP_INSTALL: YES
+  TekcorUITests: [test]
     test:
       targets:
         - TekcorUITests

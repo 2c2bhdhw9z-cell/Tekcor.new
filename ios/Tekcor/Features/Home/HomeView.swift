@@ -51,6 +51,12 @@ struct HomeView: View {
             Button("Cancel", role: .cancel) { renaming = nil }
         }
         .onAppear(perform: openDemoScreen)
+        .onChange(of: model.openRequest) { _, slug in
+            guard let slug, let p = model.projects.projects.first(where: { $0.slug == slug }) else { return }
+            model.openRequest = nil
+            path = NavigationPath()
+            path.append(p)
+        }
     }
 
     private var topBar: some View {

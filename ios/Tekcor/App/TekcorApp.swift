@@ -26,6 +26,7 @@ struct TekcorApp: App {
                 .modelContainer(container)
                 .tint(appearance.accentColor)
                 .preferredColorScheme(forcedScheme ?? appearance.palette.scheme)
+                .onOpenURL { model.handle(url: $0) }
         }
     }
 

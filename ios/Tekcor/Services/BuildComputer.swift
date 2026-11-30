@@ -29,7 +29,16 @@ final class BuildComputer {
     /// The real reason behind the last failure, shown under "Details".
     var failureDetail: String?
     var events: [String: [WorkerEvent]] = [:]
-    var runningJob: [String: String] = [:]
+    var runningJob: [String: String] = [:] {
+        didSet {
+            for (slug, job) in runningJob where oldValue[slug] != job {
+                live.start(job: job, slug: slug, project: projectName?(slug) ?? slug)
+            }
+        }
+    }
+    @ObservationIgnored let live = LiveBuilds()
+    /// Set by the app so the Lock Screen card shows the project's name.
+    @ObservationIgnored var projectName: ((String) -> String?)?
     var models: [ProviderModel] = []
 
     private var sandbox: E2BSandbox?
@@ -366,6 +375,11 @@ final class BuildComputer {
             ev.text = obj["message"] as? String ?? "That didn't work."
             app.finishChat(slug: slug, event: ev)
         default: return
+        }
+        switch type {
+        case "done": live.finish(job: jobId, ok: true, line: ev.text)
+        case "failed": live.finish(job: jobId, ok: false, line: ev.text)
+        default: live.update(job: jobId, line: ev.text, needsYou: type == "needs_answer")
         }
         events[slug, default: []].append(ev)
     }
