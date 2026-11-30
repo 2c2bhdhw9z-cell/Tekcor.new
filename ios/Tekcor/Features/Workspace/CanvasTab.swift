@@ -25,6 +25,8 @@ struct CanvasTab: View {
     @State private var asking: CanvasItem?
     @State private var question = ""
     @State private var confirmTidy = false
+    /// Board (pan, zoom, move cards) or the list; the list stays the default.
+    @AppStorage("canvas.board") private var board = LaunchOptions.screen == "workspace-canvas-board"
 
     private let columns = [GridItem(.flexible(), spacing: 14), GridItem(.flexible(), spacing: 14)]
 
@@ -37,30 +39,22 @@ struct CanvasTab: View {
                 EmptyStateCard(icon: "square.on.square.dashed", title: "Your Canvas is empty",
                                text: "Drop in pictures, PDFs, links and notes about this project. Tap + to add one; mark it Remember and the AI keeps it in mind.")
             } else {
-                ScrollView {
-                    if canvas.items.count > 6 {
-                        HStack {
-                            Image(systemName: "magnifyingglass").foregroundStyle(.secondary)
-                            TextField("Search the Canvas", text: $search)
+                if board {
+                    CanvasBoard(slug: project.slug, items: items, open: { open = $0 }) { item in itemMenu(item) }
+                    if canvas.items.count > 6 { searchField.frame(maxHeight: .infinity, alignment: .top) }
+                } else {
+                    ScrollView {
+                        if canvas.items.count > 6 { searchField }
+                        LazyVGrid(columns: columns, spacing: 14) {
+                            ForEach(items) { item in
+                                CanvasCard(item: item)
+                                    .onTapGesture { open = item }
+                                    .contextMenu { itemMenu(item) }
+                            }
                         }
-                        .fieldWell().padding(.horizontal, 16).padding(.top, 8)
+                        .padding(16)
+                        .padding(.bottom, 90)
                     }
-                    LazyVGrid(columns: columns, spacing: 14) {
-                        ForEach(items) { item in
-                            CanvasCard(item: item)
-                                .onTapGesture { open = item }
-                                .contextMenu {
-                                    Button { model.toggleRemember(project.slug, item) } label: {
-                                        Label(item.remember ? "Stop remembering" : "Remember this", systemImage: item.remember ? "brain" : "brain.head.profile")
-                                    }
-                                    Button { asking = item } label: { Label("Ask about this", systemImage: "bubble.left") }
-                                    if let u = item.url.flatMap(URL.init(string:)) { Link(destination: u) { Label("Open link", systemImage: "safari") } }
-                                    Button(role: .destructive) { model.removeCanvasItem(project.slug, item) } label: { Label("Remove", systemImage: "trash") }
-                                }
-                        }
-                    }
-                    .padding(16)
-                    .padding(.bottom, 90)
                 }
             }
             Menu {
@@ -72,8 +66,11 @@ struct CanvasTab: View {
                 }
                 Button { importingFile = true } label: { Label("File from Files", systemImage: "folder") }
                 Button { paste() } label: { Label("Paste", systemImage: "doc.on.clipboard") }
+                Divider()
+                Button { withAnimation(.smooth) { board.toggle() } } label: {
+                    Label(board ? "Show as list" : "Show as board", systemImage: board ? "square.grid.2x2" : "rectangle.3.group")
+                }
                 if canvas.items.count > 1 {
-                    Divider()
                     Button { confirmTidy = true } label: { Label("Tidy up", systemImage: "wand.and.stars") }
                 }
             } label: {
@@ -140,6 +137,23 @@ struct CanvasTab: View {
         } message: {
             Text("tekcor's AI renames, sums up and groups the items, and asks before removing anything you added. It costs a little fuel, like a chat message.")
         }
+    }
+
+    private var searchField: some View {
+        HStack {
+            Image(systemName: "magnifyingglass").foregroundStyle(.secondary)
+            TextField("Search the Canvas", text: $search)
+        }
+        .fieldWell().padding(.horizontal, 16).padding(.top, 8)
+    }
+
+    @ViewBuilder private func itemMenu(_ item: CanvasItem) -> some View {
+        Button { model.toggleRemember(project.slug, item) } label: {
+            Label(item.remember ? "Stop remembering" : "Remember this", systemImage: item.remember ? "brain" : "brain.head.profile")
+        }
+        Button { asking = item } label: { Label("Ask about this", systemImage: "bubble.left") }
+        if let u = item.url.flatMap(URL.init(string:)) { Link(destination: u) { Label("Open link", systemImage: "safari") } }
+        Button(role: .destructive) { model.removeCanvasItem(project.slug, item) } label: { Label("Remove", systemImage: "trash") }
     }
 
     private func send(_ text: String) {

@@ -67,7 +67,7 @@ struct WorkspaceView: View {
                 if LaunchOptions.screen?.hasPrefix("roadmap") == true { showRoadmap = true }
                 if LaunchOptions.screen == "workspace-preview" || LaunchOptions.screen == "workspace-point" { tab = .preview }
                 if LaunchOptions.screen == "workspace-plan" { tab = .plan }
-                if LaunchOptions.screen == "workspace-canvas" { tab = .canvas }
+                if LaunchOptions.screen == "workspace-canvas" || LaunchOptions.screen == "workspace-canvas-board" { tab = .canvas }
                 if LaunchOptions.screen == "workspace-files" { tab = .files }
                 if LaunchOptions.screen == "workspace-project-skills" { showSkills = true }
                 if LaunchOptions.screen == "workspace-milestone" {

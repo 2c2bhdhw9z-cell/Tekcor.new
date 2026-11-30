@@ -62,7 +62,7 @@ Honest headline: only sign-in, key entry and the spending cap screen are proven 
 | Each project in its own private repo | Built, untested on real services | `TekcorCore/TekcorData.swift createProject` |
 | ZIP download via share sheet | Built, untested on real services | worker `features/zip.ts`, `AppModel.exportZip` |
 | Intelligence: watch links (v2) | Not built | — |
-| Canvas board (drag, zoom) | Built, untested on real services; list/grid, no true infinite pan-zoom board | `CanvasTab.swift`, `TekcorCore/Canvas.swift` |
+| Canvas board (drag, zoom) | Built, untested on real services | `CanvasBoard.swift`: pan, pinch-zoom (25%–250%), Fit, drag a card to move it (saved as x/y in canvas.json); + menu › Show as board / Show as list (list stays the default); `CanvasTab.swift`, `TekcorCore/Canvas.swift` |
 | Canvas + from Files/Photos | Built, untested on real services | `CanvasTab.swift` fileImporter/PhotosPicker |
 | Canvas from camera/clipboard; Copy to tekcor | Built, untested on real services. "Copy to tekcor" works as a document type (any file), not a share extension, per PLAN rule 45 (sideload-safe; an extension would also need App Group entitlements the unsigned build can't carry) | `CanvasTab.swift` + menu; `CFBundleDocumentTypes` in `project.yml`, `AppModel.receive(file:)` (reads then deletes the Documents/Inbox copy), `CopyToTekcorSheet.swift` (pick the project → Canvas) |
 | Canvas: AI reads PDFs/images/ipa/zip on sealed inspector | Built, untested on real services | worker `features/canvas.ts`, inspector template in `E2BTemplates.swift` |
