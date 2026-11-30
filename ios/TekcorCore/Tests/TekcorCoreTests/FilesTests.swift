@@ -68,3 +68,17 @@ final class ChatsFileTests: XCTestCase {
         XCTAssertEqual(ChatsFile().withFirst("demo").first?.id, "demo")
     }
 }
+
+final class KeepAliveTests: XCTestCase {
+    func testWorkflowAndLevels() throws {
+        let y = KeepAlive.workflow(ref: "abcd", publishableKey: "sb_publishable_x")
+        XCTAssertTrue(y.contains("cron: \"17 */6 * * *\""))
+        XCTAssertTrue(y.contains("https://abcd.supabase.co"))
+        XCTAssertTrue(y.contains("\\n' \"$(date"))
+        XCTAssertEqual(KeepAlive.level(databaseBytes: 100_000_000), .fine)
+        XCTAssertEqual(KeepAlive.level(databaseBytes: 360_000_000), .warn)
+        XCTAssertEqual(KeepAlive.level(databaseBytes: 460_000_000), .block)
+        let st = try JSONCoding.decoder.decode(KeepAlive.Status.self, from: Data(#"{"at":"2026-11-30T10:00:00Z","ok":false,"failures_in_a_row":2}"#.utf8))
+        XCTAssertTrue(st.needsAttention)
+    }
+}

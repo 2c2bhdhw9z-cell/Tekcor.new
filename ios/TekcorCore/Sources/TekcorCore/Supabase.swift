@@ -98,6 +98,110 @@ public struct SupabaseAPI: Sendable {
     }
 }
 
+/// Keeping tekcor-apps awake (rule 47): a check-in every 6 hours from a scheduled job in the
+/// private tekcor-data repo, plus the free-plan usage meter.
+public enum KeepAlive {
+    public static let workflowPath = ".github/workflows/tekcor-apps-keepalive.yml"
+    public static let statusPath = "keepalive/status.json"
+    public static let version = "tekcor-keepalive v1"
+
+    /// A function the check-in calls: a few real queries, nothing private returned.
+    public static let functionSQL = """
+    create or replace function public.tekcor_keepalive() returns json language sql stable security invoker set search_path = '' as $$
+      select json_build_object('at', now(), 'schemas', (select count(*) from pg_catalog.pg_namespace), 'tables', (select count(*) from pg_catalog.pg_class where relkind = 'r'));
+    $$;
+    revoke all on function public.tekcor_keepalive() from public;
+    grant execute on function public.tekcor_keepalive() to anon;
+    """
+
+    /// The scheduled job, at an odd minute. The publishable key is the one apps ship to browsers anyway.
+    public static func workflow(ref: String, publishableKey: String) -> String {
+        """
+        # \(version): keeps the free tekcor-apps Supabase project from pausing. Made by tekcor.
+        name: tekcor-apps check-in
+        on:
+          schedule:
+            - cron: "17 */6 * * *"
+          workflow_dispatch:
+        permissions:
+          contents: write
+        concurrency:
+          group: tekcor-keepalive
+        jobs:
+          check-in:
+            runs-on: ubuntu-latest
+            timeout-minutes: 5
+            steps:
+              - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+              - name: Check in with tekcor-apps
+                env:
+                  URL: https://\(ref).supabase.co
+                  KEY: \(publishableKey)
+                run: |
+                  ok=false
+                  for i in 1 2 3; do
+                    if curl -fsS -m 30 -X POST "$URL/rest/v1/rpc/tekcor_keepalive" -H "apikey: $KEY" -H "Content-Type: application/json" -d '{}' -o /tmp/r.json; then ok=true; break; fi
+                    sleep 20
+                  done
+                  prev=$(jq -r '.failures_in_a_row // 0' keepalive/status.json 2>/dev/null || echo 0)
+                  if [ "$ok" = true ]; then fails=0; else fails=$((prev + 1)); fi
+                  mkdir -p keepalive
+                  printf '{"at":"%s","ok":%s,"failures_in_a_row":%s}\\n' "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "$ok" "$fails" > keepalive/status.json
+                  git config user.name "tekcor"
+                  git config user.email "tekcor@users.noreply.github.com"
+                  git add keepalive/status.json
+                  git commit -qm "tekcor-apps check-in" && git push -q || true
+                  [ "$ok" = true ]
+        """
+    }
+
+    public struct Status: Codable, Equatable, Sendable {
+        public var at: Date
+        public var ok: Bool
+        public var failuresInARow: Int
+        public init(at: Date, ok: Bool, failuresInARow: Int) { self.at = at; self.ok = ok; self.failuresInARow = failuresInARow }
+        /// Two failed check-ins in a row: tell the owner.
+        public var needsAttention: Bool { failuresInARow >= 2 }
+    }
+
+    /// Free plan limits: 500 MB database, 1 GB file storage.
+    public static let databaseLimit: Int64 = 500 * 1_000_000
+    public static let storageLimit: Int64 = 1_000 * 1_000_000
+    public static let usageSQL = "select pg_database_size(current_database())::bigint as db, coalesce((select sum((metadata->>'size')::bigint) from storage.objects), 0)::bigint as files;"
+
+    public enum Level: Equatable, Sendable { case fine, warn, block }
+    /// Warn at 70% of the database limit; block new data-heavy features at 90%.
+    public static func level(databaseBytes: Int64) -> Level {
+        let f = Double(databaseBytes) / Double(databaseLimit)
+        return f >= 0.9 ? .block : f >= 0.7 ? .warn : .fine
+    }
+}
+
+public struct SupabaseUsage: Equatable, Sendable {
+    public var databaseBytes: Int64
+    public var fileBytes: Int64
+    public init(databaseBytes: Int64, fileBytes: Int64) { self.databaseBytes = databaseBytes; self.fileBytes = fileBytes }
+    public var level: KeepAlive.Level { KeepAlive.level(databaseBytes: databaseBytes) }
+}
+
+extension SupabaseAPI {
+    public func project(ref: String) async throws -> SupabaseProject {
+        try Self.decode(SupabaseProject.self, try await call("GET", "/v1/projects/\(ref)"), "read tekcor-apps")
+    }
+
+    public func usage(ref: String) async throws -> SupabaseUsage {
+        let r = try await query(ref: ref, KeepAlive.usageSQL)
+        struct Row: Decodable { var db: Int64?; var files: Int64? }
+        // The query API returns numbers or numeric strings depending on size.
+        if let rows = try? JSONDecoder().decode([Row].self, from: r.body), let row = rows.first {
+            return SupabaseUsage(databaseBytes: row.db ?? 0, fileBytes: row.files ?? 0)
+        }
+        let any = (try? JSONSerialization.jsonObject(with: r.body)) as? [[String: Any]]
+        func n(_ v: Any?) -> Int64 { (v as? NSNumber)?.int64Value ?? Int64(v as? String ?? "") ?? 0 }
+        return SupabaseUsage(databaseBytes: n(any?.first?["db"]), fileBytes: n(any?.first?["files"]))
+    }
+}
+
 /// SQL tekcor runs itself (never the AI): the per-app schema, its login role, members and is_member() (rules 17, 47).
 public enum AppDataSQL {
     public static func appId(for slug: String) -> String {

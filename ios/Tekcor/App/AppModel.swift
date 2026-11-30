@@ -55,6 +55,9 @@ final class AppModel {
     var pendingSends: [String: PendingSend] = [:]
     var dataLayouts: [String: DataLayout] = [:]
     var supabaseProject: SupabaseProject?
+    var supabaseUsage: SupabaseUsage?
+    var keepAliveStatus: KeepAlive.Status?
+    var keepAliveProblem: String?
 
     /// Brett's own GitHub App (tekcor-tterb). A client ID isn't a secret; built in so sign-in is one tap.
     static let builtInClientId = "Iv23liVtujUOdcurDdtw"

@@ -510,6 +510,49 @@ extension AppModel {
     func findSupabase() async {
         guard let t = Keychain.get(.supabaseToken) else { return }
         do { supabaseProject = try await SupabaseAPI(token: t).findTekcorApps() } catch { show(error) }
+        if supabaseProject != nil { await ensureKeepAlive(); await loadSupabaseHealth() }
+    }
+
+    // MARK: Keeping tekcor-apps awake, and its free-plan meter
+
+    /// Sets up the 6-hourly check-in in tekcor-data once (or when its recipe changes). No steps for the owner.
+    func ensureKeepAlive() async {
+        guard !demo, let t = Keychain.get(.supabaseToken), let ref = supabaseProject?.id, let api, let login = user?.login else { return }
+        let path = KeepAlive.workflowPath
+        let existing = try? await api.getFile(owner: login, repo: TekcorDataRepo.name, path: path)
+        if let e = existing, String(decoding: e.content, as: UTF8.self).contains(KeepAlive.version), String(decoding: e.content, as: UTF8.self).contains(ref) { return }
+        let sb = SupabaseAPI(token: t)
+        do {
+            try await sb.query(ref: ref, KeepAlive.functionSQL)
+            guard let key = try await sb.publishableKey(ref: ref) else { throw FriendlyError("Supabase didn't give tekcor the app key it needs for the check-in.") }
+            try await api.putFile(owner: login, repo: TekcorDataRepo.name, path: path, content: Data(KeepAlive.workflow(ref: ref, publishableKey: key).utf8),
+                                  message: "tekcor: keep tekcor-apps awake", sha: existing?.sha)
+        } catch let f as FriendlyError {
+            keepAliveProblem = f.message + ((f.detail + f.message).lowercased().contains("workflow") ? " tekcor's GitHub App needs the Workflows permission for this." : "")
+        } catch {
+            keepAliveProblem = "tekcor couldn't set up the check-in that keeps tekcor-apps awake. GitHub may need tekcor's app to have the Workflows permission. (\(error))"
+        }
+    }
+
+    func loadSupabaseHealth() async {
+        guard !demo, let t = Keychain.get(.supabaseToken), let ref = supabaseProject?.id else { return }
+        let sb = SupabaseAPI(token: t)
+        if let p = try? await sb.project(ref: ref) { supabaseProject = p }
+        if supabaseProject?.status?.contains("PAUSED") != true, supabaseProject?.status != "INACTIVE" {
+            supabaseUsage = try? await sb.usage(ref: ref)
+        }
+        if let api, let login = user?.login, let f = try? await api.getFile(owner: login, repo: TekcorDataRepo.name, path: KeepAlive.statusPath) {
+            keepAliveStatus = try? JSONCoding.decoder.decode(KeepAlive.Status.self, from: f.content)
+        }
+    }
+
+    /// "Wake tekcor-apps": Supabase keeps a paused free project restorable.
+    func wakeSupabase() async {
+        guard let t = Keychain.get(.supabaseToken), let ref = supabaseProject?.id else { return }
+        do {
+            try await SupabaseAPI(token: t).restore(ref: ref)
+            supabaseProject?.status = "RESTORING"
+        } catch { show(error) }
     }
 
     /// One shared Supabase project ("tekcor-apps") holds every app, each in its own schema (rule 17).
@@ -522,7 +565,10 @@ extension AppModel {
             _ = SecRandomCopyBytes(kSecRandomDefault, bytes.count, &bytes)
             let pw = Data(bytes).base64EncodedString()
             supabaseProject = try await api.createTekcorApps(organizationId: org.id, dbPassword: pw)
-        } catch { show(error) }
+        } catch { show(error); return }
+        // The new project takes a minute or two to start; the check-in is set up on the next visit if this is too early.
+        try? await Task.sleep(for: .seconds(90))
+        await ensureKeepAlive()
     }
 
     /// The phone applies migrations itself, so the Supabase token never leaves it. Destructive ones need a yes first.
@@ -539,6 +585,9 @@ extension AppModel {
             }
             let pending = (dataLayouts[slug]?.migrations ?? []).filter { !cfg.applied.contains($0.name) }
             if pending.isEmpty { return "Everything is up to date." }
+            if supabaseUsage?.level == .block {
+                return "tekcor-apps is over 90% of its free 500 MB, so new database changes wait. Delete old data, or move tekcor-apps to Supabase's paid plan."
+            }
             if !allowDestructive, let bad = pending.first(where: \.destructive) {
                 return "“\(bad.name)” deletes data. Approve it to apply."
             }

@@ -300,6 +300,15 @@ struct SupabaseSection: View {
                             Text(p.status?.replacingOccurrences(of: "_", with: " ").capitalized ?? "Ready").font(.footnote).foregroundStyle(.secondary)
                         }
                         HStack { Text("Region"); Spacer(); Text(p.region ?? SupabaseAPI.region).foregroundStyle(.secondary) }.font(.system(size: 15))
+                        if p.status?.contains("PAUSED") == true || p.status == "INACTIVE" {
+                            Button {
+                                working = true
+                                Task { await model.wakeSupabase(); working = false }
+                            } label: { Label(working ? "Waking…" : "Wake tekcor-apps", systemImage: "sunrise.fill") }
+                            .foregroundStyle(appearance.accentText).disabled(working)
+                        }
+                        KeepAliveLine()
+                        if let u = model.supabaseUsage { SupabaseMeter(usage: u) }
                     } else if model.demo || Keychain.has(.supabaseToken) {
                         HStack {
                             SettingsRow("Supabase", "cylinder.split.1x2.fill", .green)
@@ -338,6 +347,66 @@ struct SupabaseSection: View {
                 .font(.system(size: 12)).foregroundStyle(.secondary).padding(.horizontal, 6)
                 .fixedSize(horizontal: false, vertical: true)
         }
-        .task { if model.supabaseProject == nil, Keychain.has(.supabaseToken) { await model.findSupabase() } }
+        .task {
+            if model.supabaseProject == nil, Keychain.has(.supabaseToken) { await model.findSupabase() }
+            else if model.supabaseProject != nil { await model.loadSupabaseHealth() }
+        }
+    }
+}
+
+/// When tekcor-apps last checked in (the 6-hourly job that stops it pausing).
+struct KeepAliveLine: View {
+    @Environment(AppModel.self) private var model
+    var body: some View {
+        if let problem = model.keepAliveProblem {
+            Label(problem, systemImage: "exclamationmark.triangle.fill").font(.system(size: 13)).foregroundStyle(.orange)
+                .fixedSize(horizontal: false, vertical: true)
+        } else if let s = model.keepAliveStatus {
+            if s.needsAttention {
+                Label("The last \(s.failuresInARow) check-ins couldn't reach tekcor-apps. If it has paused, wake it.", systemImage: "exclamationmark.triangle.fill")
+                    .font(.system(size: 13)).foregroundStyle(.orange).fixedSize(horizontal: false, vertical: true)
+            } else {
+                HStack {
+                    Text("Kept awake")
+                    Spacer()
+                    Text("checked in \(s.at.formatted(.relative(presentation: .named)))").foregroundStyle(.secondary)
+                }
+                .font(.system(size: 15))
+            }
+        } else {
+            HStack { Text("Kept awake"); Spacer(); Text("first check-in within 6 hours").foregroundStyle(.secondary) }.font(.system(size: 15))
+        }
+    }
+}
+
+/// tekcor-apps' free-plan room: database (warns at 70%, new database changes wait at 90%) and files.
+struct SupabaseMeter: View {
+    let usage: SupabaseUsage
+    @Environment(Appearance.self) private var appearance
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            bar("Database", usage.databaseBytes, KeepAlive.databaseLimit,
+                tint: usage.level == .block ? .red : usage.level == .warn ? .orange : appearance.accentColor)
+            bar("Files", usage.fileBytes, KeepAlive.storageLimit, tint: appearance.accentColor)
+            if usage.level != .fine {
+                Text(usage.level == .block ? "Over 90% full: new database changes wait until there's room." : "Over 70% full. The free plan holds 500 MB.")
+                    .font(.system(size: 12)).foregroundStyle(usage.level == .block ? .red : .orange)
+            }
+        }
+    }
+
+    private func bar(_ name: String, _ used: Int64, _ limit: Int64, tint: Color) -> some View {
+        VStack(alignment: .leading, spacing: 5) {
+            HStack {
+                Text(name)
+                Spacer()
+                Text("\(ByteCountFormatter.string(fromByteCount: used, countStyle: .decimal)) of \(ByteCountFormatter.string(fromByteCount: limit, countStyle: .decimal))")
+                    .foregroundStyle(.secondary)
+            }
+            .font(.system(size: 14))
+            FuelBar(fraction: Double(used) / Double(max(limit, 1)), tint: tint, height: 5)
+        }
+        .accessibilityElement(children: .combine)
     }
 }

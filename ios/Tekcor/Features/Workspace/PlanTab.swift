@@ -198,6 +198,7 @@ struct DataLayoutSection: View {
                     Text(t.columns.joined(separator: ", ")).font(.caption).foregroundStyle(.secondary).multilineTextAlignment(.trailing)
                 }
             }
+            if let u = model.supabaseUsage { SupabaseMeter(usage: u).padding(.vertical, 4) }
             if model.supabaseProject != nil {
                 Button { Task { result = await model.applyMigrations(slug, allowDestructive: false); if result?.contains("deletes data") == true { confirmDestructive = true } } } label: {
                     Label("Apply \(layout.migrations.count) database change\(layout.migrations.count == 1 ? "" : "s")", systemImage: "arrow.down.to.line.compact")

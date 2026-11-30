@@ -107,6 +107,8 @@ extension AppModel {
                                                          .init(name: "players", columns: ["name", "number"])],
                                                 migrations: [.init(name: "20270301_matches.sql", sql: "", destructive: false)])
         supabaseProject = SupabaseProject(id: "demo", name: "tekcor-apps", region: "us-east-2", status: "ACTIVE_HEALTHY", organizationId: nil)
+        supabaseUsage = SupabaseUsage(databaseBytes: 38_400_000, fileBytes: 12_100_000)
+        keepAliveStatus = KeepAlive.Status(at: Date().addingTimeInterval(-2 * 3600), ok: true, failuresInARow: 0)
         switch LaunchOptions.phase {
         case "signIn": phase = .signIn
         case "keys": phase = .keys
