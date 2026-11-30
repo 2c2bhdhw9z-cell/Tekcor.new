@@ -32,6 +32,9 @@ Branch `grok-build`. "Fixed" means changed in code and CI "Build iOS" is green o
 ## Keys / build computer setup
 - Locked keys list read only the first 100 from E2B. **Fixed d146818**: follows E2B's next-page token (checked against E2B's published API spec; test added).
 
+## Watch sites
+- The empty link field's example address showed as a blue link (SwiftUI turned it into one), so it looked filled in. **Fixed (this commit)**: shown as plain grey example text.
+
 ## Solid estimate
 About 60% genuinely solid: the screens build, pass tests and look right in CI screenshots, but almost nothing has run against real GitHub/OneProvider/build-computer accounts from a phone.
 

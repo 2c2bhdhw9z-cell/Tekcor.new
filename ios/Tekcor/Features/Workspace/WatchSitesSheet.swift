@@ -58,7 +58,7 @@ struct WatchSitesSheet: View {
                         }
                     }
                     HStack {
-                        TextField("https://a-site-you-want-to-watch.com", text: $newLink)
+                        TextField("Page link", text: $newLink, prompt: Text(verbatim: "https://a-site-you-want-to-watch.com"))
                             .keyboardType(.URL).textInputAutocapitalization(.never).autocorrectionDisabled()
                             .onSubmit { Task { await addLink() } }
                         Button("Watch") { Task { await addLink() } }
