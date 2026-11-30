@@ -57,6 +57,11 @@ extension AppModel {
                       description: "A share button on each match makes a tidy picture of the score to send to the group chat.",
                       glyphWords: "paper plane", iconName: "paperplane"),
         ])
+        if LaunchOptions.screen == "roadmap-broken", var r = roadmaps["club-scores"] {
+            r.milestones[1].specSlug = "add-a-match"
+            r.milestones[1].retestFailed = "npm test failed:\nFAIL src/addMatch.test.ts › saving keeps the match after reopening"
+            roadmaps["club-scores"] = r
+        }
         threads["club-scores"] = [
             ChatMessage(threadId: "club-scores", parentId: nil, role: .owner, provenance: .owner,
                         text: "Make an app for my five-a-side club to keep scores and player stats."),

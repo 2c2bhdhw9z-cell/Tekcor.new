@@ -136,3 +136,49 @@ public struct ModelCatalog: Sendable {
         }
     }
 }
+
+/// GET /v1/dashboard/balance: the key's balance and when it runs out (keys last up to 90 days).
+public struct KeyBalance: Equatable, Sendable {
+    public var balanceUsd: Double?
+    public var expiresAt: Date?
+    public var isActive: Bool
+    public init(balanceUsd: Double?, expiresAt: Date?, isActive: Bool) {
+        self.balanceUsd = balanceUsd; self.expiresAt = expiresAt; self.isActive = isActive
+    }
+
+    public static func parse(_ data: Data) -> KeyBalance? {
+        guard let o = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any] else { return nil }
+        let f = ISO8601DateFormatter()
+        var exp = (o["expires_at"] as? String).flatMap { f.date(from: $0) }
+        if exp == nil, let s = o["expires_at"] as? String {
+            f.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
+            exp = f.date(from: s)
+        }
+        let bal = (o["balance_usd"] as? Double) ?? (o["balance_usd"] as? Int).map(Double.init)
+        return KeyBalance(balanceUsd: bal, expiresAt: exp, isActive: o["is_active"] as? Bool ?? true)
+    }
+
+    public static func fetch(key: String, transport: HTTPTransport = URLSessionTransport()) async throws -> KeyBalance? {
+        var req = URLRequest(url: URL(string: "https://api.oneprovider.dev/v1/dashboard/balance")!)
+        req.setValue("Bearer \(key)", forHTTPHeaderField: "Authorization")
+        let r = try await transport.send(req)
+        if let p = ProviderProblem.classify(status: r.status, body: r.body, headers: r.headers) {
+            if case .keyExpired = p { return KeyBalance(balanceUsd: nil, expiresAt: .distantPast, isActive: false) }
+            throw p.friendly
+        }
+        return parse(r.body)
+    }
+
+    public func daysLeft(now: Date = Date()) -> Int? {
+        expiresAt.map { Int(($0.timeIntervalSince(now) / 86_400).rounded(.down)) }
+    }
+
+    /// A week ahead, tekcor says so; after that, plainly that it has run out.
+    public func warning(now: Date = Date()) -> String? {
+        if let e = expiresAt, e <= now { return "Your OneProvider key has run out. Extend it or make a new one on the Keys page in OneProvider's cabinet, then paste it in Settings." }
+        if !isActive { return "Your OneProvider key is paused or switched off in OneProvider's cabinet." }
+        guard let e = expiresAt, let d = daysLeft(now: now), d < 7 else { return nil }
+        let when = d == 0 ? "today" : d == 1 ? "tomorrow" : "in \(d) days"
+        return "Your OneProvider key runs out \(when) (\(e.formatted(date: .abbreviated, time: .omitted))). Extend it on the Keys page in OneProvider's cabinet."
+    }
+}

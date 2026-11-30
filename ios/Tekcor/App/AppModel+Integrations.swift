@@ -124,6 +124,28 @@ extension AppModel {
         } catch { show(error) }
     }
 
+    // MARK: Rules (sent in full with every request)
+
+    func loadRules(_ slug: String) async throws -> String {
+        if demo { return "Big readable buttons.\nUse the club's green and gold.\nScores always show the home team first." }
+        guard bcReady else { throw FriendlyError("Your build computer isn't connected yet.") }
+        try await ensureOpen(slug)
+        return (try await buildComputer.call("GET", "/projects/\(slug)/rules"))["text"] as? String ?? ""
+    }
+
+    func saveRules(_ slug: String, _ text: String) async throws {
+        if demo { return }
+        try await ensureOpen(slug)
+        try await buildComputer.call("PUT", "/projects/\(slug)/rules", ["text": text])
+    }
+
+    // MARK: OneProvider key
+
+    func loadKeyBalance() async {
+        guard !demo, let key = Keychain.get(.oneproviderKey) else { return }
+        if let b = try? await KeyBalance.fetch(key: key) { keyBalance = b }
+    }
+
     // MARK: On this iPhone
 
     func phoneRequested(_ r: PhoneRequest) {

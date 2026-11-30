@@ -240,7 +240,12 @@ struct SettingsSheet: View {
         HStack {
             Text(item.title).font(.system(size: 15))
             Spacer()
-            if model.demo || Keychain.has(item) {
+            if item == .oneproviderKey, let b = model.keyBalance, let w = b.warning() {
+                Text(b.expiresAt.map { $0 <= Date() ? "Run out" : "Runs out \($0.formatted(date: .abbreviated, time: .omitted))" } ?? "Paused")
+                    .font(.footnote).foregroundStyle(.orange).accessibilityHint(w)
+            } else if item == .oneproviderKey, let e = model.keyBalance?.expiresAt {
+                Label("Saved · until \(e.formatted(date: .abbreviated, time: .omitted))", systemImage: "lock.fill").font(.footnote).foregroundStyle(.green)
+            } else if model.demo || Keychain.has(item) {
                 Label("Saved", systemImage: "lock.fill").font(.footnote).foregroundStyle(.green)
             } else {
                 Text("Not set").font(.footnote).foregroundStyle(.secondary)

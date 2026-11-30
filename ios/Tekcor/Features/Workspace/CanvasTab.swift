@@ -7,6 +7,8 @@ import TekcorCore
 /// "Remember" are read by the AI on every turn; the rest only when it looks something up.
 struct CanvasTab: View {
     let project: Project
+    /// Called after something is sent to the chat (Ask about this, Tidy up), to switch to it.
+    var onAsked: () -> Void = {}
     @Environment(AppModel.self) private var model
     @Environment(Appearance.self) private var appearance
     @State private var search = ""
@@ -19,6 +21,10 @@ struct CanvasTab: View {
     @State private var noteText = ""
     @State private var linkText = ""
     @State private var open: CanvasItem?
+    @State private var showCamera = false
+    @State private var asking: CanvasItem?
+    @State private var question = ""
+    @State private var confirmTidy = false
 
     private let columns = [GridItem(.flexible(), spacing: 14), GridItem(.flexible(), spacing: 14)]
 
@@ -47,6 +53,7 @@ struct CanvasTab: View {
                                     Button { model.toggleRemember(project.slug, item) } label: {
                                         Label(item.remember ? "Stop remembering" : "Remember this", systemImage: item.remember ? "brain" : "brain.head.profile")
                                     }
+                                    Button { asking = item } label: { Label("Ask about this", systemImage: "bubble.left") }
                                     if let u = item.url.flatMap(URL.init(string:)) { Link(destination: u) { Label("Open link", systemImage: "safari") } }
                                     Button(role: .destructive) { model.removeCanvasItem(project.slug, item) } label: { Label("Remove", systemImage: "trash") }
                                 }
@@ -60,7 +67,15 @@ struct CanvasTab: View {
                 Button { addingNote = true } label: { Label("Note", systemImage: "note.text") }
                 Button { addingLink = true } label: { Label("Link", systemImage: "link") }
                 Button { showPhotos = true } label: { Label("Picture", systemImage: "photo") }
+                if UIImagePickerController.isSourceTypeAvailable(.camera) {
+                    Button { showCamera = true } label: { Label("Take a photo", systemImage: "camera") }
+                }
                 Button { importingFile = true } label: { Label("File from Files", systemImage: "folder") }
+                Button { paste() } label: { Label("Paste", systemImage: "doc.on.clipboard") }
+                if canvas.items.count > 1 {
+                    Divider()
+                    Button { confirmTidy = true } label: { Label("Tidy up", systemImage: "wand.and.stars") }
+                }
             } label: {
                 Image(systemName: "plus").font(.system(size: 24, weight: .semibold))
                     .foregroundStyle(appearance.onAccent)
@@ -102,6 +117,49 @@ struct CanvasTab: View {
             Button("Cancel", role: .cancel) { linkText = "" }
         }
         .sheet(item: $open) { item in CanvasItemSheet(slug: project.slug, item: item) }
+        .fullScreenCover(isPresented: $showCamera) {
+            CameraPicker { img in
+                guard let d = img.jpegData(compressionQuality: 0.85) else { return }
+                Task { await model.addFile(project.slug, name: "Photo \(Date().formatted(date: .abbreviated, time: .shortened)).jpg", data: d) }
+            }
+            .ignoresSafeArea()
+        }
+        .alert(asking.map { "Ask about “\($0.title)”" } ?? "", isPresented: Binding(get: { asking != nil }, set: { if !$0 { asking = nil } })) {
+            TextField("What do you want to know?", text: $question)
+            Button("Ask") {
+                if let item = asking { send("About the Canvas item “\(item.title)” (id \(item.id)): \(question)") }
+                question = ""; asking = nil
+            }
+            Button("Cancel", role: .cancel) { question = ""; asking = nil }
+        }
+        .confirmationDialog("Tidy up the Canvas?", isPresented: $confirmTidy, titleVisibility: .visible) {
+            Button("Tidy up") {
+                send("Tidy up this project's Canvas: give unclear items clear titles, write a one-line summary where one is missing, and put related items in groups. Don't remove anything I added; list anything that looks out of date and ask me about it.")
+            }
+            Button("Cancel", role: .cancel) {}
+        } message: {
+            Text("tekcor's AI renames, sums up and groups the items, and asks before removing anything you added. It costs a little fuel, like a chat message.")
+        }
+    }
+
+    private func send(_ text: String) {
+        Task { await model.sendChat(text, slug: project.slug, milestoneId: nil) }
+        onAsked()
+    }
+
+    /// Paste a picture, a link or text from the clipboard onto the Canvas.
+    private func paste() {
+        let pb = UIPasteboard.general
+        if let img = pb.image, let d = img.jpegData(compressionQuality: 0.85) {
+            Task { await model.addFile(project.slug, name: "Pasted \(Date().formatted(date: .abbreviated, time: .shortened)).jpg", data: d) }
+        } else if let u = pb.url, u.scheme == "https" || u.scheme == "http" {
+            model.addLink(project.slug, url: u.absoluteString)
+        } else if let t = pb.string?.trimmingCharacters(in: .whitespacesAndNewlines), !t.isEmpty {
+            if let u = URL(string: t), u.scheme == "https", !t.contains(" ") { model.addLink(project.slug, url: t) }
+            else { model.addNote(project.slug, title: String(t.split(separator: "\n").first ?? "Pasted").prefix(60).description, text: t) }
+        } else {
+            model.problem = FriendlyError("There's nothing on the clipboard to paste.", action: "OK")
+        }
     }
 }
 

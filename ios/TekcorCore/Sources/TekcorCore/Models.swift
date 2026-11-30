@@ -130,6 +130,9 @@ public struct Milestone: Codable, Equatable, Identifiable, Hashable, Sendable {
     public var commitShas: [String]
     public var branch: String
     public var updatedAt: Date
+    /// A later change broke this finished milestone's checks: which check failed and its last lines.
+    public var retestFailed: String?
+    public var retestAt: Date?
 
     public init(id: String = UUID().uuidString.lowercased(), position: Int, title: String, description: String,
                 glyphWords: String = "", iconName: String = "circle.dashed", status: MilestoneStatus = .pending,
@@ -145,7 +148,7 @@ public struct Milestone: Codable, Equatable, Identifiable, Hashable, Sendable {
 
     enum CodingKeys: String, CodingKey {
         case id, position, title, description, glyphWords, iconName, status, doneBy, threadId, specSlug
-        case mockupBrief, mockupPaths, mockupStale, commitShas, branch, updatedAt
+        case mockupBrief, mockupPaths, mockupStale, commitShas, branch, updatedAt, retestFailed, retestAt
     }
 
     /// Lenient: the build computer and older versions may leave fields out.
@@ -167,7 +170,11 @@ public struct Milestone: Codable, Equatable, Identifiable, Hashable, Sendable {
         commitShas = (try? c.decode([String].self, forKey: .commitShas)) ?? []
         branch = (try? c.decode(String.self, forKey: .branch)) ?? "main"
         updatedAt = (try? c.decode(Date.self, forKey: .updatedAt)) ?? Date()
+        retestFailed = try? c.decodeIfPresent(String.self, forKey: .retestFailed)
+        retestAt = try? c.decodeIfPresent(Date.self, forKey: .retestAt)
     }
+
+    public var brokenSinceDone: Bool { status == .done && retestFailed != nil }
 }
 
 public struct Roadmap: Codable, Equatable, Sendable {

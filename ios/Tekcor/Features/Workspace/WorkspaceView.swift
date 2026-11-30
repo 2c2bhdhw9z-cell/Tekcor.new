@@ -23,6 +23,7 @@ struct WorkspaceView: View {
     @State private var showRoadmap = false
     @State private var openMilestoneId: String?
     @State private var showSkills = false
+    @State private var showRules = LaunchOptions.screen == "workspace-rules"
     @State private var exported: ExportedZip?
     @State private var exporting = false
     @State private var confirmPublish = false
@@ -38,7 +39,7 @@ struct WorkspaceView: View {
             case .chat: ChatTab(project: project, openMilestoneId: $openMilestoneId, showRoadmap: $showRoadmap)
             case .files: FilesTab(project: currentProject)
             case .plan: PlanTab(project: project, openMilestoneId: openMilestoneId, showRoadmap: $showRoadmap)
-            case .canvas: CanvasTab(project: project)
+            case .canvas: CanvasTab(project: project, onAsked: { tab = .chat })
             }
         }
         .tkPage()
@@ -51,6 +52,7 @@ struct WorkspaceView: View {
             }
         }
         .sheet(isPresented: $showSkills) { ProjectSkillsSheet(slug: project.slug) }
+        .sheet(isPresented: $showRules) { RulesSheet(slug: project.slug) }
         .confirmationDialog("Publish to the web?", isPresented: $confirmPublish, titleVisibility: .visible) {
             Button("Publish") { tab = .chat; Task { await model.publish(project.slug) } }
             Button("Cancel", role: .cancel) {}
@@ -131,6 +133,7 @@ struct WorkspaceView: View {
         if let u = model.published[project.slug] {
             Link(destination: u) { Label("Open the published app", systemImage: "safari") }
         }
+        Button { showRules = true } label: { Label("Rules", systemImage: "list.bullet.rectangle") }
         Button { showSkills = true } label: { Label("Skills", systemImage: "wand.and.stars") }
         Button {
             exporting = true
@@ -142,6 +145,63 @@ struct WorkspaceView: View {
         if let login = model.user?.login, let u = URL(string: "https://github.com/\(login)/\(currentProject.repo)\(currentProject.branch.map { "/tree/\($0)" } ?? "")") {
             Link(destination: u) { Label("Open on GitHub", systemImage: "arrow.up.right.square") }
         }
+    }
+}
+
+/// Rules: what tekcor should always do in this project, sent word for word with every request.
+struct RulesSheet: View {
+    let slug: String
+    @Environment(AppModel.self) private var model
+    @Environment(\.dismiss) private var dismiss
+    @State private var text = ""
+    @State private var original = ""
+    @State private var loading = true
+    @State private var saving = false
+    @State private var problem: String?
+    @FocusState private var focused: Bool
+
+    var body: some View {
+        NavigationStack {
+            VStack(alignment: .leading, spacing: 10) {
+                Text("What tekcor should always do in this project, one per line. They go with every request, word for word.")
+                    .font(.system(size: 13)).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                ZStack(alignment: .topLeading) {
+                    TextEditor(text: $text).focused($focused).scrollContentBackground(.hidden)
+                        .padding(8)
+                        .background(RoundedRectangle(cornerRadius: 14, style: .continuous).fill(Color.primary.opacity(0.06)))
+                    if text.isEmpty && !loading {
+                        Text("For example: Big readable buttons.").foregroundStyle(.tertiary).padding(.horizontal, 13).padding(.vertical, 16).allowsHitTesting(false)
+                    }
+                    if loading { ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity) }
+                }
+                if text.count > 4000 {
+                    Text("Long Rules make every request slower and cost more (\(text.count) characters).").font(.system(size: 12)).foregroundStyle(.orange)
+                }
+                if let problem { Text(problem).font(.system(size: 13)).foregroundStyle(.orange) }
+            }
+            .padding(16)
+            .navigationTitle("Rules")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
+                ToolbarItem(placement: .confirmationAction) {
+                    if saving { ProgressView() } else {
+                        Button("Save") { Task { await save() } }.disabled(loading || text == original || text.count > 20_000)
+                    }
+                }
+            }
+            .task {
+                do { text = try await model.loadRules(slug); original = text } catch let f as FriendlyError { problem = f.message } catch { problem = error.localizedDescription }
+                loading = false
+            }
+        }
+    }
+
+    private func save() async {
+        saving = true; problem = nil
+        defer { saving = false }
+        do { try await model.saveRules(slug, text); dismiss() }
+        catch let f as FriendlyError { problem = f.message } catch { problem = error.localizedDescription }
     }
 }
 

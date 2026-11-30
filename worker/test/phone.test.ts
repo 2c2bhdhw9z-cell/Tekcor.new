@@ -55,3 +55,51 @@ describe('On this iPhone', () => {
     t.close()
   })
 })
+
+describe('Rules', () => {
+  it('saves Rules into the project and the next request sends them', async () => {
+    const seen: string[] = []
+    const t = await startApp({ model: () => scripted([() => ({ text: 'ok' })], seen) })
+    expect((await t.call('GET', '/projects/demo/rules')).body.text).toBe('')
+    const r = await t.call('PUT', '/projects/demo/rules', { text: 'Big readable buttons.' })
+    expect(r.body.sha).toBeTruthy()
+    expect(show(t.projBare, 'main:.tekcor/rules.md')).toBe('Big readable buttons.\n')
+    const q = await t.call('POST', '/quick-build', { slug: 'demo', message: 'hi', ...money })
+    await t.waitFor(q.body.jobId)
+    expect(seen.join('\n')).toContain('Big readable buttons.')
+    t.close()
+  })
+})
+
+describe('re-testing finished milestones', () => {
+  it('runs each green card\'s checks again and flags the ones a later change broke', async () => {
+    const fsm = await import('node:fs')
+    const ran: string[] = []
+    const previews = {
+      ensure: async () => ({ url: 'https://p.example', created: false }), sync: async () => {}, pause: async () => {}, url: () => 'https://p.example',
+      run: async (_s: string, cmd: string) => { ran.push(cmd); return cmd === 'npm test' ? 'FAIL src/login.test.ts\nexit 1' : 'ok\nexit 0' },
+      exportSite: async () => ({ built: false, files: [] }),
+    }
+    const t = await startApp({ model: () => scripted([]), previews })
+    const base = { position: 0, description: '', glyph_words: '', icon_name: '', done_by: 'system', thread_id: null, mockup_brief: null, mockup_paths: [], mockup_stale: false, commit_shas: ['a'], branch: 'main', updated_at: '2026-11-30T10:00:00Z' }
+    const rm = { milestones: [
+      { ...base, id: 'm1', title: 'Log in', status: 'done', spec_slug: 'log-in' },
+      { ...base, id: 'm2', title: 'Scores', status: 'done', spec_slug: 'scores' },
+      { ...base, id: 'm3', title: 'By hand', status: 'done', spec_slug: null },
+    ] }
+    fsm.mkdirSync(`${t.root}/bc/tekcor-data/projects/demo`, { recursive: true })
+    fsm.writeFileSync(`${t.root}/bc/tekcor-data/projects/demo/roadmap.json`, JSON.stringify(rm))
+    for (const [slug, check] of [['log-in', 'npm test'], ['scores', 'npm run build']]) {
+      fsm.mkdirSync(`${t.root}/bc/projects/demo/.tekcor/specs/${slug}`, { recursive: true })
+      fsm.writeFileSync(`${t.root}/bc/projects/demo/.tekcor/specs/${slug}/tasks.md`, `- [x] 1. Do it\n  - Check: ${check}\n`)
+    }
+    const r = await t.call('POST', '/milestones/retest', { slug: 'demo' })
+    const done = await t.waitFor(r.body.jobId)
+    expect(done.text).toMatch(/broke “Log in”/)
+    expect(ran.sort()).toEqual(['npm run build', 'npm test'])
+    const saved = JSON.parse(show(t.dataBare, 'HEAD:projects/demo/roadmap.json'))
+    expect(saved.milestones.find((m: any) => m.id === 'm1').retest_failed).toMatch(/npm test failed/)
+    expect(saved.milestones.find((m: any) => m.id === 'm2').retest_failed ?? null).toBeNull()
+    t.close()
+  })
+})

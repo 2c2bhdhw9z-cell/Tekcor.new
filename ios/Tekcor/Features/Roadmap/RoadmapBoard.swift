@@ -15,6 +15,7 @@ struct RoadmapBoard: View {
     @State private var planText = ""
     @State private var undoPlan: (milestone: Milestone, branch: String, explain: String)?
     @State private var dragging: String?
+    @State private var broken: Milestone?
 
     static let green = Color(RGB(hex: "#3CD25A")!)
     @ScaledMetric private var inset: CGFloat = 56
@@ -52,6 +53,15 @@ struct RoadmapBoard: View {
                         .glassEffect(.regular.interactive(), in: Circle())
                         .padding(.top, 30)
                         .accessibilityLabel("Add a milestone")
+                        if cards.contains(where: { $0.status == .done && $0.specSlug != nil }) {
+                            Button { Task { await model.startJob(project.slug, "/milestones/retest", [:]) } } label: {
+                                Label("Re-test finished milestones", systemImage: "arrow.clockwise.circle")
+                                    .font(.system(size: 14, weight: .medium))
+                            }
+                            .buttonStyle(.plain).foregroundStyle(.white.opacity(0.8))
+                            .disabled(model.buildComputer.runningJob[project.slug] != nil)
+                            .padding(.top, 18)
+                        }
                         if !cards.isEmpty && cards.allSatisfy({ $0.status == .done }) {
                             Button { Task { await model.moreIdeas(project.slug) } } label: {
                                 Label("More ideas", systemImage: "sparkles")
@@ -72,6 +82,12 @@ struct RoadmapBoard: View {
                 }
             }
             .toolbar(.hidden, for: .navigationBar)
+            .alert(broken.map { "“\($0.title)” no longer passes" } ?? "", isPresented: Binding(get: { broken != nil }, set: { if !$0 { broken = nil } })) {
+                Button("Open its chat") { if let m = broken { broken = nil; onPlay(m) } }
+                Button("OK", role: .cancel) { broken = nil }
+            } message: {
+                Text(String((broken?.retestFailed ?? "").prefix(400)))
+            }
             .sheet(item: $editing) { m in
                 MilestoneEditor(milestone: m, isNew: false) { updated in
                     model.updateRoadmap(project.slug, "tekcor: edit milestone") { r in
@@ -131,6 +147,12 @@ struct RoadmapBoard: View {
                 }
                 ClampedText(text: m.description, expanded: expanded.contains(m.id), accent: Color(Accent.readable(appearance.accent, on: RGB(hex: "#3A3A3C")!))) {
                     withAnimation(.snappy) { _ = expanded.insert(m.id) }
+                }
+                if m.brokenSinceDone {
+                    Button { broken = m } label: {
+                        Label("A later change broke this", systemImage: "exclamationmark.triangle.fill").font(.system(size: 11, weight: .semibold))
+                    }
+                    .buttonStyle(.plain).foregroundStyle(.orange)
                 }
                 if m.mockupStale {
                     Button { Task { await model.redrawPicture(project.slug, m) } } label: {

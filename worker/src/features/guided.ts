@@ -66,6 +66,9 @@ export function tickTask(md: string, t: Task): string {
 }
 
 /** A check is either an allow-listed command or the default build. */
+/** A check's output passed: no non-zero exit, npm error, TypeScript error or failing test. */
+export const checkPassed = (o: string) => !/^exit [1-9]/m.test(o) && !/ERR!|error TS|FAIL/.test(o)
+
 export function checkCommand(t: Task): string {
   const cmd = t.check.replace(/^`|`$/g, '').trim()
   return ALLOWED_COMMANDS.some((re) => re.test(cmd)) ? cmd : 'npm run build'
@@ -194,7 +197,7 @@ export async function runNextStep(i: StepInput): Promise<StepResult> {
     if (r.commitSha) shas.push(r.commitSha)
     if (r.status === 'paused_cap') return { status: 'paused_cap', task: t, commitShas: shas, text: 'Paused: the spending limit was reached.', costUsd: cost, remaining: tasks.filter((x) => !x.done).length }
     if (r.status !== 'done') return { status: 'stopped', task: t, commitShas: shas, text: r.text, costUsd: cost, remaining: tasks.filter((x) => !x.done).length }
-    const out = await i.runCommand(checkCommand(t)).then((o) => ({ ok: !/^exit [1-9]/m.test(o) && !/ERR!|error TS|FAIL/.test(o), o }), (e) => ({ ok: false, o: String(e?.message ?? e) }))
+    const out = await i.runCommand(checkCommand(t)).then((o) => ({ ok: checkPassed(o), o }), (e) => ({ ok: false, o: String(e?.message ?? e) }))
     if (out.ok) {
       await fs.writeFile(file, tickTask(await fs.readFile(file, 'utf8'), t))
       const tick = await commitAll(i.projectDir, `Task ${t.n} checked: ${t.title}`, i.milestone.id, i.allowFileProtocol)

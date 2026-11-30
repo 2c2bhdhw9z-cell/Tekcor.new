@@ -52,6 +52,9 @@ final class AppModel {
     var previewState: [String: String] = [:]     // slug -> "Starting…" etc.
     var skills: [SkillInfo] = []
     var integrations = IntegrationsFile()
+    /// The OneProvider key's balance and when it runs out (keys last up to 90 days).
+    var keyBalance: KeyBalance? = LaunchOptions.screen == "home-key-expiring"
+        ? KeyBalance(balanceUsd: 41.2, expiresAt: Date().addingTimeInterval(4.5 * 86_400), isActive: true) : nil
     /// A phone read waiting for the owner (On this iPhone).
     var phoneRequest: PhoneRequest? = LaunchOptions.screen == "integrations-phone" ? PhoneRequest(demo: "phone_calendar_events") : nil
     var jobTick: [String: Int] = [:]             // bumps when a job in that project finishes

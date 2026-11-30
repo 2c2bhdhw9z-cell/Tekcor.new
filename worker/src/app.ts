@@ -12,7 +12,7 @@ import { actionHash, checkApproval, type ApprovalRequest } from './auth.js'
 import type { Handlers } from './server.js'
 import { NeedsNetwork, type PreviewHost } from './previewHost.js'
 import { MilestoneToolbox, PLAN_SYSTEM, MORE_IDEAS, canMarkDone, isoNow, type Roadmap, type Milestone, type RoadmapOp } from './features/roadmap.js'
-import { writeSpecPart, approvePart, startSpec, runNextStep, buildAll, allTasksPassed, readStatus, parseTasks, specDir, specSlug, PARTS, type Part, type StepResult } from './features/guided.js'
+import { writeSpecPart, approvePart, startSpec, runNextStep, buildAll, allTasksPassed, readStatus, parseTasks, specDir, checkCommand, checkPassed, specSlug, PARTS, type Part, type StepResult } from './features/guided.js'
 import { prepareUndo, applyUndo, cancelUndo } from './features/undo.js'
 import { CANVAS_TOOLS, CanvasToolbox, canvasPrompt, applyCanvasOps, type Canvas } from './features/canvas.js'
 import { SKILL_TOOLS, skillsPrompt, openSkill, parseSkill, scanSkill, worksCheck, DRAFT_SKILL_SYSTEM, type Skill } from './features/skills.js'
@@ -395,6 +395,36 @@ export function createApp(d: AppDeps): Handlers & { jobs: Map<string, RunningJob
   const runCommandFor = (slug: string) => async (cmd: string) =>
     d.previews?.url(slug) ? d.previews.run(slug, cmd) : 'Previews are not running for this project, so commands are skipped for now.'
 
+  /**
+   * Re-test finished milestones: run each green card's own checks again (no AI, no cost) and flag
+   * the ones a later change broke. Cards marked done by hand without a checklist have nothing to run.
+   */
+  async function retestDone(slug: string, exceptId?: string): Promise<{ checked: number; broken: string[]; skipped?: string }> {
+    if (!d.previews?.url(slug)) return { checked: 0, broken: [], skipped: 'Previews are not running for this project, so nothing could be re-tested.' }
+    const dir = projectDir(slug)
+    const ops: RoadmapOp[] = []
+    const broken: string[] = []
+    let checked = 0
+    for (const m of (await roadmapOf(slug)).milestones) {
+      if (m.status !== 'done' || !m.spec_slug || m.id === exceptId) continue
+      let cmds: string[]
+      try { cmds = [...new Set(parseTasks(await fs.readFile(path.join(specDir(dir, m.spec_slug), 'tasks.md'), 'utf8')).map(checkCommand))] } catch { continue }
+      let failed: string | null = null
+      checked++
+      for (const cmd of cmds) {
+        const o = await runCommandFor(slug)(cmd).catch((e) => `exit 1\n${String(e?.message ?? e)}`)
+        if (!checkPassed(o)) { failed = `${cmd} failed:\n${scrub(o).slice(-800)}`; break }
+      }
+      if (failed) broken.push(m.title)
+      if (failed || m.retest_failed) ops.push({ op: 'retest', id: m.id, failed })
+    }
+    await saveRoadmap(slug, ops, `tekcor: re-test finished milestones in ${slug}`)
+    return { checked, broken }
+  }
+  const retestLine = (r: { checked: number; broken: string[]; skipped?: string }) => r.skipped ?? (r.broken.length
+    ? `A later change broke ${r.broken.length === 1 ? `“${r.broken[0]}”` : `${r.broken.length} finished milestones (${r.broken.map((x) => `“${x}”`).join(', ')})`}. They're marked on the Roadmap.`
+    : 'Finished milestones still pass their checks.')
+
   /** A Quick Build turn with the full context, as one commit (rules 23-24 for milestones). */
   async function buildTurn(b: AiRequest & { message: string; history?: HMessage[]; milestoneId?: string; projectNotes?: string; fork?: string }, c: Parameters<Parameters<typeof startJob>[3]>[0], extraBrief?: string) {
     if (!b.fork) return buildTurnHere(b, c, extraBrief)
@@ -464,6 +494,28 @@ export function createApp(d: AppDeps): Handlers & { jobs: Map<string, RunningJob
         await pushProject(m[1])
         await syncPreview(m[1], before)
         return { status: 200, body: { sha } }
+      }
+
+      // ---- Rules: the owner's standing instructions, sent in full with every request ----
+      m = p.match(/^\/projects\/([a-z0-9-]+)\/rules$/)
+      if (method === 'GET' && m) {
+        const text = await fs.readFile(path.join(projectDir(m[1]), '.tekcor', 'rules.md'), 'utf8').catch(() => '')
+        return { status: 200, body: { text } }
+      }
+      if (method === 'PUT' && m) {
+        const slug = m[1]
+        if (queues.has(slug)) return { status: 409, body: { error: 'A build is running in this project. Save your Rules when it finishes.' } }
+        const text = String(b.text ?? '').replace(/\r\n/g, '\n')
+        if (text.length > 20_000) return { status: 400, body: { error: 'Rules can be up to 20,000 characters.' } }
+        const dir = projectDir(slug)
+        await fs.mkdir(path.join(dir, '.tekcor'), { recursive: true })
+        await fs.writeFile(path.join(dir, '.tekcor', 'rules.md'), text.trim() ? text.trimEnd() + '\n' : '')
+        await git(dir, ['add', '.tekcor/rules.md'], opt)
+        const changed = await git(dir, ['diff', '--cached', '--name-only'], opt)
+        if (!changed.trim()) return { status: 200, body: { ok: true, sha: null } }
+        await git(dir, ['commit', '-q', '-m', 'Update Rules'], opt)
+        await pushProject(slug)
+        return { status: 200, body: { ok: true, sha: await git(dir, ['rev-parse', 'HEAD'], opt) } }
       }
 
       // ---- Publish to GitHub Pages (step 6): <owner>.github.io/<slug>/ ----
@@ -679,6 +731,14 @@ export function createApp(d: AppDeps): Handlers & { jobs: Map<string, RunningJob
       }
 
       // ---- Redraw one card's picture (only when the owner asks) ----
+      if (method === 'POST' && p === '/milestones/retest') {
+        if (!SLUG.test(b.slug ?? '')) return { status: 400, body: { error: 'bad request' } }
+        const id = startJob(b.slug, 'retest', undefined, async () => {
+          const r = await retestDone(b.slug)
+          return { status: 'done', text: retestLine(r), broken: r.broken }
+        })
+        return { status: 202, body: { jobId: id } }
+      }
       if (method === 'POST' && p === '/milestones/redraw') {
         if (!SLUG.test(b.slug ?? '') || !ID.test(b.id ?? '') || typeof b.capUsd !== 'number' || b.capUsd <= 0) return { status: 400, body: { error: 'bad request' } }
         if (!d.drawPicture || !data) return { status: 503, body: { error: "Pictures can't be drawn on this build computer." } }
@@ -814,6 +874,9 @@ export function createApp(d: AppDeps): Handlers & { jobs: Map<string, RunningJob
           const merged = { ...ms, commit_shas: [...ms.commit_shas, ...r.commitShas] }
           if (canMarkDone(merged, passed)) ops.push({ op: 'status', id: ms.id, status: 'done', done_by: 'system' })
           await saveRoadmap(b.slug, ops, `tekcor: ${p.slice(7)} ${ms.title}`)
+          if (canMarkDone(merged, passed) && (await roadmapOf(b.slug)).milestones.some((x) => x.status === 'done' && x.spec_slug && x.id !== ms.id)) {
+            c.emit({ type: 'progress', event: { type: 'text', text: retestLine(await retestDone(b.slug, ms.id)) } })
+          }
           const text = r.status === 'paused_cap' && p === '/specs/build-all' ? `Paused at the $${limit} limit for this Build All. Raise it to carry on.` : r.text
           await recordMessage(threadId, { role: 'assistant', provenance: 'agent', text, commitSha: r.commitShas[r.commitShas.length - 1] })
           return { status: r.status, text, costUsd: r.costUsd, milestoneId: ms.id, milestoneDone: canMarkDone(merged, passed), remaining: r.remaining, threadId }

@@ -23,6 +23,9 @@ export interface Milestone {
   commit_shas: string[]
   branch: string
   updated_at: string
+  /** Set when a later change broke this finished milestone's checks: which check and its last lines. */
+  retest_failed?: string | null
+  retest_at?: string | null
 }
 export interface Roadmap { milestones: Milestone[] }
 
@@ -82,6 +85,7 @@ export type RoadmapOp =
   | { op: 'commit'; id: string; sha: string }
   | { op: 'replace_shas'; id: string; shas: string[] }
   | { op: 'mockup'; id: string; paths: string[] }
+  | { op: 'retest'; id: string; failed: string | null }
 
 export function applyRoadmapOps(r: Roadmap, ops: RoadmapOp[], now = Date.now()): Roadmap {
   const ms = r.milestones.map((m) => ({ ...m }))
@@ -98,6 +102,11 @@ export function applyRoadmapOps(r: Roadmap, ops: RoadmapOp[], now = Date.now()):
         if (o.fields.description !== undefined && o.fields.description !== m.description && m.mockup_paths.length) m.mockup_stale = true
         Object.assign(m, Object.fromEntries(Object.entries(o.fields).filter(([, v]) => v !== undefined)))
         stamp(m)
+        break
+      }
+      case 'retest': {
+        const m = find(o.id)
+        if (m) { m.retest_failed = o.failed; m.retest_at = isoNow(now) }
         break
       }
       case 'mockup': {

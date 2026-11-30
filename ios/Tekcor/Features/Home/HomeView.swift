@@ -24,6 +24,15 @@ struct HomeView: View {
                     .lineLimit(2).minimumScaleFactor(0.8)
                     .padding(.top, 22).padding(.leading, 13)
                     .accessibilityAddTraits(.isHeader)
+                if let warning = model.keyBalance?.warning() {
+                    Button { settings = true } label: {
+                        Label(warning, systemImage: "key.fill")
+                            .font(.system(size: 13)).foregroundStyle(.orange)
+                            .multilineTextAlignment(.leading).fixedSize(horizontal: false, vertical: true)
+                    }
+                    .buttonStyle(.plain)
+                    .padding(.top, 10).padding(.leading, 13).padding(.trailing, 24)
+                }
                 let list = model.projects.visible.filter(\.pinned) + model.projects.visible.filter { !$0.pinned }
                 if list.isEmpty {
                     Text("Tap New and describe an app. tekcor plans it, builds it and keeps it on your GitHub.")
@@ -51,6 +60,7 @@ struct HomeView: View {
             Button("Cancel", role: .cancel) { renaming = nil }
         }
         .onAppear(perform: openDemoScreen)
+        .task { await model.loadKeyBalance() }
         .onChange(of: model.openRequest) { _, slug in
             guard let slug, let p = model.projects.projects.first(where: { $0.slug == slug }) else { return }
             model.openRequest = nil

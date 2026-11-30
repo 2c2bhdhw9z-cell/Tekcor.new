@@ -103,3 +103,15 @@ final class IntegrationNetworkTests: XCTestCase {
         XCTAssertTrue(String(decoding: data, as: UTF8.self).contains("has_key"))
     }
 }
+
+final class KeyBalanceTests: XCTestCase {
+    func testWarnsAWeekAheadAndWhenExpired() throws {
+        let b = try XCTUnwrap(KeyBalance.parse(Data(#"{"object":"balance","balance_usd":54.77,"expires_at":"2027-01-29T19:00:00Z","is_active":true}"#.utf8)))
+        XCTAssertEqual(b.balanceUsd, 54.77)
+        let exp = try XCTUnwrap(b.expiresAt)
+        XCTAssertNil(b.warning(now: exp.addingTimeInterval(-10 * 86_400)))
+        XCTAssertTrue(b.warning(now: exp.addingTimeInterval(-3.5 * 86_400))?.contains("in 3 days") == true)
+        XCTAssertTrue(b.warning(now: exp.addingTimeInterval(60))?.contains("has run out") == true)
+        XCTAssertNil(KeyBalance.parse(Data(#"{"balance_usd":1,"expires_at":null,"is_active":true}"#.utf8))?.warning())
+    }
+}
