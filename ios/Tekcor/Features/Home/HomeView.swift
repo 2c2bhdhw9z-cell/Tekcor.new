@@ -50,7 +50,7 @@ struct HomeView: View {
     private var composer: some View {
         VStack(alignment: .leading, spacing: 12) {
             TextField("What do you want to make?", text: $prompt, axis: .vertical)
-                .lineLimit(2...6)
+                .lineLimit(1...6)
                 .font(.title3)
                 .accessibilityIdentifier("homePrompt")
 
@@ -63,15 +63,15 @@ struct HomeView: View {
                 } label: {
                     ZStack {
                         if creating {
-                            ProgressView().tint(appearance.onAccent)
+                            ProgressView().tint(canMake ? appearance.onAccent : appearance.palette.secondaryText)
                         } else {
                             Image(systemName: "arrow.up")
                                 .font(.system(size: 17, weight: .bold))
                         }
                     }
-                    .foregroundStyle(appearance.onAccent)
+                    .foregroundStyle(canMake ? appearance.onAccent : appearance.palette.secondaryText)
                     .frame(width: 46, height: 46)
-                    .background(canMake ? appearance.accentColor : appearance.accentColor.opacity(0.35),
+                    .background(canMake ? appearance.accentColor : Color(uiColor: .tertiarySystemFill),
                                 in: Circle())
                 }
                 .buttonStyle(.plain)

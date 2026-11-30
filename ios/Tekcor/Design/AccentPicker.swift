@@ -68,7 +68,7 @@ struct AccentPickerSheet: View {
                     .font(.system(size: 13, weight: .bold))
                     .foregroundStyle(appearance.onAccent)
                     .frame(width: 30, height: 30)
-                    .background(Color.black.opacity(0.18), in: Circle())
+                    .background(appearance.accentColor, in: Circle())
             }
             Text("A home screen with this season's matches and their scores.")
                 .font(.subheadline)
@@ -91,7 +91,7 @@ struct AccentPickerSheet: View {
                 }
                 .padding(.horizontal, 12)
                 .frame(minHeight: 30)
-                .background(Color.black.opacity(0.18), in: Capsule())
+                .background(appearance.accentColor, in: Capsule())
             }
         }
         .padding(16)
@@ -107,16 +107,12 @@ struct AccentPickerSheet: View {
             Text("Pick a colour")
                 .font(.subheadline.weight(.semibold))
 
-            ScrollView(.horizontal, showsIndicators: false) {
-                HStack(spacing: 14) {
-                    ForEach(Accent.presets, id: \.hex) { preset in
-                        CircleChoice(colour: Color(preset), chosen: appearance.accent.hex == preset.hex)
-                            .onTapGesture { choose(preset) }
-                    }
-                    customCircle
+            LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 12), count: 5), spacing: 16) {
+                ForEach(Accent.presets, id: \.hex) { preset in
+                    CircleChoice(colour: Color(preset), chosen: appearance.accent.hex == preset.hex)
+                        .onTapGesture { choose(preset) }
                 }
-                .padding(.horizontal, 2)
-                .padding(.vertical, 4)
+                customCircle
             }
         }
     }
