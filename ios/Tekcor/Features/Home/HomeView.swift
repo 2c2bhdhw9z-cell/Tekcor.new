@@ -20,6 +20,7 @@ struct HomeView: View {
         NavigationStack(path: $path) {
             ScrollView {
                 VStack(alignment: .leading, spacing: 22) {
+                    header
                     FuelGauge(spent: model.spentThisMonth,
                               cap: model.settings.monthlyCapUSD,
                               style: .ticks)
@@ -32,29 +33,7 @@ struct HomeView: View {
             }
             .scrollDismissesKeyboard(.interactively)
             .themedScreen()
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .topBarLeading) {
-                    Text("tekcor")
-                        .font(.system(size: 26, weight: .heavy))
-                        .tracking(-0.7)
-                        .foregroundStyle(appearance.palette.text)
-                        .accessibilityAddTraits(.isHeader)
-                }
-                ToolbarItem(placement: .topBarTrailing) {
-                    Button {
-                        showingSettings = true
-                    } label: {
-                        Image(systemName: "gearshape.fill")
-                            .font(.system(size: 15, weight: .semibold))
-                            .foregroundStyle(appearance.palette.secondaryText)
-                            .frame(width: 38, height: 38)
-                            .background(appearance.palette.surface, in: Circle())
-                            .overlay { Circle().strokeBorder(appearance.palette.hairline) }
-                    }
-                    .accessibilityLabel("Settings")
-                }
-            }
+            .toolbar(.hidden, for: .navigationBar)
             .navigationDestination(for: String.self) { slug in
                 WorkspaceView(slug: slug)
             }
@@ -72,6 +51,33 @@ struct HomeView: View {
             }
             .onAppear(perform: openWorkspaceIfAsked)
         }
+    }
+
+    // MARK: The top of the page
+
+    /// The wordmark sits on the page with the gear beside it, so the page needs no tab bar
+    /// under it and no title bar over it.
+    private var header: some View {
+        HStack(alignment: .center, spacing: 10) {
+            Text("tekcor")
+                .font(.system(size: 28, weight: .heavy))
+                .tracking(-0.7)
+                .foregroundStyle(appearance.palette.text)
+                .accessibilityAddTraits(.isHeader)
+            Spacer(minLength: 8)
+            Button {
+                showingSettings = true
+            } label: {
+                Image(systemName: "gearshape.fill")
+                    .font(.system(size: 15, weight: .semibold))
+                    .foregroundStyle(appearance.palette.secondaryText)
+                    .frame(width: 40, height: 40)
+                    .background(appearance.palette.surface, in: Circle())
+                    .overlay { Circle().strokeBorder(appearance.palette.hairline) }
+            }
+            .accessibilityLabel("Settings")
+        }
+        .padding(.top, 4)
     }
 
     // MARK: Composer
