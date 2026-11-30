@@ -35,8 +35,16 @@ Branch `grok-build`. "Fixed" means changed in code and CI "Build iOS" is green o
 ## Watch sites
 - The empty link field's example address showed as a blue link (SwiftUI turned it into one), so it looked filled in. **Fixed 7fb182d**: shown as plain grey example text.
 
+## Home
+- **Still wrong:** each project's "+ New chat" row only opens the project's current chat; it does not start a blank chat. The plan has no blank new chat (only Continue in a new chat, Fork, and milestone chats), so making it start one, or renaming it, is Brett's call, not mine.
+
+## Not fixed / not checked
+- Canvas file download uses GitHub's release-asset redirect; not tried against a real private repo from a phone.
+- Live OneProvider model list not checked from the box (no key here); the parser takes `{data:[...]}` as documented.
+- Nothing in this pass was run on a real phone against real accounts.
+
 ## Solid estimate
-About 60% genuinely solid: the screens build, pass tests and look right in CI screenshots, but almost nothing has run against real GitHub/OneProvider/build-computer accounts from a phone.
+About 60% genuinely solid (unchanged by this pass's later fixes, which were small): the screens build, pass tests and look right in CI screenshots, but almost nothing has run against real GitHub/OneProvider/build-computer accounts from a phone.
 
 ## Screenshots
 `docs/screenshots/{10-workspace-canvas,15-skill-picker,19-files,22-model-picker,28-add-skill,36-skill-search,37-canvas-board}-{light,dark}.png` (from CI run on 23cff4f).
