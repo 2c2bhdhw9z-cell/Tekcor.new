@@ -126,7 +126,7 @@ struct BottomBar: View {
     var body: some View {
         HStack(alignment: .bottom) {
             HStack(spacing: 0) {
-                segment(.projects, "Projects", "square.stack.fill")
+                segment(.projects, "Projects", "square.grid.2x2.fill")
                 segment(.integrations, "Integrations", "puzzlepiece.extension.fill")
             }
             .padding(4)
