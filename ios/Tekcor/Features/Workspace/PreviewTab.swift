@@ -41,14 +41,10 @@ struct PreviewTab: View {
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
             } else {
                 VStack(spacing: 0) {
-                    EmptyStateCard(icon: "iphone.gen3", title: model.buildComputer.isReady ? "See it live" : "No preview yet",
-                                   text: model.buildComputer.isReady
-                                    ? "Start a preview to try your app here as you build it. It pauses itself when you're not looking."
-                                    : "Your app shows here, live, once your build computer is running.")
-                    if model.buildComputer.isReady {
-                        Button { Task { await model.startPreview(project.slug) } } label: { Label("Start preview", systemImage: "play.fill") }
-                            .buttonStyle(AccentButtonStyle()).frame(maxWidth: 280).padding(.bottom, 40)
-                    }
+                    EmptyStateCard(icon: "iphone.gen3", title: "See it live",
+                                   text: "Start a preview to try your app here as you build it. It pauses itself when you're not looking.")
+                    Button { Task { await model.startPreview(project.slug) } } label: { Label("Start preview", systemImage: "play.fill") }
+                        .buttonStyle(AccentButtonStyle()).frame(maxWidth: 280).padding(.bottom, 40)
                 }
             }
         }

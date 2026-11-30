@@ -230,7 +230,8 @@ struct BuildComputerCard: View {
                 if let b = bc.blocker(for: model) {
                     Text(b).font(.footnote).foregroundStyle(.secondary)
                 } else {
-                    Text("It starts by itself when you send your first request.").font(.footnote).foregroundStyle(.secondary)
+                    Text("It sets itself up when you send a request (a few minutes the first time). Nothing to do on GitHub.").font(.footnote).foregroundStyle(.secondary)
+                    Button("Start it now") { Task { await model.retryBuildComputer() } }.buttonStyle(SecondaryButtonStyle())
                 }
             }
         }

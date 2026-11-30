@@ -289,7 +289,7 @@ struct ImportSheet: View {
                     .buttonStyle(AccentButtonStyle(enabled: ready && !working))
                     .disabled(!ready || working)
                     if !model.buildComputer.isReady && !model.demo {
-                        Label("Your build computer needs to be running to unpack it.", systemImage: "cpu")
+                        Label("Your build computer unpacks it; tekcor starts it first if needed.", systemImage: "cpu")
                             .font(.footnote).foregroundStyle(.secondary)
                     }
                 }
