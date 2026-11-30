@@ -66,7 +66,7 @@ public struct GitHubAPI: Sendable {
 
     /// A file's raw bytes (works past the 1 MB limit of the JSON contents API), nil when it isn't there.
     public func getRaw(owner: String, repo: String, path: String, ref: String? = nil) async throws -> Data? {
-        var p = "/repos/\(owner)/\(repo)/contents/\(path)"
+        var p = "/repos/\(owner)/\(repo)/contents/\(Self.encodePath(path))"
         if let ref, !ref.isEmpty { p += "?ref=\(ref.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) ?? ref)" }
         let r = try await request("GET", p, accept: "application/vnd.github.raw")
         guard r.status == 200 else { return nil }
@@ -217,7 +217,7 @@ public struct GitHubAPI: Sendable {
     // MARK: Files (the Contents API, used by the phone only when no build computer holds the lease)
 
     public func getFile(owner: String, repo: String, path: String, ref: String? = nil) async throws -> GitHubFile? {
-        var p = "/repos/\(owner)/\(repo)/contents/\(path)"
+        var p = "/repos/\(owner)/\(repo)/contents/\(Self.encodePath(path))"
         if let ref, !ref.isEmpty { p += "?ref=\(ref.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) ?? ref)" }
         let r = try await request("GET", p)
         if r.status == 404 { return nil }
@@ -230,7 +230,7 @@ public struct GitHubAPI: Sendable {
     /// Lists one folder of a repo (folders first, then files, by name). `ref` picks a branch.
     public func listDirectory(owner: String, repo: String, path: String = "", ref: String? = nil) async throws -> [RepoEntry] {
         let clean = path.trimmingCharacters(in: CharacterSet(charactersIn: "/"))
-        var p = "/repos/\(owner)/\(repo)/contents" + (clean.isEmpty ? "" : "/\(clean)")
+        var p = "/repos/\(owner)/\(repo)/contents" + (clean.isEmpty ? "" : "/\(Self.encodePath(clean))")
         if let ref, !ref.isEmpty { p += "?ref=\(ref.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) ?? ref)" }
         let r = try await request("GET", p)
         if r.status == 404 { return [] }
@@ -241,7 +241,7 @@ public struct GitHubAPI: Sendable {
     public func putFile(owner: String, repo: String, path: String, content: Data, message: String, sha: String?) async throws -> String {
         var body: [String: Any] = ["message": message, "content": content.base64EncodedString()]
         if let sha { body["sha"] = sha }
-        let r = try await request("PUT", "/repos/\(owner)/\(repo)/contents/\(path)", body: body)
+        let r = try await request("PUT", "/repos/\(owner)/\(repo)/contents/\(Self.encodePath(path))", body: body)
         if r.status == 409 || r.status == 422 && r.text.contains("sha") { throw ConflictError() }
         struct P: Decodable { struct C: Decodable { var sha: String }; var content: C }
         return try Self.decode(P.self, r, "save \(path)").content.sha

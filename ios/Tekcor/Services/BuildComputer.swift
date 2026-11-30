@@ -40,6 +40,8 @@ final class BuildComputer {
     /// Set by the app so the Lock Screen card shows the project's name.
     @ObservationIgnored var projectName: ((String) -> String?)?
     var models: [ProviderModel] = []
+    /// Why the model list couldn't load (shown in the model picker with Try again).
+    var modelsProblem: String?
 
     private var sandbox: E2BSandbox?
     private var socket: URLSessionWebSocketTask?
@@ -199,7 +201,13 @@ final class BuildComputer {
 
     func loadModels(_ app: AppModel) async {
         guard let key = Keychain.get(.oneproviderKey) else { return }
-        if let list = try? await ModelCatalog(baseURL: "https://api.oneprovider.dev/v1", key: key).fetch(), !list.isEmpty {
+        modelsProblem = nil
+        let list: [ProviderModel]
+        do { list = try await ModelCatalog(baseURL: "https://api.oneprovider.dev/v1", key: key).fetch() }
+        catch let f as FriendlyError { modelsProblem = f.message; return }
+        catch { modelsProblem = "OneProvider didn't answer just now."; return }
+        guard !list.isEmpty else { modelsProblem = "OneProvider sent back no models."; return }
+        do {
             models = list
             if app.settings.builderModel == nil || app.settings.cheapModel == nil {
                 let b = ModelPick.builder(from: list)?.id

@@ -199,8 +199,16 @@ struct ModelPickerSheet: View {
         NavigationStack {
             List {
                 if all.isEmpty {
-                    Text(Keychain.has(.oneproviderKey) || model.demo ? "Loading models…" : "Add your AI key in Settings to see the models.")
-                        .foregroundStyle(t.secondary)
+                    if let why = model.buildComputer.modelsProblem {
+                        Section {
+                            Label(why, systemImage: "exclamationmark.triangle.fill").foregroundStyle(.orange).tkFont(14)
+                            Button("Try again") { Task { await model.buildComputer.loadModels(model) } }
+                        }
+                    } else if Keychain.has(.oneproviderKey) || model.demo {
+                        HStack(spacing: 10) { ProgressView(); Text("Loading models…").foregroundStyle(t.secondary) }
+                    } else {
+                        Text("Add your AI key in Settings to see the models.").foregroundStyle(t.secondary)
+                    }
                 }
                 ForEach(makers, id: \.self) { maker in
                     Section(maker) {

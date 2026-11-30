@@ -86,4 +86,6 @@ Honest headline: only sign-in, key entry and the spending cap screen are proven 
 - Accent: app tint is the readable accent (the lime, darkened just enough in Light to read on white); the window tint follows it, so the Files picker, alerts and menus no longer fall back to system blue; an `AccentColor` asset covers launch.
 - Slash skill picker lists every skill (was the first 8).
 - Chat history sent to the build computer is the whole chat up to 2.5 MB (was the last 30 messages); the build computer still sums up older turns near the model's window.
+- Model picker: a failed model list now says why with Try again (it used to say "Loading models…" forever).
+- GitHub file paths are percent-encoded for every read and write (a file named with # or ? used to break the Files tab).
 - Known gaps: E2B secrets list reads the first 100 only (E2B documents no paging); Canvas file download not tried on a phone against a private repo.
