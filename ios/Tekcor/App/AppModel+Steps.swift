@@ -114,6 +114,17 @@ extension AppModel {
         await startJob(slug, "/plan", ["message": clean], say: clean)
     }
 
+    /// Draws a changed card's picture again (only when asked; about two cents).
+    func redrawPicture(_ slug: String, _ m: Milestone) async {
+        guard !demo, let cap = settings.monthlyCapUsd, await buildComputer.ensureReady(self) else { return }
+        do {
+            try await ensureOpen(slug)
+            _ = try await buildComputer.call("POST", "/milestones/redraw", ["slug": slug, "id": m.id, "capUsd": cap,
+                                                                           "spentUsd": spentThisMonth, "timeZone": settings.timeZone])
+            await loadRoadmap(slug)
+        } catch { show(error) }
+    }
+
     func moreIdeas(_ slug: String) async {
         await startJob(slug, "/plan", ["moreIdeas": true], say: "More ideas, please.")
     }

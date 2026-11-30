@@ -12,6 +12,7 @@ import { applyRoadmapOps, type RoadmapOp } from '../features/roadmap.js'
  */
 export type Op =
   | { kind: 'add_message'; threadId: string; message: Record<string, unknown> }
+  | { kind: 'write_bytes'; file: string; b64: string }
   | { kind: 'usage'; month: string; entry: Record<string, unknown> }
   | { kind: 'write_json'; file: string; value: unknown }
   | { kind: 'error_log'; entry: Record<string, unknown> }
@@ -66,6 +67,13 @@ export class DataRepo {
       case 'json_patch': {
         const cur = await this.readJson<Record<string, unknown>>(op.file, {})
         await this.writeFile(op.file, { ...cur, ...op.merge })
+        break
+      }
+      case 'write_bytes': {
+        const full = path.join(this.dir, op.file)
+        if (!full.startsWith(this.dir + path.sep)) break
+        await fs.mkdir(path.dirname(full), { recursive: true })
+        await fs.writeFile(full, Buffer.from(op.b64, 'base64'))
         break
       }
       case 'write_json': {

@@ -22,6 +22,7 @@ import { exportZip, unpackZip, cloneForImport, commitImport, neutralise, type Un
 import { scrub } from './security/scrub.js'
 import { withMain, titleFor, cleanHistory, forkBranch, FORK_BRANCH, type ChatsFile, type ChatEntry } from './features/chats.js'
 import { compact } from './ai/harness.js'
+import { drawPictures, needsPicture, PICTURE_ESTIMATE_USD, type DrawPicture } from './features/pictures.js'
 
 const SLUG = /^[a-z0-9][a-z0-9-]{0,60}$/
 const OWNER = /^[A-Za-z0-9-]{1,39}$/
@@ -62,6 +63,8 @@ export interface AppDeps {
   previews?: PreviewHost
   builtinSkillsDir?: string
   fetchImpl?: typeof fetch
+  /** Draws Roadmap card pictures (OneProvider's image model on the build computer). */
+  drawPicture?: DrawPicture
   /** Reads a canvas file (a release asset) as text; undefined when it can't. */
   readCanvasFile?: (owner: string, repo: string, assetRef: string) => Promise<string | undefined>
 }
@@ -570,6 +573,20 @@ export function createApp(d: AppDeps): Handlers & { jobs: Map<string, RunningJob
           })
           await ctx.afterTurn()
           await saveRoadmap(b.slug, box.ops, `tekcor: roadmap ${b.slug}`)
+          // Pictures for the screen cards, drawn by themselves (plan: card pictures), inside the cap.
+          const cards = d.drawPicture && data ? needsPicture(box.current.milestones) : []
+          if (cards.length) {
+            c.emit({ type: 'progress', event: { type: 'text', text: `Drawing pictures for ${cards.length} card${cards.length > 1 ? 's' : ''} (about $${(cards.length * PICTURE_ESTIMATE_USD).toFixed(2)})…` } })
+            const budget = await budgetFor(b)
+            const pics = await drawPictures({ slug: b.slug, cards, budget, draw: d.drawPicture!, onLedger: c.onLedger,
+              onText: (t) => c.emit({ type: 'progress', event: { type: 'text', text: t } }),
+              save: async (id, file, b64) => {
+                await data!.apply({ kind: 'write_bytes', file, b64 })
+                await data!.apply({ kind: 'roadmap', slug: b.slug, ops: [{ op: 'mockup', id, paths: [file] }] })
+              } })
+            if (pics.capped) c.emit({ type: 'progress', event: { type: 'text', text: 'Stopped drawing pictures: the monthly cap is reached.' } })
+            if (pics.drawn.length) await data!.save(`tekcor: roadmap pictures ${b.slug}`, { force: true }).catch(() => undefined)
+          }
           const all = box.current.milestones
           const finished = all.length > 0 && all.every((x) => x.status === 'done')
           await recordMessage(threadId, { parentId: ownerId, role: 'assistant', provenance: 'agent', text: r.text || 'Roadmap updated.' })
@@ -577,6 +594,28 @@ export function createApp(d: AppDeps): Handlers & { jobs: Map<string, RunningJob
           return { status: r.status, text: r.text, costUsd: r.costUsd, roadmap: box.counts, roadmapFinished: finished, threadId }
         })
         return { status: 202, body: { jobId: id } }
+      }
+
+      // ---- Redraw one card's picture (only when the owner asks) ----
+      if (method === 'POST' && p === '/milestones/redraw') {
+        if (!SLUG.test(b.slug ?? '') || !ID.test(b.id ?? '') || typeof b.capUsd !== 'number' || b.capUsd <= 0) return { status: 400, body: { error: 'bad request' } }
+        if (!d.drawPicture || !data) return { status: 503, body: { error: "Pictures can't be drawn on this build computer." } }
+        const ms = (await roadmapOf(b.slug)).milestones.find((x) => x.id === b.id)
+        if (!ms) return { status: 404, body: { error: 'That milestone is gone.' } }
+        const brief = ms.mockup_brief || `${ms.title}. ${ms.description}`
+        const budget = await budgetFor(b)
+        let saved: string | undefined
+        const r = await drawPictures({ slug: b.slug, cards: [{ ...ms, mockup_brief: brief }], budget, draw: d.drawPicture,
+          onLedger: async (e) => { await data!.apply({ kind: 'usage', month: monthKey(new Date(now()), b.timeZone ?? 'America/New_York'), entry: { at: isoNow(now()), job: 'redraw', ...e } }) },
+          save: async (id, file, b64) => {
+            await data!.apply({ kind: 'write_bytes', file, b64 })
+            await data!.apply({ kind: 'roadmap', slug: b.slug, ops: [{ op: 'mockup', id, paths: [file] }] })
+            saved = file
+          } })
+        if (r.capped) return { status: 402, body: { error: 'The monthly cap is reached, so tekcor stopped before drawing.' } }
+        if (!saved) return { status: 502, body: { error: "tekcor couldn't draw the picture. Try again." } }
+        await data.save(`tekcor: redraw ${b.slug}`, { force: true }).catch(() => undefined)
+        return { status: 200, body: { path: saved } }
       }
 
       // ---- Play a milestone (rule 23) ----

@@ -81,6 +81,7 @@ export type RoadmapOp =
   | { op: 'spec'; id: string; spec_slug: string }
   | { op: 'commit'; id: string; sha: string }
   | { op: 'replace_shas'; id: string; shas: string[] }
+  | { op: 'mockup'; id: string; paths: string[] }
 
 export function applyRoadmapOps(r: Roadmap, ops: RoadmapOp[], now = Date.now()): Roadmap {
   const ms = r.milestones.map((m) => ({ ...m }))
@@ -97,6 +98,11 @@ export function applyRoadmapOps(r: Roadmap, ops: RoadmapOp[], now = Date.now()):
         if (o.fields.description !== undefined && o.fields.description !== m.description && m.mockup_paths.length) m.mockup_stale = true
         Object.assign(m, Object.fromEntries(Object.entries(o.fields).filter(([, v]) => v !== undefined)))
         stamp(m)
+        break
+      }
+      case 'mockup': {
+        const m = find(o.id)
+        if (m) { m.mockup_paths = o.paths; m.mockup_stale = false; stamp(m) }
         break
       }
       case 'delete': {

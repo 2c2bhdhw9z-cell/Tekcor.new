@@ -64,10 +64,19 @@ public struct GitHubAPI: Sendable {
         self.token = token; self.transport = transport
     }
 
-    func request(_ method: String, _ path: String, body: Any? = nil) async throws -> HTTPResponse {
+    /// A file's raw bytes (works past the 1 MB limit of the JSON contents API), nil when it isn't there.
+    public func getRaw(owner: String, repo: String, path: String, ref: String? = nil) async throws -> Data? {
+        var p = "/repos/\(owner)/\(repo)/contents/\(path)"
+        if let ref, !ref.isEmpty { p += "?ref=\(ref.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) ?? ref)" }
+        let r = try await request("GET", p, accept: "application/vnd.github.raw")
+        guard r.status == 200 else { return nil }
+        return r.body
+    }
+
+    func request(_ method: String, _ path: String, body: Any? = nil, accept: String = "application/vnd.github+json") async throws -> HTTPResponse {
         var req = URLRequest(url: URL(string: base.absoluteString + path)!)
         req.httpMethod = method
-        req.setValue("application/vnd.github+json", forHTTPHeaderField: "Accept")
+        req.setValue(accept, forHTTPHeaderField: "Accept")
         req.setValue("2022-11-28", forHTTPHeaderField: "X-GitHub-Api-Version")
         req.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
         req.setValue("tekcor-ios", forHTTPHeaderField: "User-Agent")

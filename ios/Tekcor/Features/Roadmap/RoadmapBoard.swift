@@ -133,7 +133,11 @@ struct RoadmapBoard: View {
                     withAnimation(.snappy) { _ = expanded.insert(m.id) }
                 }
                 if m.mockupStale {
-                    Label("Picture out of date", systemImage: "photo.badge.exclamationmark").font(.system(size: 11)).foregroundStyle(.orange)
+                    Button { Task { await model.redrawPicture(project.slug, m) } } label: {
+                        Label("Picture out of date · Redraw", systemImage: "arrow.clockwise").font(.system(size: 11, weight: .semibold))
+                    }
+                    .buttonStyle(.plain).foregroundStyle(.orange)
+                    .accessibilityLabel("Redraw the picture for \(m.title)")
                 }
                 HStack {
                     if m.status == .done && m.branch != "main" {
@@ -471,6 +475,25 @@ private struct EditorWell: ViewModifier {
 }
 
 /// A milestone picture from the project's repository.
+extension MockupImage {
+    /// The screenshot run's stand-in for a drawn card picture.
+    static func demoPicture() -> UIImage {
+        let size = CGSize(width: 300, height: 620)
+        return UIGraphicsImageRenderer(size: size).image { ctx in
+            UIColor(white: 0.08, alpha: 1).setFill(); ctx.fill(CGRect(origin: .zero, size: size))
+            ("Scores" as NSString).draw(at: CGPoint(x: 22, y: 50), withAttributes: [.font: UIFont.boldSystemFont(ofSize: 30), .foregroundColor: UIColor.white])
+            for i in 0..<5 {
+                UIColor(white: 0.18, alpha: 1).setFill()
+                UIBezierPath(roundedRect: CGRect(x: 18, y: 110 + CGFloat(i) * 92, width: 264, height: 76), cornerRadius: 16).fill()
+                (["Lions 3 – 1 Hawks", "Owls 2 – 2 Foxes", "Bears 0 – 4 Lions", "Hawks 1 – 0 Owls", "Foxes 5 – 3 Bears"][i] as NSString)
+                    .draw(at: CGPoint(x: 34, y: 136 + CGFloat(i) * 92), withAttributes: [.font: UIFont.systemFont(ofSize: 17, weight: .semibold), .foregroundColor: UIColor.white])
+            }
+            UIColor(red: 0.72, green: 0.82, blue: 0.51, alpha: 1).setFill()
+            UIBezierPath(ovalIn: CGRect(x: 226, y: 556, width: 50, height: 50)).fill()
+        }
+    }
+}
+
 struct MockupImage: View {
     let project: Project
     let path: String
@@ -484,9 +507,12 @@ struct MockupImage: View {
         }
         .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
         .task(id: path) {
-            guard !model.demo, let api = model.api, let owner = model.user?.login,
-                  let f = try? await api.getFile(owner: owner, repo: project.repo, path: path, ref: project.branch) else { return }
-            image = UIImage(data: f.content)
+            if model.demo { image = Self.demoPicture(); return }
+            guard let api = model.api, let owner = model.user?.login else { return }
+            // Card pictures the AI drew live in tekcor-data; older ones in the project itself.
+            let inData = path.hasPrefix("projects/")
+            if let d = try? await api.getRaw(owner: owner, repo: inData ? TekcorDataRepo.name : project.repo, path: path,
+                                             ref: inData ? nil : project.branch) { image = UIImage(data: d) }
         }
     }
 }

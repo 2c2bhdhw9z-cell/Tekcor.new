@@ -41,7 +41,8 @@ extension AppModel {
         roadmaps["club-scores"] = Roadmap(milestones: [
             Milestone(position: 0, title: "Scoreboard home screen",
                       description: "A home screen listing this season's matches with the score of each. Tapping a match opens its details. Done when the list shows real saved matches, not placeholder rows.",
-                      glyphWords: "trophy cup", iconName: "trophy", status: .done, doneBy: .system, commitShas: ["a1b2c3d"]),
+                      glyphWords: "trophy cup", iconName: "trophy", status: .done, doneBy: .system,
+                      mockupBrief: "Scoreboard", mockupPaths: ["projects/club-scores/pictures/demo.png"], commitShas: ["a1b2c3d"]),
             Milestone(position: 1, title: "Add a match",
                       description: "A + button opens a form for the two teams, the date and the final score. Saving adds it to the list at once. Done when a saved match is still there after reopening the app.",
                       glyphWords: "plus sign", iconName: "plus.circle", status: .done, doneBy: .system, commitShas: ["d4e5f6a"]),

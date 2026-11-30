@@ -4,6 +4,7 @@ import { createServer, VERSION, type SecretStore } from './server.js'
 import { createApp } from './app.js'
 import { E2BPreviewHost } from './previewHost.js'
 import { keepTrustFresh } from './trust.js'
+import { oneProviderDrawer } from './features/pictures.js'
 
 keepTrustFresh()
 
@@ -28,6 +29,7 @@ const app = createApp({
   root: home,
   previews: new E2BPreviewHost(path.join(path.dirname(home), '.tekcor-previews.json')),
   builtinSkillsDir: '/opt/tekcor/skills',
+  drawPicture: oneProviderDrawer(),
   readCanvasFile: async (owner, repo, assetRef) => {
     if (!/^\d+$/.test(assetRef)) return undefined
     const r = await fetch(`https://api.github.com/repos/${owner}/${repo}/releases/assets/${assetRef}`, { headers: { accept: 'application/octet-stream', authorization: 'Bearer injected-by-e2b-egress-proxy' } })
