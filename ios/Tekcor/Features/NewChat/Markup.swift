@@ -19,11 +19,11 @@ struct MarkupSheet: View {
                     PencilCanvas(canvas: canvas).frame(width: fit.width, height: fit.height)
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
-                .onAppear {
-                    canvasSize = fit
-                    if LaunchOptions.screen == "workspace-markup", canvas.drawing.strokes.isEmpty { canvas.drawing = demoCircle(in: fit) }
+                .onChange(of: geo.size, initial: true) { _, s in
+                    let f = fitted(image.size, in: s)
+                    canvasSize = f
+                    if LaunchOptions.screen == "workspace-markup", f.width > 0, canvas.drawing.strokes.isEmpty { canvas.drawing = demoCircle(in: f) }
                 }
-                .onChange(of: geo.size) { _, s in canvasSize = fitted(image.size, in: s) }
             }
             .navigationTitle("Mark up")
             .navigationBarTitleDisplayMode(.inline)
