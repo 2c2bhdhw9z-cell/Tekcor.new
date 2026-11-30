@@ -201,13 +201,12 @@ struct SettingsSheet: View {
     private var divider: some View { Rectangle().fill(Color.primary.opacity(0.07)).frame(height: 1) }
 
     private func card<C: View>(@ViewBuilder _ c: () -> C) -> some View {
-        WithTK { t in
-            VStack(alignment: .leading, spacing: 10) { c() }
-                .padding(.horizontal, 18).padding(.vertical, 14)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .background(RoundedRectangle(cornerRadius: 22, style: .continuous).fill(t.raised))
-                .overlay(RoundedRectangle(cornerRadius: 22, style: .continuous).strokeBorder(t.hairline))
-        }
+        let t = TK(scheme: scheme, appearance: appearance)
+        return VStack(alignment: .leading, spacing: 10) { c() }
+            .padding(.horizontal, 18).padding(.vertical, 14)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(RoundedRectangle(cornerRadius: 22, style: .continuous).fill(t.raised))
+            .overlay(RoundedRectangle(cornerRadius: 22, style: .continuous).strokeBorder(t.hairline))
     }
 
     private func foot(_ s: String) -> some View {
