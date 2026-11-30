@@ -49,6 +49,21 @@ jobs:
           brew install xcodegen
           xcodegen generate
 
+      - name: Keep the generated project in the repository
+        working-directory: ios
+        run: |
+          # So tekcor can be built and run from the app itself, which needs a project file
+          # in the repo. project.yml stays the source of truth; this only mirrors it.
+          git add -f Tekcor.xcodeproj TekcorInfo.plist
+          if git diff --cached --quiet; then
+            echo "The project in the repository is already up to date."
+            exit 0
+          fi
+          git -c user.name="tekcor builder" \
+              -c user.email="builder@users.noreply.github.com" \
+              commit -m "Mirror the generated Xcode project so the app can build itself [skip ci]"
+          git push origin "HEAD:refs/heads/${GITHUB_REF_NAME}"
+
       - name: Archive without signing
         working-directory: ios
         run: |

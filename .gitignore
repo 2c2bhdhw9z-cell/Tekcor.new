@@ -1,10 +1,8 @@
 .DS_Store
 
-# XcodeGen writes the project and the Info.plist; both are generated in CI and locally.
-ios/Tekcor.xcodeproj/
-ios/TekcorInfo.plist
-
-# Build output and test bundles
+# XcodeGen is the source of truth for the project: ios/project.yml. The generated
+# Tekcor.xcodeproj and TekcorInfo.plist are committed anyway, by CI, because the app's own
+# Run button and the Mac build need a project in the repository.
 ios/build/
 ios/*.xcresult
 ios/DerivedData/
