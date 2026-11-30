@@ -1,0 +1,326 @@
+import Foundation
+import SwiftUI
+import SwiftData
+import TekcorCore
+
+/// A tiny local cache (SwiftData) so the app opens instantly and works offline for reading.
+@Model
+final class CacheEntry {
+    @Attribute(.unique) var key: String
+    var data: Data
+    var updatedAt: Date
+    init(key: String, data: Data) { self.key = key; self.data = data; self.updatedAt = Date() }
+}
+
+struct PendingUndo: Identifiable {
+    let id = UUID()
+    var text: String
+    var undo: () -> Void
+}
+
+@MainActor
+@Observable
+final class AppModel {
+    enum Phase: Equatable { case loading, signIn, keys, cap, limits, ready }
+
+    var phase: Phase = .loading
+    let demo: Bool
+    let appearance: Appearance
+    var user: GitHubUser?
+    var token: GitHubToken?
+    var welcomeBack = false
+    var settings = Settings()
+    var projects = ProjectsIndex()
+    var roadmaps: [String: Roadmap] = [:]
+    var threads: [String: [ChatMessage]] = [:]
+    var spentThisMonth: Double = 0
+    var problem: FriendlyError?
+    var pendingUndo: PendingUndo?
+    var tokenPermissions: TokenPermissions?
+    var busy = false
+
+    private var clientIdStorage: String = ""
+    var githubClientId: String {
+        get { clientIdStorage }
+        set { clientIdStorage = newValue; UserDefaults.standard.set(newValue, forKey: "github.clientId") }
+    }
+
+    private var modelContext: ModelContext?
+
+    init(demo: Bool, appearance: Appearance) {
+        self.demo = demo
+        self.appearance = appearance
+        self.clientIdStorage = UserDefaults.standard.string(forKey: "github.clientId") ?? ""
+        if let t = ThemeChoice(rawValue: UserDefaults.standard.string(forKey: "theme") ?? "") { appearance.theme = t }
+        if let a = RGB(hex: UserDefaults.standard.string(forKey: "accent") ?? "") { appearance.accent = a }
+    }
+
+    func attach(_ context: ModelContext) { modelContext = context }
+
+    // MARK: Services
+
+    var api: GitHubAPI? { token.map { GitHubAPI(token: $0.accessToken) } }
+    var dataRepo: TekcorDataRepo? {
+        guard let api, let login = user?.login else { return nil }
+        return TekcorDataRepo(api: api, owner: login)
+    }
+
+    // MARK: Start-up
+
+    func start() async {
+        if demo { loadDemo(); return }
+        loadCache()
+        guard let raw = Keychain.get(.githubToken), let t = try? JSONCoding.decoder.decode(GitHubToken.self, from: Data(raw.utf8)) else {
+            phase = .signIn
+            return
+        }
+        token = t
+        await refreshTokenIfNeeded()
+        await afterSignIn()
+    }
+
+    func refreshTokenIfNeeded() async {
+        guard let t = token, t.needsRefresh(), !githubClientId.isEmpty else { return }
+        do {
+            let fresh = try await GitHubDeviceFlow(clientId: githubClientId).refresh(t)
+            storeToken(fresh)
+        } catch {
+            problem = error as? FriendlyError
+        }
+    }
+
+    func storeToken(_ t: GitHubToken) {
+        token = t
+        if let d = try? JSONCoding.encoder.encode(t) { Keychain.set(String(decoding: d, as: UTF8.self), for: .githubToken) }
+    }
+
+    func signedIn(with t: GitHubToken) async {
+        storeToken(t)
+        await afterSignIn()
+    }
+
+    private func afterSignIn() async {
+        guard let api else { phase = .signIn; return }
+        busy = true
+        defer { busy = false }
+        do {
+            user = try await api.user()
+            tokenPermissions = try? await api.permissions(kind: token?.kind ?? "app")
+            let result = try await dataRepo!.bootstrap()
+            welcomeBack = (result == .welcomeBack) && !Keychain.has(.oneproviderKey)
+            settings = try await dataRepo!.settings()
+            projects = try await dataRepo!.projects()
+            applySettingsAppearance()
+            saveCache()
+            decidePhase()
+        } catch {
+            show(error)
+            // Still let a signed-in owner in if we have a cached copy.
+            if user == nil { phase = .signIn } else { decidePhase() }
+        }
+    }
+
+    func decidePhase() {
+        if token == nil { phase = .signIn }
+        else if !Keychain.has(.oneproviderKey) || !Keychain.has(.e2bKeysProjectKey) { phase = .keys }
+        else if settings.monthlyCapUsd == nil { phase = .cap }
+        else if !settings.sourceLimitsConfirmed { phase = .limits }
+        else { phase = .ready }
+    }
+
+    func signOut() {
+        Keychain.set(nil, for: .githubToken)
+        token = nil
+        user = nil
+        projects = ProjectsIndex()
+        phase = .signIn
+    }
+
+    // MARK: Settings
+
+    func saveKeys(oneprovider: String?, e2bKeys: String?, e2bSandboxes: String?) {
+        if let oneprovider, !oneprovider.isEmpty { Keychain.set(oneprovider.trimmingCharacters(in: .whitespacesAndNewlines), for: .oneproviderKey) }
+        if let e2bKeys, !e2bKeys.isEmpty { Keychain.set(e2bKeys.trimmingCharacters(in: .whitespacesAndNewlines), for: .e2bKeysProjectKey) }
+        if let e2bSandboxes, !e2bSandboxes.isEmpty { Keychain.set(e2bSandboxes.trimmingCharacters(in: .whitespacesAndNewlines), for: .e2bSandboxesProjectKey) }
+        welcomeBack = false
+        decidePhase()
+    }
+
+    func updateSettings(_ message: String, _ change: @escaping (inout Settings) -> Void) async {
+        change(&settings)
+        saveCache()
+        guard !demo, let repo = dataRepo else { decidePhase(); return }
+        do {
+            settings = try await repo.updateSettings(message, change)
+        } catch { show(error) }
+        decidePhase()
+    }
+
+    func setTheme(_ t: ThemeChoice) {
+        appearance.theme = t
+        UserDefaults.standard.set(t.rawValue, forKey: "theme")
+        Task { await updateSettings("tekcor: theme") { $0.theme = t } }
+    }
+
+    func setAccent(_ c: RGB) {
+        appearance.accent = c
+        UserDefaults.standard.set(c.hex, forKey: "accent")
+        accentSaveTask?.cancel()
+        accentSaveTask = Task {
+            try? await Task.sleep(for: .seconds(1.5))
+            guard !Task.isCancelled else { return }
+            await updateSettings("tekcor: colour") { $0.accentHex = c.hex }
+        }
+    }
+    private var accentSaveTask: Task<Void, Never>?
+
+    private func applySettingsAppearance() {
+        appearance.theme = settings.theme
+        if let a = RGB(hex: settings.accentHex) { appearance.accent = a }
+        UserDefaults.standard.set(settings.theme.rawValue, forKey: "theme")
+        UserDefaults.standard.set(settings.accentHex, forKey: "accent")
+    }
+
+    // MARK: Projects
+
+    func createProject(name: String, mode: BuildMode, firstMessage: String?) async -> Project? {
+        let clean = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !clean.isEmpty else { return nil }
+        busy = true
+        defer { busy = false }
+        if demo {
+            var p = Project(slug: Slug.make(clean), name: clean, repo: Slug.repoName(for: Slug.make(clean)))
+            p.mode = mode
+            projects.projects.append(p)
+            if let firstMessage { addLocalMessage(firstMessage, to: p.slug) }
+            return p
+        }
+        guard let repo = dataRepo else { return nil }
+        do {
+            var p = try await repo.createProject(name: clean)
+            if mode != p.mode {
+                p.mode = mode
+                let slug = p.slug
+                projects = try await repo.updateProjects("tekcor: mode for \(slug)") { idx in
+                    if let i = idx.projects.firstIndex(where: { $0.slug == slug }) { idx.projects[i].mode = mode }
+                }
+            } else {
+                projects = try await repo.projects()
+            }
+            if let firstMessage { addLocalMessage(firstMessage, to: p.slug) }
+            saveCache()
+            return p
+        } catch {
+            show(error)
+            return nil
+        }
+    }
+
+    private func mutateProject(_ slug: String, _ message: String, _ change: @escaping (inout Project) -> Void) {
+        if let i = projects.projects.firstIndex(where: { $0.slug == slug }) {
+            change(&projects.projects[i])
+            projects.projects[i].updatedAt = Date()
+        }
+        saveCache()
+        guard !demo, let repo = dataRepo else { return }
+        Task {
+            do {
+                projects = try await repo.updateProjects(message) { idx in
+                    if let i = idx.projects.firstIndex(where: { $0.slug == slug }) {
+                        change(&idx.projects[i])
+                        idx.projects[i].updatedAt = Date()
+                    }
+                }
+                saveCache()
+            } catch { show(error) }
+        }
+    }
+
+    func togglePin(_ p: Project) { mutateProject(p.slug, "tekcor: pin \(p.slug)") { $0.pinned.toggle() } }
+
+    func rename(_ p: Project, to name: String) {
+        let n = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !n.isEmpty else { return }
+        mutateProject(p.slug, "tekcor: rename \(p.slug)") { $0.name = n }
+    }
+
+    func setMode(_ p: Project, _ m: BuildMode) { mutateProject(p.slug, "tekcor: mode \(p.slug)") { $0.mode = m } }
+
+    /// Delete = hide now, archive the repo after the 5-second Undo window (rule 50: archive, never a real delete).
+    func delete(_ p: Project) {
+        mutateProject(p.slug, "tekcor: remove \(p.slug)") { $0.archived = true }
+        var cancelled = false
+        pendingUndo = PendingUndo(text: "“\(p.name)” removed") { [weak self] in
+            cancelled = true
+            self?.mutateProject(p.slug, "tekcor: restore \(p.slug)") { $0.archived = false }
+            self?.pendingUndo = nil
+        }
+        let undoId = pendingUndo?.id
+        Task { [weak self] in
+            try? await Task.sleep(for: .seconds(5))
+            guard let self else { return }
+            if self.pendingUndo?.id == undoId { self.pendingUndo = nil }
+            guard !cancelled, !self.demo, let api = self.api, let login = self.user?.login else { return }
+            try? await api.setArchived(owner: login, name: p.repo, true)
+        }
+    }
+
+    // MARK: Chat (local until the build computer is connected)
+
+    func addLocalMessage(_ text: String, to slug: String) {
+        var list = threads[slug] ?? []
+        list.append(ChatMessage(threadId: slug, parentId: list.last?.id, role: .owner, provenance: .owner,
+                                text: SecretScrubber.scrub(text)))
+        threads[slug] = list
+    }
+
+    // MARK: Roadmap
+
+    func roadmap(for slug: String) -> Roadmap { roadmaps[slug] ?? Roadmap() }
+
+    func loadRoadmap(_ slug: String) async {
+        guard !demo, let repo = dataRepo else { return }
+        if let r = try? await repo.roadmap(slug) { roadmaps[slug] = r }
+    }
+
+    func updateRoadmap(_ slug: String, _ message: String, _ change: @escaping (inout Roadmap) -> Void) {
+        var r = roadmaps[slug] ?? Roadmap()
+        change(&r)
+        roadmaps[slug] = r
+        guard !demo, let repo = dataRepo else { return }
+        Task {
+            do { roadmaps[slug] = try await repo.updateRoadmap(slug, message, change) } catch { show(error) }
+        }
+    }
+
+    // MARK: Problems
+
+    func show(_ error: Error) {
+        if let f = error as? FriendlyError { problem = f }
+        else { problem = FriendlyError("Something went wrong.", detail: "\(error)") }
+    }
+
+    // MARK: Cache
+
+    private func saveCache() {
+        guard let ctx = modelContext, !demo else { return }
+        func put(_ key: String, _ data: Data?) {
+            guard let data else { return }
+            let fetch = FetchDescriptor<CacheEntry>(predicate: #Predicate { $0.key == key })
+            if let e = try? ctx.fetch(fetch).first { e.data = data; e.updatedAt = Date() }
+            else { ctx.insert(CacheEntry(key: key, data: data)) }
+        }
+        put("settings", try? JSONCoding.encoder.encode(settings))
+        put("projects", try? JSONCoding.encoder.encode(projects))
+        try? ctx.save()
+    }
+
+    private func loadCache() {
+        guard let ctx = modelContext else { return }
+        let all = (try? ctx.fetch(FetchDescriptor<CacheEntry>())) ?? []
+        for e in all {
+            if e.key == "settings", let s = try? JSONCoding.decoder.decode(Settings.self, from: e.data) { settings = s }
+            if e.key == "projects", let p = try? JSONCoding.decoder.decode(ProjectsIndex.self, from: e.data) { projects = p }
+        }
+    }
+}

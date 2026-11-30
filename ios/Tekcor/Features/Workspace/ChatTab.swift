@@ -1,0 +1,144 @@
+import SwiftUI
+import TekcorCore
+
+struct ChatTab: View {
+    let project: Project
+    @Binding var openMilestoneId: String?
+    @Binding var showRoadmap: Bool
+    @Environment(AppModel.self) private var model
+    @Environment(Appearance.self) private var appearance
+    @State private var draft = ""
+    @State private var mode: BuildMode = .guided
+
+    var body: some View {
+        let milestone = model.roadmap(for: project.slug).milestones.first { $0.id == openMilestoneId }
+        VStack(spacing: 0) {
+            if let milestone {
+                HStack(spacing: 8) {
+                    Text("ROADMAP MILESTONE").font(.caption2.weight(.bold)).kerning(0.8).foregroundStyle(appearance.accentColor)
+                    Text(milestone.title).font(.caption.weight(.semibold)).lineLimit(1)
+                    Spacer()
+                    Button { openMilestoneId = nil } label: { Image(systemName: "xmark.circle.fill").foregroundStyle(.secondary) }
+                        .frame(minWidth: 44, minHeight: 32)
+                }
+                .padding(.horizontal, 16).padding(.vertical, 6)
+                .background(appearance.accentColor.opacity(0.10))
+            }
+            ScrollView {
+                LazyVStack(alignment: .leading, spacing: 12) {
+                    let msgs = model.threads[project.slug] ?? []
+                    if msgs.isEmpty {
+                        Text("Describe what you want, and tekcor plans and builds it here.")
+                            .font(.subheadline).foregroundStyle(.secondary).padding(.top, 40).frame(maxWidth: .infinity)
+                    }
+                    ForEach(msgs) { MessageRow(message: $0) }
+                    let count = model.roadmap(for: project.slug).milestones.count
+                    if count > 0 {
+                        RoadmapEventRow(text: "\(count) milestones on the", link: "roadmap") { showRoadmap = true }
+                    }
+                    if !buildComputerReady {
+                        Label("AI replies start once your build computer is set up. That's the next build step of tekcor.",
+                              systemImage: "cpu")
+                            .font(.footnote).foregroundStyle(.secondary)
+                            .padding(12)
+                            .background(Color(uiColor: .secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 14))
+                    }
+                }
+                .padding(16)
+            }
+            .defaultScrollAnchor(.bottom)
+            if let milestone {
+                Text(milestone.description)
+                    .font(.footnote).lineLimit(2)
+                    .padding(.horizontal, 14).padding(.vertical, 8)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .foregroundStyle(appearance.onAccent)
+                    .background(appearance.accentColor.opacity(0.9), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+                    .padding(.horizontal, 12)
+            }
+            ChatBar(draft: $draft, mode: $mode, canSend: buildComputerReady) {
+                model.addLocalMessage(draft, to: project.slug)
+                draft = ""
+            }
+        }
+        .onAppear { mode = project.mode }
+    }
+
+    private var buildComputerReady: Bool { false }
+}
+
+struct MessageRow: View {
+    let message: ChatMessage
+    @Environment(Appearance.self) private var appearance
+
+    var body: some View {
+        HStack {
+            if message.role == .owner { Spacer(minLength: 40) }
+            Text(message.text)
+                .font(.body)
+                .padding(.horizontal, 14).padding(.vertical, 10)
+                .foregroundStyle(message.role == .owner ? appearance.onAccent : .primary)
+                .background(message.role == .owner ? appearance.accentColor : Color(uiColor: .secondarySystemGroupedBackground),
+                            in: RoundedRectangle(cornerRadius: 20, style: .continuous))
+                .textSelection(.enabled)
+            if message.role != .owner { Spacer(minLength: 40) }
+        }
+    }
+}
+
+/// UI-event rows ("5 milestones added to roadmap") are part of the screen, never the transcript (rule 26).
+struct RoadmapEventRow: View {
+    var text: String
+    var link: String
+    var open: () -> Void
+    @Environment(Appearance.self) private var appearance
+
+    var body: some View {
+        HStack(spacing: 4) {
+            Image(systemName: "map").font(.caption)
+            Text(text).font(.footnote)
+            Button(link, action: open).font(.footnote.weight(.semibold)).foregroundStyle(appearance.accentColor)
+        }
+        .foregroundStyle(.secondary)
+        .frame(maxWidth: .infinity)
+        .frame(minHeight: 32)
+    }
+}
+
+/// One rounded chat bar: attach, Quick/Guided switch, a mini fuel gauge, Send (Part 2, rule 2).
+struct ChatBar: View {
+    @Binding var draft: String
+    @Binding var mode: BuildMode
+    var canSend: Bool
+    var send: () -> Void
+    @Environment(AppModel.self) private var model
+    @Environment(Appearance.self) private var appearance
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            TextField("Ask for a change…", text: $draft, axis: .vertical)
+                .lineLimit(1...5)
+                .accessibilityIdentifier("chatField")
+            HStack(spacing: 10) {
+                ModePill(mode: $mode)
+                Spacer()
+                FuelGauge(spent: model.spentThisMonth, cap: model.settings.monthlyCapUsd, compact: true)
+                Button(action: send) {
+                    Image(systemName: "arrow.up").font(.system(size: 16, weight: .bold))
+                        .foregroundStyle(appearance.onAccent)
+                        .frame(width: 40, height: 40)
+                        .background(appearance.accentColor.opacity(sendEnabled ? 1 : 0.35), in: Circle())
+                }
+                .buttonStyle(.plain)
+                .disabled(!sendEnabled)
+                .accessibilityLabel("Send")
+            }
+        }
+        .padding(14)
+        .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 24, style: .continuous))
+        .padding(.horizontal, 12)
+        .padding(.bottom, 8)
+    }
+
+    private var sendEnabled: Bool { canSend && !draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
+}

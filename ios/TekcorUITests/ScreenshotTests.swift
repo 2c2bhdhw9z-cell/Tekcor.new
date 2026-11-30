@@ -1,0 +1,55 @@
+import XCTest
+
+/// Photographs every main screen in Light and Dark using demo data (rule 49).
+/// CI passes SCREENSHOT_DIR; the simulator can write straight to the Mac's disk.
+final class ScreenshotTests: XCTestCase {
+    let screens: [(name: String, args: [String])] = [
+        ("01-sign-in", ["-phase", "signIn"]),
+        ("02-keys", ["-phase", "keys"]),
+        ("03-cap", ["-phase", "cap"]),
+        ("04-hard-limits", ["-phase", "limits"]),
+        ("05-home", ["-screen", "home"]),
+        ("06-workspace-chat", ["-screen", "workspace"]),
+        ("07-milestone-chat", ["-screen", "workspace-milestone"]),
+        ("08-workspace-plan", ["-screen", "workspace-plan"]),
+        ("09-workspace-preview", ["-screen", "workspace-preview"]),
+        ("10-workspace-canvas", ["-screen", "workspace-canvas"]),
+        ("11-roadmap", ["-screen", "roadmap"]),
+        ("12-settings", ["-screen", "settings"]),
+        ("13-colour-picker", ["-screen", "settings-accent"]),
+    ]
+
+    override func setUp() { continueAfterFailure = true }
+
+    func testPhotographEveryScreen() throws {
+        let dir = ProcessInfo.processInfo.environment["SCREENSHOT_DIR"] ?? NSTemporaryDirectory() + "tekcor-shots"
+        try FileManager.default.createDirectory(atPath: dir, withIntermediateDirectories: true)
+        for mode in ["light", "dark"] {
+            for s in screens {
+                let app = XCUIApplication()
+                app.launchArguments = ["-demo", "-appearance", mode] + s.args
+                app.launch()
+                XCTAssertTrue(app.wait(for: .runningForeground, timeout: 20))
+                sleep(3)
+                let shot = XCUIScreen.main.screenshot()
+                let path = "\(dir)/\(s.name)-\(mode).png"
+                try shot.pngRepresentation.write(to: URL(fileURLWithPath: path))
+                let a = XCTAttachment(screenshot: shot)
+                a.name = "\(s.name)-\(mode)"
+                a.lifetime = .keepAlways
+                add(a)
+                app.terminate()
+            }
+        }
+    }
+
+    /// A real flow check: the cap screen refuses to continue without a number.
+    func testCapHasNoDefault() {
+        let app = XCUIApplication()
+        app.launchArguments = ["-demo", "-phase", "cap"]
+        app.launch()
+        let button = app.buttons["Set my cap"]
+        XCTAssertTrue(button.waitForExistence(timeout: 15))
+        XCTAssertFalse(button.isEnabled, "no AI runs until a cap is set, and there is no default")
+    }
+}

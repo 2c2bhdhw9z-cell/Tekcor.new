@@ -1,0 +1,234 @@
+import SwiftUI
+import TekcorCore
+
+struct SettingsView: View {
+    @Environment(AppModel.self) private var model
+    @Environment(Appearance.self) private var appearance
+    @State private var showAccent = LaunchOptions.screen == "settings-accent"
+    @State private var showKeys = false
+    @State private var capText = ""
+    @State private var confirmSignOut = false
+    private let profile = SigningProfile.load()
+
+    var body: some View {
+        NavigationStack {
+            Form {
+                Section("Appearance") {
+                    Picker("Theme", selection: Binding(get: { appearance.theme }, set: { model.setTheme($0) })) {
+                        ForEach(ThemeChoice.allCases, id: \.self) { Text($0.title).tag($0) }
+                    }
+                    Button { showAccent = true } label: {
+                        HStack {
+                            Text("Colour").foregroundStyle(.primary)
+                            Spacer()
+                            Circle().fill(appearance.accentColor).frame(width: 26, height: 26)
+                            Image(systemName: "chevron.right").font(.caption).foregroundStyle(.tertiary)
+                        }
+                        .frame(minHeight: 36)
+                    }
+                    .accessibilityIdentifier("colourRow")
+                }
+
+                Section {
+                    HStack {
+                        Text("Monthly cap")
+                        Spacer()
+                        Text("$").foregroundStyle(.secondary)
+                        TextField("50", text: $capText)
+                            .keyboardType(.decimalPad).multilineTextAlignment(.trailing).frame(width: 90)
+                            .onSubmit(saveCap)
+                    }
+                    HStack {
+                        Text("Spent this month")
+                        Spacer()
+                        Text(String(format: "$%.2f", model.spentThisMonth)).foregroundStyle(.secondary)
+                    }
+                    if let cap = Double(capText), cap != model.settings.monthlyCapUsd, cap > 0 {
+                        Button("Save new cap", action: saveCap).fontWeight(.semibold)
+                    }
+                } header: { Text("Spending") } footer: {
+                    Text("tekcor warns at 80% and stops all AI at 100%. Month runs in \(model.settings.timeZone).")
+                }
+
+                Section("Keys") {
+                    keyRow(.oneproviderKey)
+                    keyRow(.e2bKeysProjectKey)
+                    keyRow(.e2bSandboxesProjectKey)
+                    Button("Change keys") { showKeys = true }
+                }
+
+                Section {
+                    LabeledContent("Account", value: model.user?.login ?? "Not signed in")
+                    LabeledContent("Sign-in", value: model.token?.kind == "pat" ? "Pasted token" : "GitHub App")
+                    if let perms = model.tokenPermissions {
+                        if perms.canAdministerRepos {
+                            Label("This sign-in can administer repositories, so tekcor will never hand it to your build computer.",
+                                  systemImage: "exclamationmark.shield.fill")
+                                .font(.footnote).foregroundStyle(.orange)
+                        }
+                        DisclosureGroup("What it can do") {
+                            ForEach(perms.summary, id: \.self) { Text($0).font(.footnote.monospaced()) }
+                        }
+                    }
+                    Button("Sign out of GitHub", role: .destructive) { confirmSignOut = true }
+                } header: { Text("GitHub") }
+
+                Section {
+                    if let p = profile {
+                        LabeledContent("Profile", value: p.name)
+                        LabeledContent("Team", value: p.teamName)
+                        LabeledContent("App ID", value: p.appID + (p.isWildcard ? " (wildcard)" : ""))
+                        if let d = p.daysLeft() {
+                            LabeledContent("Certificate ends", value: "in \(d) days")
+                            if d <= 30 {
+                                Label("Get a new certificate, then do the Welcome back steps.", systemImage: "calendar.badge.exclamationmark")
+                                    .foregroundStyle(d <= 7 ? .red : .orange).font(.footnote)
+                            }
+                        }
+                        LabeledContent("Push notifications key", value: p.hasPush ? "Allowed" : "Not in this profile")
+                        DisclosureGroup("Granted entitlements") {
+                            ForEach(p.entitlements.keys.sorted(), id: \.self) { k in
+                                VStack(alignment: .leading) {
+                                    Text(k).font(.footnote.weight(.semibold))
+                                    Text(p.entitlements[k] ?? "").font(.caption.monospaced()).foregroundStyle(.secondary)
+                                }
+                            }
+                        }
+                    } else {
+                        Text("No signing profile found. That's normal in the simulator; on your iPhone it shows the profile your signing app used.")
+                            .font(.footnote).foregroundStyle(.secondary)
+                    }
+                } header: { Text("Signing") }
+
+                Section {
+                    Text("iOS decides how long the live banner lasts and when background check-ins happen, so “done” and “needs you” alerts can arrive late, especially in Low Power Mode.")
+                    Text("Don't swipe tekcor away while it builds. That ends the banner and the check-ins until you open it again. Your build keeps running on your build computer either way.")
+                        .fontWeight(.semibold)
+                } header: { Text("Notifications, honestly") }
+                    .font(.footnote)
+
+                Section {
+                    Text("1. On GitHub: Settings → Applications → Authorized GitHub Apps → revoke tekcor.")
+                    Text("2. In OneProvider's cabinet: delete your key.")
+                    Text("3. In E2B: rotate both keys and delete any paused build computers.")
+                } header: { Text("If you lose your phone") }
+                    .font(.footnote)
+
+                Section {
+                    LabeledContent("Version", value: "\(Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "?") (\(Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? "?"))")
+                }
+            }
+            .themedBackground()
+            .navigationTitle("Settings")
+            .onAppear { capText = model.settings.monthlyCapUsd.map { String(format: "%.0f", $0) } ?? "" }
+            .sheet(isPresented: $showAccent) { AccentPickerSheet() }
+            .sheet(isPresented: $showKeys) {
+                NavigationStack {
+                    ScrollView { KeysForm(buttonTitle: "Save keys") { showKeys = false }.padding(20) }
+                        .background(Color(uiColor: .systemGroupedBackground))
+                        .navigationTitle("Keys")
+                        .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Close") { showKeys = false } } }
+                }
+            }
+            .confirmationDialog("Sign out of GitHub on this phone?", isPresented: $confirmSignOut, titleVisibility: .visible) {
+                Button("Sign out", role: .destructive) { model.signOut() }
+            } message: {
+                Text("Your projects stay in your GitHub account. Your AI and E2B keys stay in the Keychain.")
+            }
+        }
+    }
+
+    private func keyRow(_ item: Keychain.Item) -> some View {
+        HStack {
+            Text(item.title)
+            Spacer()
+            if model.demo || Keychain.has(item) {
+                Label("Saved", systemImage: "lock.fill").labelStyle(.titleAndIcon).font(.footnote).foregroundStyle(.green)
+            } else {
+                Text("Not set").font(.footnote).foregroundStyle(.secondary)
+            }
+        }
+    }
+
+    private func saveCap() {
+        guard let v = Double(capText.replacingOccurrences(of: ",", with: ".")), v > 0 else { return }
+        Task { await model.updateSettings("tekcor: monthly cap") { $0.monthlyCapUsd = v } }
+    }
+}
+
+/// The colour picker, kept clean (Part 2): live preview, 8 circles with a tick, and Custom.
+struct AccentPickerSheet: View {
+    @Environment(AppModel.self) private var model
+    @Environment(Appearance.self) private var appearance
+    @Environment(\.dismiss) private var dismiss
+    @State private var custom: Color = .pink
+
+    var body: some View {
+        NavigationStack {
+            VStack(spacing: 28) {
+                preview
+                LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 14), count: 5), spacing: 18) {
+                    ForEach(Accent.presets, id: \.name) { preset in
+                        Button { model.setAccent(preset.color) } label: {
+                            ZStack {
+                                Circle().fill(Color(preset.color)).frame(width: 46, height: 46)
+                                if preset.color == appearance.accent {
+                                    Image(systemName: "checkmark").font(.system(size: 17, weight: .bold))
+                                        .foregroundStyle(Color(Accent.textColor(on: preset.color)))
+                                }
+                            }
+                            .frame(minWidth: 48, minHeight: 48)
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityLabel(preset.name)
+                    }
+                    ZStack {
+                        ColorPicker("Custom", selection: $custom, supportsOpacity: false)
+                            .labelsHidden()
+                            .scaleEffect(1.6)
+                            .frame(width: 46, height: 46)
+                        if !Accent.presets.contains(where: { $0.color == appearance.accent }) {
+                            Image(systemName: "checkmark").font(.system(size: 13, weight: .bold)).foregroundStyle(.white)
+                                .allowsHitTesting(false)
+                        }
+                    }
+                    .accessibilityLabel("Custom colour")
+                }
+                Text("Custom opens Apple's colour picker, so any colour works.").font(.footnote).foregroundStyle(.secondary)
+                Spacer()
+            }
+            .padding(24)
+            .navigationTitle("Colour")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } } }
+            .onAppear { custom = appearance.accentColor }
+            .onChange(of: custom) { _, c in model.setAccent(c.rgb) }
+        }
+        .presentationDetents([.large])
+    }
+
+    /// A roadmap card, "Read more" and the Send button in the chosen colour.
+    private var preview: some View {
+        HStack(alignment: .bottom, spacing: 14) {
+            VStack(alignment: .leading, spacing: 8) {
+                Image(systemName: "trophy").font(.system(size: 26, weight: .ultraLight)).foregroundStyle(.white)
+                Text("Scoreboard").font(.headline).foregroundStyle(.white)
+                Text("A home screen listing this season's matches…").font(.caption).foregroundStyle(.white.opacity(0.6)).lineLimit(2)
+                HStack {
+                    Text("Read more").font(.caption.weight(.semibold)).foregroundStyle(appearance.accentColor)
+                    Spacer()
+                    Image(systemName: "play.fill").font(.system(size: 13, weight: .bold)).foregroundStyle(appearance.accentColor)
+                        .frame(width: 34, height: 34).background(appearance.mutedAccent, in: Circle())
+                }
+            }
+            .padding(14)
+            .background(appearance.mutedAccent, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+            Image(systemName: "arrow.up").font(.system(size: 16, weight: .bold)).foregroundStyle(appearance.onAccent)
+                .frame(width: 44, height: 44).background(appearance.accentColor, in: Circle())
+                .accessibilityLabel("Send preview")
+        }
+        .padding(16)
+        .background(Color(RGB(hex: "#141416")!), in: RoundedRectangle(cornerRadius: 24, style: .continuous))
+        .animation(.smooth, value: appearance.accent)
+    }
+}

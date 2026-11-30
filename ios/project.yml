@@ -1,0 +1,73 @@
+name: Tekcor
+options:
+  bundleIdPrefix: com.tekcor
+  deploymentTarget:
+    iOS: "26.0"
+  createIntermediateGroups: true
+  generateEmptyDirectories: true
+settings:
+  base:
+    SWIFT_VERSION: "5.0"
+    MARKETING_VERSION: "0.1.0"
+    CURRENT_PROJECT_VERSION: "1"
+    DEVELOPMENT_TEAM: ""
+    CODE_SIGN_STYLE: Manual
+    ENABLE_USER_SCRIPT_SANDBOXING: YES
+packages:
+  TekcorCore:
+    path: TekcorCore
+targets:
+  Tekcor:
+    type: application
+    platform: iOS
+    sources:
+      - path: Tekcor
+    dependencies:
+      - package: TekcorCore
+    info:
+      path: Tekcor/Resources/Info.plist
+      properties:
+        CFBundleDisplayName: tekcor
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        UILaunchScreen:
+          UIColorName: LaunchBackground
+        UIApplicationSupportsIndirectInputEvents: true
+        UISupportedInterfaceOrientations: [UIInterfaceOrientationPortrait]
+        ITSAppUsesNonExemptEncryption: false
+        UIBackgroundModes: [fetch, processing]
+        BGTaskSchedulerPermittedIdentifiers:
+          - $(PRODUCT_BUNDLE_IDENTIFIER).build.*
+          - $(PRODUCT_BUNDLE_IDENTIFIER).refresh
+        NSPhotoLibraryUsageDescription: tekcor lets you attach screenshots and pictures you pick.
+        NSCameraUsageDescription: tekcor lets you take a photo to put on a project's Canvas.
+        NSFaceIDUsageDescription: tekcor asks for Face ID before approving a build step from the Lock Screen.
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.tekcor.app
+        PRODUCT_NAME: Tekcor
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+        TARGETED_DEVICE_FAMILY: "1"
+        SWIFT_STRICT_CONCURRENCY: minimal
+  TekcorUITests:
+    type: bundle.ui-testing
+    platform: iOS
+    sources:
+      - path: TekcorUITests
+    dependencies:
+      - target: Tekcor
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.tekcor.app.uitests
+        TEST_TARGET_NAME: Tekcor
+        GENERATE_INFOPLIST_FILE: YES
+schemes:
+  Tekcor:
+    build:
+      targets:
+        Tekcor: all
+        TekcorUITests: [test]
+    test:
+      targets:
+        - TekcorUITests
+      gatherCoverageData: false
