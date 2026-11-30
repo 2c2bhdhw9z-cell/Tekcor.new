@@ -83,7 +83,7 @@ struct GlassPill<Label: View>: View {
     var body: some View {
         Button(action: action) {
             label()
-                .font(.system(size: 16, weight: .semibold))
+                .tkFont(16, weight: .semibold)
                 .padding(.horizontal, 16)
                 .frame(minHeight: 44)
                 .contentShape(Capsule())
@@ -101,7 +101,7 @@ struct AccentPillStyle: ButtonStyle {
 
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
-            .font(.system(size: 16, weight: .semibold))
+            .tkFont(16, weight: .semibold)
             .padding(.horizontal, 20)
             .frame(minHeight: height)
             .foregroundStyle(appearance.onAccent)
@@ -135,7 +135,7 @@ struct TKCaps: View {
     var text: String
     init(_ text: String) { self.text = text }
     var body: some View {
-        Text(text.uppercased()).font(.system(size: 13, weight: .regular)).foregroundStyle(.secondary)
+        Text(text.uppercased()).tkFont(13, weight: .regular).foregroundStyle(.secondary)
             .padding(.leading, 4).padding(.top, 14)
             .frame(maxWidth: .infinity, alignment: .leading)
     }

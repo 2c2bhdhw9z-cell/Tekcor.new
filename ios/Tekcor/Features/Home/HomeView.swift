@@ -19,7 +19,7 @@ struct HomeView: View {
                 topBar.padding(.top, 8)
                 FuelHeader().padding(.top, 72)
                 Text(greeting)
-                    .font(.system(size: 32, weight: .semibold))
+                    .tkFont(32, weight: .semibold)
                     .foregroundStyle(t.text.opacity(0.88))
                     .lineLimit(2).minimumScaleFactor(0.8)
                     .padding(.top, 22).padding(.leading, 13)
@@ -27,7 +27,7 @@ struct HomeView: View {
                 if let warning = model.keyBalance?.warning() {
                     Button { settings = true } label: {
                         Label(warning, systemImage: "key.fill")
-                            .font(.system(size: 13)).foregroundStyle(.orange)
+                            .tkFont(13).foregroundStyle(.orange)
                             .multilineTextAlignment(.leading).fixedSize(horizontal: false, vertical: true)
                     }
                     .buttonStyle(.plain)
@@ -36,7 +36,7 @@ struct HomeView: View {
                 let list = model.projects.visible.filter(\.pinned) + model.projects.visible.filter { !$0.pinned }
                 if list.isEmpty {
                     Text("Tap New and describe an app. tekcor plans it, builds it and keeps it on your GitHub.")
-                        .font(.system(size: 15)).foregroundStyle(t.secondary)
+                        .tkFont(15).foregroundStyle(t.secondary)
                         .padding(.top, 14).padding(.leading, 13).padding(.trailing, 40)
                         .fixedSize(horizontal: false, vertical: true)
                 } else {
@@ -106,9 +106,9 @@ struct HomeView: View {
             } label: {
                 HStack(spacing: 12) {
                     ProjectBadge(name: p.name, size: 36)
-                    Text(p.name).font(.system(size: 16, weight: .semibold)).foregroundStyle(t.text)
-                    Image(systemName: "chevron.down").font(.system(size: 11, weight: .semibold)).foregroundStyle(t.tertiary)
-                    if p.pinned { Image(systemName: "pin.fill").font(.system(size: 11)).foregroundStyle(appearance.accentColor) }
+                    Text(p.name).tkFont(16, weight: .semibold).foregroundStyle(t.text)
+                    Image(systemName: "chevron.down").tkFont(11, weight: .semibold).foregroundStyle(t.tertiary)
+                    if p.pinned { Image(systemName: "pin.fill").tkFont(11).foregroundStyle(appearance.accentColor) }
                     Spacer()
                 }
                 .contentShape(Rectangle())
@@ -116,7 +116,7 @@ struct HomeView: View {
             .buttonStyle(.plain)
             .accessibilityLabel("\(p.name) project menu")
             Button { path.append(p) } label: {
-                Label("New chat", systemImage: "plus").font(.system(size: 15, weight: .medium))
+                Label("New chat", systemImage: "plus").tkFont(15, weight: .medium)
                     .foregroundStyle(appearance.accentText)
                     .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
                     .padding(.horizontal, 16)
@@ -126,9 +126,9 @@ struct HomeView: View {
             .buttonStyle(.plain)
             Button { path.append(p) } label: {
                 HStack {
-                    Text(lastLine(p)).font(.system(size: 15)).foregroundStyle(t.text).lineLimit(1)
+                    Text(lastLine(p)).tkFont(15).foregroundStyle(t.text).lineLimit(1)
                     Spacer(minLength: 12)
-                    Text(ago(p.updatedAt)).font(.system(size: 12)).foregroundStyle(t.tertiary)
+                    Text(ago(p.updatedAt)).tkFont(12).foregroundStyle(t.tertiary)
                 }
                 .frame(minHeight: 44).padding(.horizontal, 16)
                 .background(RoundedRectangle(cornerRadius: 16, style: .continuous).fill(t.surface))
@@ -182,9 +182,9 @@ struct FuelHeader: View {
         HStack(spacing: 12) {
             FuelArc(fraction: left, size: 56, lineWidth: 5, tint: tint, showsPercent: cap != nil)
             VStack(alignment: .leading, spacing: 2) {
-                Text("Fuel").font(.system(size: 13, weight: .semibold))
+                Text("Fuel").tkFont(13, weight: .semibold)
                 Text(cap.map { String(format: "$%.0f of $%.0f left", max(0, $0 - model.spentThisMonth), $0) } ?? "Set a monthly cap")
-                    .font(.system(size: 12)).foregroundStyle(.secondary).monospacedDigit()
+                    .tkFont(12).foregroundStyle(.secondary).monospacedDigit()
             }
         }
         .padding(.leading, 12)
@@ -264,18 +264,18 @@ struct ImportSheet: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 14) {
                 HStack {
-                    Text("Bring in a project").font(.system(size: 24, weight: .semibold))
+                    Text("Bring in a project").tkFont(24, weight: .semibold)
                     Spacer()
                     GlassCircle(systemName: "xmark", label: "Close") { dismiss() }
                 }
                 .padding(.bottom, 4)
-                Text("From a ZIP file or one of your GitHub repos.").font(.system(size: 15)).foregroundStyle(t.secondary)
+                Text("From a ZIP file or one of your GitHub repos.").tkFont(15).foregroundStyle(t.secondary)
                 Picker("From", selection: $source) { ForEach(Source.allCases, id: \.self) { Text($0.rawValue).tag($0) } }
                     .pickerStyle(.segmented)
                     .padding(.top, 6)
                 VStack(alignment: .leading, spacing: 0) {
                     TextField("Name (optional)", text: $name)
-                        .font(.system(size: 16)).padding(.horizontal, 16).frame(minHeight: 54)
+                        .tkFont(16).padding(.horizontal, 16).frame(minHeight: 54)
                     Rectangle().fill(t.hairline).frame(height: 1).padding(.leading, 16)
                     if source == .zip {
                         Button { picking = true } label: {
@@ -283,14 +283,14 @@ struct ImportSheet: View {
                                 Image(systemName: zip == nil ? "folder" : "doc.zipper").foregroundStyle(appearance.accentColor)
                                 Text(zip?.name ?? "Choose a ZIP").foregroundStyle(t.text)
                                 Spacer()
-                                Image(systemName: "chevron.right").font(.system(size: 12, weight: .semibold)).foregroundStyle(t.tertiary)
+                                Image(systemName: "chevron.right").tkFont(12, weight: .semibold).foregroundStyle(t.tertiary)
                             }
-                            .font(.system(size: 16)).padding(.horizontal, 16).frame(minHeight: 54).contentShape(Rectangle())
+                            .tkFont(16).padding(.horizontal, 16).frame(minHeight: 54).contentShape(Rectangle())
                         }
                         .buttonStyle(.plain)
                     } else {
                         TextField("github.com/you/repo", text: $url)
-                            .font(.system(size: 16))
+                            .tkFont(16)
                             .keyboardType(.URL).textInputAutocapitalization(.never).autocorrectionDisabled()
                             .padding(.horizontal, 16).frame(minHeight: 54)
                     }

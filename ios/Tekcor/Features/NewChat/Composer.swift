@@ -62,7 +62,7 @@ struct Composer: View {
                 .scrollIndicators(.hidden)
             }
             TextField(placeholder, text: $draft, axis: .vertical)
-                .font(.system(size: 16))
+                .tkFont(16)
                 .lineLimit(1...6)
                 .tint(appearance.accentColor)
                 .accessibilityIdentifier("chatField")
@@ -82,9 +82,9 @@ struct Composer: View {
                 Button { choosingModel = true } label: {
                     HStack(spacing: 4) {
                         Text(modelTitle).lineLimit(1)
-                        Image(systemName: "chevron.down").font(.system(size: 10, weight: .bold))
+                        Image(systemName: "chevron.down").tkFont(10, weight: .bold)
                     }
-                    .font(.system(size: 13, weight: .semibold)).foregroundStyle(t.text.opacity(0.8))
+                    .tkFont(13, weight: .semibold).foregroundStyle(t.text.opacity(0.8))
                     .padding(.horizontal, 12).frame(height: 34)
                     .background(Capsule().fill(t.text.opacity(0.08)))
                 }
@@ -96,7 +96,7 @@ struct Composer: View {
                     Button(action: onMemory) {
                         HStack(spacing: 5) {
                             ContextRing(fraction: memory, size: 14)
-                            Text("Memory \(Int((memory * 100).rounded()))%").font(.system(size: 12, weight: .medium))
+                            Text("Memory \(Int((memory * 100).rounded()))%").tkFont(12, weight: .medium)
                         }
                         .foregroundStyle(t.secondary)
                         .padding(.horizontal, 10).frame(height: 34)
@@ -208,12 +208,12 @@ struct ModelPickerSheet: View {
                             Button { choose(m.id) } label: {
                                 HStack {
                                     VStack(alignment: .leading, spacing: 2) {
-                                        Text(ModelName.pretty(m.id)).font(.system(size: 16)).foregroundStyle(t.text)
-                                        if let p = m.price { Text(priceLine(p)).font(.system(size: 12)).foregroundStyle(t.secondary) }
+                                        Text(ModelName.pretty(m.id)).tkFont(16).foregroundStyle(t.text)
+                                        if let p = m.price { Text(priceLine(p)).tkFont(12).foregroundStyle(t.secondary) }
                                     }
                                     Spacer()
                                     if m.id == model.settings.builderModel {
-                                        Image(systemName: "checkmark").font(.system(size: 15, weight: .bold)).foregroundStyle(appearance.accentColor)
+                                        Image(systemName: "checkmark").tkFont(15, weight: .bold).foregroundStyle(appearance.accentColor)
                                     }
                                 }
                                 .frame(minHeight: 40)

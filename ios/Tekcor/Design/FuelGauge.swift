@@ -32,7 +32,7 @@ struct FuelGauge: View {
                 Circle().trim(from: 0.15, to: 0.85).stroke(Color.secondary.opacity(0.25), style: StrokeStyle(lineWidth: 3, lineCap: .round))
                 Circle().trim(from: 0.15, to: 0.15 + 0.7 * (1 - fraction))
                     .stroke(tint, style: StrokeStyle(lineWidth: 3, lineCap: .round))
-                Image(systemName: "fuelpump.fill").font(.system(size: 9)).foregroundStyle(.secondary)
+                Image(systemName: "fuelpump.fill").tkFont(9).foregroundStyle(.secondary)
             }
             .rotationEffect(.degrees(90))
             .frame(width: 26, height: 26)

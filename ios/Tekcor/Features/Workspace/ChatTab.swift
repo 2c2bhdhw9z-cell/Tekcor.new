@@ -166,17 +166,17 @@ struct ContextPopover: View {
             HStack(spacing: 10) {
                 ContextRing(fraction: fraction, size: 28)
                 VStack(alignment: .leading, spacing: 2) {
-                    Text("Chat memory").font(.system(size: 15, weight: .semibold))
-                    Text("\(Int((fraction * 100).rounded()))% of this chat's memory used").font(.system(size: 12)).foregroundStyle(.secondary)
+                    Text("Chat memory").tkFont(15, weight: .semibold)
+                    Text("\(Int((fraction * 100).rounded()))% of this chat's memory used").tkFont(12).foregroundStyle(.secondary)
                 }
             }
             Text("Long chats fill up. Summing up keeps what matters and makes room.")
-                .font(.system(size: 12)).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                .tkFont(12).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
             Button(action: sumUp) { Text("Sum up now").frame(maxWidth: .infinity) }
                 .buttonStyle(AccentPillStyle(height: 40))
             if let continueChat {
                 Button(action: continueChat) {
-                    Text("Continue in a new chat").font(.system(size: 15, weight: .semibold)).frame(maxWidth: .infinity, minHeight: 40)
+                    Text("Continue in a new chat").tkFont(15, weight: .semibold).frame(maxWidth: .infinity, minHeight: 40)
                 }
                 .buttonStyle(.plain)
                 .background(Capsule().fill(Color.primary.opacity(0.08)))
@@ -208,14 +208,14 @@ struct MessageRow: View {
                 if message.role == .owner {
                     Spacer(minLength: 56)
                     Text(message.text)
-                        .font(.system(size: 16))
+                        .tkFont(16)
                         .padding(.horizontal, 16).padding(.vertical, 11)
                         .foregroundStyle(t.text)
                         .background(RoundedRectangle(cornerRadius: 22, style: .continuous).fill(t.raised))
                         .contextMenu { menu }
                 } else {
                     Text(Self.rich(message.text))
-                        .font(.system(size: 16)).lineSpacing(3)
+                        .tkFont(16).lineSpacing(3)
                         .foregroundStyle(t.text)
                         .contextMenu { menu }
                     Spacer(minLength: 24)
@@ -258,9 +258,9 @@ struct MessageRow: View {
             HStack(spacing: 6) {
                 Image(systemName: message.text.hasPrefix("Forked") ? "arrow.triangle.branch" : message.text.hasPrefix("Went back") ? "clock.arrow.circlepath" : "arrow.right.circle")
                 Text(message.text).multilineTextAlignment(.center)
-                if target != nil { Image(systemName: "chevron.right").font(.system(size: 10, weight: .semibold)) }
+                if target != nil { Image(systemName: "chevron.right").tkFont(10, weight: .semibold) }
             }
-            .font(.system(size: 13)).foregroundStyle(t.secondary)
+            .tkFont(13).foregroundStyle(t.secondary)
             .frame(maxWidth: .infinity)
         }
         .buttonStyle(.plain).disabled(target == nil)
@@ -279,13 +279,13 @@ struct MessageRow: View {
                     Text(head)
                     Spacer(minLength: 0)
                 }
-                .font(.system(size: 13, weight: .semibold)).foregroundStyle(t.secondary)
+                .tkFont(13, weight: .semibold).foregroundStyle(t.secondary)
             }
             .buttonStyle(.plain).disabled(from == nil)
             if !body.isEmpty {
-                Text(body).font(.system(size: 13)).foregroundStyle(t.text.opacity(0.8)).lineLimit(showSummary ? nil : 3)
+                Text(body).tkFont(13).foregroundStyle(t.text.opacity(0.8)).lineLimit(showSummary ? nil : 3)
                 Button(showSummary ? "Show less" : "Read the summary") { withAnimation(.snappy) { showSummary.toggle() } }
-                    .font(.system(size: 13, weight: .semibold)).foregroundStyle(appearance.accentText)
+                    .tkFont(13, weight: .semibold).foregroundStyle(appearance.accentText)
             }
         }
         .padding(14)
@@ -310,9 +310,9 @@ struct ChatSwitcher: View {
             }
         } label: {
             HStack(spacing: 6) {
-                if current?.isFork == true { Image(systemName: "arrow.triangle.branch").font(.system(size: 12, weight: .semibold)) }
-                Text(current?.title ?? "First chat").font(.system(size: 13, weight: .semibold)).lineLimit(1)
-                Image(systemName: "chevron.down").font(.system(size: 10, weight: .bold))
+                if current?.isFork == true { Image(systemName: "arrow.triangle.branch").tkFont(12, weight: .semibold) }
+                Text(current?.title ?? "First chat").tkFont(13, weight: .semibold).lineLimit(1)
+                Image(systemName: "chevron.down").tkFont(10, weight: .bold)
             }
             .foregroundStyle(.primary)
             .padding(.horizontal, 14).frame(height: 32)
@@ -335,9 +335,9 @@ struct RoadmapEventRow: View {
                 Image(systemName: "map.fill").foregroundStyle(appearance.accentColor)
                 Text(text).foregroundStyle(.secondary)
                 Text(link).fontWeight(.semibold).foregroundStyle(.primary)
-                Image(systemName: "chevron.right").font(.system(size: 11, weight: .semibold)).foregroundStyle(.tertiary)
+                Image(systemName: "chevron.right").tkFont(11, weight: .semibold).foregroundStyle(.tertiary)
             }
-            .font(.system(size: 14))
+            .tkFont(14)
             .padding(.horizontal, 16).frame(minHeight: 44)
             .glassEffect(.regular.interactive(), in: Capsule())
         }
@@ -399,29 +399,29 @@ struct BuildComputerCard: View {
             HStack(spacing: 12) {
                 ProgressView()
                 VStack(alignment: .leading, spacing: 2) {
-                    Text("Getting ready to build").font(.system(size: 15, weight: .semibold))
-                    Text(step.components(separatedBy: "\n").first ?? step).font(.system(size: 13)).foregroundStyle(.secondary)
+                    Text("Getting ready to build").tkFont(15, weight: .semibold)
+                    Text(step.components(separatedBy: "\n").first ?? step).tkFont(13).foregroundStyle(.secondary)
                 }
                 Spacer(minLength: 0)
             }
             .modifier(CardChrome())
         case .failed(let why):
             VStack(alignment: .leading, spacing: 12) {
-                Text("Couldn't get ready to build").font(.system(size: 15, weight: .semibold))
-                Text(plain(why)).font(.system(size: 14)).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                Text("Couldn't get ready to build").tkFont(15, weight: .semibold)
+                Text(plain(why)).tkFont(14).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
                 Button { Task { await model.retryBuildComputer() } } label: { Text("Try again").frame(maxWidth: .infinity) }
                     .buttonStyle(AccentPillStyle(height: 44))
                 DisclosureGroup("Details", isExpanded: $showDetails) {
-                    Text(bc.failureDetail ?? why).font(.system(size: 12, design: .monospaced)).foregroundStyle(.secondary)
+                    Text(bc.failureDetail ?? why).tkFont(12, design: .monospaced).foregroundStyle(.secondary)
                         .textSelection(.enabled).frame(maxWidth: .infinity, alignment: .leading).padding(.top, 6)
                 }
-                .font(.system(size: 13, weight: .medium)).tint(.secondary)
+                .tkFont(13, weight: .medium).tint(.secondary)
             }
             .modifier(CardChrome())
         case .ready:
             if alwaysShow {
                 HStack {
-                    Label("Ready to build", systemImage: "checkmark.circle.fill").foregroundStyle(TK.done).font(.system(size: 15, weight: .medium))
+                    Label("Ready to build", systemImage: "checkmark.circle.fill").foregroundStyle(TK.done).tkFont(15, weight: .medium)
                     Spacer()
                 }
                 .modifier(CardChrome())
@@ -430,11 +430,11 @@ struct BuildComputerCard: View {
             if alwaysShow {
                 VStack(alignment: .leading, spacing: 10) {
                     if let b = bc.blocker(for: model) {
-                        Text(b).font(.system(size: 14)).foregroundStyle(.secondary)
+                        Text(b).tkFont(14).foregroundStyle(.secondary)
                     } else {
-                        Text("Gets ready by itself when you send a message.").font(.system(size: 14)).foregroundStyle(.secondary)
+                        Text("Gets ready by itself when you send a message.").tkFont(14).foregroundStyle(.secondary)
                         Button("Get ready now") { Task { await model.retryBuildComputer() } }
-                            .font(.system(size: 15, weight: .semibold)).foregroundStyle(appearance.accentText)
+                            .tkFont(15, weight: .semibold).foregroundStyle(appearance.accentText)
                     }
                 }
                 .modifier(CardChrome())

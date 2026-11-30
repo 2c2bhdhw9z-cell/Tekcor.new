@@ -29,7 +29,7 @@ struct RoadmapBoard: View {
                         if model.buildComputer.runningJob[project.slug] != nil {
                             HStack(spacing: 10) {
                                 ProgressView().tint(.white)
-                                Text("Working on your roadmap…").font(.system(size: 14, weight: .medium)).foregroundStyle(.white.opacity(0.8))
+                                Text("Working on your roadmap…").tkFont(14, weight: .medium).foregroundStyle(.white.opacity(0.8))
                             }
                             .padding(.horizontal, 16).frame(minHeight: 44)
                             .background(Capsule().fill(Self.cardFill))
@@ -56,7 +56,7 @@ struct RoadmapBoard: View {
                         if cards.contains(where: { $0.status == .done && $0.specSlug != nil }) {
                             Button { Task { await model.startJob(project.slug, "/milestones/retest", [:]) } } label: {
                                 Label("Re-test finished milestones", systemImage: "arrow.clockwise.circle")
-                                    .font(.system(size: 14, weight: .medium))
+                                    .tkFont(14, weight: .medium)
                             }
                             .buttonStyle(.plain).foregroundStyle(.white.opacity(0.8))
                             .disabled(model.buildComputer.runningJob[project.slug] != nil)
@@ -139,7 +139,7 @@ struct RoadmapBoard: View {
             }
             VStack(alignment: .leading, spacing: 6) {
                 HStack(alignment: .top, spacing: 6) {
-                    Text(m.title).font(.system(size: 15, weight: .semibold)).foregroundStyle(.white)
+                    Text(m.title).tkFont(15, weight: .semibold).foregroundStyle(.white)
                         .lineLimit(2).fixedSize(horizontal: false, vertical: true)
                     Spacer(minLength: 4)
                     smallCircle("pencil", "Edit \(m.title)") { editing = m }
@@ -150,20 +150,20 @@ struct RoadmapBoard: View {
                 }
                 if m.brokenSinceDone {
                     Button { broken = m } label: {
-                        Label("A later change broke this", systemImage: "exclamationmark.triangle.fill").font(.system(size: 11, weight: .semibold))
+                        Label("A later change broke this", systemImage: "exclamationmark.triangle.fill").tkFont(11, weight: .semibold)
                     }
                     .buttonStyle(.plain).foregroundStyle(.orange)
                 }
                 if m.mockupStale {
                     Button { Task { await model.redrawPicture(project.slug, m) } } label: {
-                        Label("Picture out of date · Redraw", systemImage: "arrow.clockwise").font(.system(size: 11, weight: .semibold))
+                        Label("Picture out of date · Redraw", systemImage: "arrow.clockwise").tkFont(11, weight: .semibold)
                     }
                     .buttonStyle(.plain).foregroundStyle(.orange)
                     .accessibilityLabel("Redraw the picture for \(m.title)")
                 }
                 HStack {
                     if m.status == .done && m.branch != "main" {
-                        Text("done on \(m.branch)").font(.system(size: 11)).foregroundStyle(.white.opacity(0.5))
+                        Text("done on \(m.branch)").tkFont(11).foregroundStyle(.white.opacity(0.5))
                     }
                     Spacer()
                     statusButton(m)
@@ -192,8 +192,8 @@ struct RoadmapBoard: View {
         }
         .draggable(m.id) {
             HStack(spacing: 10) {
-                Image(systemName: UIImage(systemName: m.iconName) != nil ? m.iconName : "circle.dashed").font(.system(size: 22, weight: .light))
-                Text(m.title).font(.system(size: 15, weight: .semibold)).lineLimit(1)
+                Image(systemName: UIImage(systemName: m.iconName) != nil ? m.iconName : "circle.dashed").tkFont(22, weight: .light)
+                Text(m.title).tkFont(15, weight: .semibold).lineLimit(1)
             }
             .foregroundStyle(.white)
             .padding(.horizontal, 16).frame(height: 56)
@@ -348,17 +348,17 @@ struct ClampedText: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 4) {
             Text(text)
-                .font(.system(size: 12.5))
+                .tkFont(12.5)
                 .foregroundStyle(.white.opacity(0.55))
                 .lineSpacing(1.5)
                 .lineLimit(expanded ? nil : 3)
                 .background(GeometryReader { g in Color.clear.onAppear { clampedHeight = g.size.height }.onChange(of: g.size.height) { _, h in clampedHeight = h } })
                 .background(
-                    Text(text).font(.system(size: 12.5)).lineSpacing(1.5).fixedSize(horizontal: false, vertical: true).hidden()
+                    Text(text).tkFont(12.5).lineSpacing(1.5).fixedSize(horizontal: false, vertical: true).hidden()
                         .background(GeometryReader { g in Color.clear.onAppear { fullHeight = g.size.height }.onChange(of: g.size.height) { _, h in fullHeight = h } })
                 )
             if !expanded && fullHeight > clampedHeight + 1 {
-                Button("Read more", action: onMore).font(.system(size: 12.5, weight: .semibold)).foregroundStyle(accent)
+                Button("Read more", action: onMore).tkFont(12.5, weight: .semibold).foregroundStyle(accent)
                     .frame(minHeight: 28)
             }
         }
@@ -401,7 +401,7 @@ struct MilestoneEditor: View {
         let valid = !milestone.title.trimmingCharacters(in: .whitespaces).isEmpty
         VStack(spacing: 0) {
             ZStack {
-                Text(isNew ? "New Milestone" : "Milestone").font(.system(size: 17, weight: .semibold))
+                Text(isNew ? "New Milestone" : "Milestone").tkFont(17, weight: .semibold)
                 HStack {
                     GlassCircle(systemName: "xmark", accentGlyph: true, label: "Cancel") { dismiss() }
                     Spacer()
@@ -426,7 +426,7 @@ struct MilestoneEditor: View {
                     label("Icon").padding(.top, 10)
                     HStack(spacing: 10) {
                         Image(systemName: UIImage(systemName: milestone.iconName) != nil ? milestone.iconName : "circle.dashed")
-                            .font(.system(size: 22, weight: .light)).frame(width: 30)
+                            .tkFont(22, weight: .light).frame(width: 30)
                         TextField("e.g. trophy", text: Binding(
                             get: { milestone.iconName == "circle.dashed" ? "" : milestone.iconName.replacingOccurrences(of: ".", with: " ") },
                             set: { v in
@@ -438,7 +438,7 @@ struct MilestoneEditor: View {
                     }
                     .padding(.horizontal, 14).frame(minHeight: 48).modifier(EditorWell())
                     Text("One simple object, drawn as a line icon for this milestone.")
-                        .font(.system(size: 12)).foregroundStyle(.white.opacity(0.45)).padding(.horizontal, 4)
+                        .tkFont(12).foregroundStyle(.white.opacity(0.45)).padding(.horizontal, 4)
                     label("Description").padding(.top, 10)
                     TextField("", text: $milestone.description, axis: .vertical)
                         .focused($focus, equals: .description)
@@ -446,7 +446,7 @@ struct MilestoneEditor: View {
                         .padding(14).modifier(EditorWell())
                     if !isNew {
                         HStack {
-                            Text("Status").font(.system(size: 15))
+                            Text("Status").tkFont(15)
                             Spacer()
                             Menu {
                                 Picker("Status", selection: $milestone.status) {
@@ -457,9 +457,9 @@ struct MilestoneEditor: View {
                             } label: {
                                 HStack(spacing: 4) {
                                     Text(statusTitle)
-                                    Image(systemName: "chevron.up.chevron.down").font(.system(size: 10, weight: .semibold))
+                                    Image(systemName: "chevron.up.chevron.down").tkFont(10, weight: .semibold)
                                 }
-                                .font(.system(size: 15)).foregroundStyle(.white.opacity(0.6))
+                                .tkFont(15).foregroundStyle(.white.opacity(0.6))
                             }
                         }
                         .padding(.horizontal, 14).frame(minHeight: 52).modifier(EditorWell())
@@ -486,7 +486,7 @@ struct MilestoneEditor: View {
     }
 
     private func label(_ s: String) -> some View {
-        Text(s).font(.system(size: 13, weight: .semibold)).foregroundStyle(.white.opacity(0.5)).padding(.horizontal, 4)
+        Text(s).tkFont(13, weight: .semibold).foregroundStyle(.white.opacity(0.5)).padding(.horizontal, 4)
     }
 }
 

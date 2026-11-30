@@ -142,7 +142,7 @@ struct BottomBar: View {
             Spacer()
             Button(action: new) {
                 Label("New", systemImage: "square.and.pencil")
-                    .font(.system(size: 17, weight: .semibold))
+                    .tkFont(17, weight: .semibold)
                     .foregroundStyle(appearance.onAccent)
                     .padding(.horizontal, 22)
                     .frame(height: 60)
@@ -162,7 +162,7 @@ struct BottomBar: View {
             withAnimation(.snappy) { tab = t }
         } label: {
             VStack(spacing: 3) {
-                Image(systemName: icon).font(.system(size: 20, weight: .semibold))
+                Image(systemName: icon).tkFont(20, weight: .semibold)
                     .foregroundStyle(tab == t ? appearance.accentColor : Color.primary)
                 Text(title).font(.system(size: 11, weight: .semibold)).foregroundStyle(.primary)
             }

@@ -65,8 +65,8 @@ struct AddServiceSheet: View {
                     Section("\(serverName ?? draft.name) offers \(tools.count) tool\(tools.count == 1 ? "" : "s")") {
                         ForEach(tools) { t in
                             VStack(alignment: .leading, spacing: 2) {
-                                Text(t.label).font(.system(size: 15, weight: .medium))
-                                if !t.description.isEmpty { Text(t.description).font(.system(size: 12)).foregroundStyle(.secondary).lineLimit(2) }
+                                Text(t.label).tkFont(15, weight: .medium)
+                                if !t.description.isEmpty { Text(t.description).tkFont(12).foregroundStyle(.secondary).lineLimit(2) }
                             }
                         }
                     }
@@ -81,7 +81,7 @@ struct AddServiceSheet: View {
                     }
                 }
                 if let problem {
-                    Section { Label(problem, systemImage: "exclamationmark.triangle.fill").foregroundStyle(.orange).font(.system(size: 14)) }
+                    Section { Label(problem, systemImage: "exclamationmark.triangle.fill").foregroundStyle(.orange).tkFont(14) }
                 }
             }
             .navigationTitle(kind == .mcp ? "Connect a tool" : "Add a web service")
@@ -228,16 +228,16 @@ struct AddSkillSheet: View {
                 if let r = review {
                     Section("What's in it") {
                         VStack(alignment: .leading, spacing: 4) {
-                            Text(r.name).font(.system(size: 16, weight: .semibold))
-                            Text(r.description).font(.system(size: 13)).foregroundStyle(.secondary)
+                            Text(r.name).tkFont(16, weight: .semibold)
+                            Text(r.description).tkFont(13).foregroundStyle(.secondary)
                         }
-                        if r.hasScripts { Label("It includes scripts. They only run on your build computer.", systemImage: "terminal").font(.system(size: 13)) }
+                        if r.hasScripts { Label("It includes scripts. They only run on your build computer.", systemImage: "terminal").tkFont(13) }
                         if r.verdict == "cannot" {
-                            Label(r.reasons.first ?? "tekcor can't use this skill.", systemImage: "xmark.octagon.fill").foregroundStyle(.red).font(.system(size: 13))
+                            Label(r.reasons.first ?? "tekcor can't use this skill.", systemImage: "xmark.octagon.fill").foregroundStyle(.red).tkFont(13)
                         } else if r.verdict == "partly" {
-                            ForEach(r.reasons, id: \.self) { Label($0, systemImage: "exclamationmark.circle").foregroundStyle(.orange).font(.system(size: 13)) }
+                            ForEach(r.reasons, id: \.self) { Label($0, systemImage: "exclamationmark.circle").foregroundStyle(.orange).tkFont(13) }
                         }
-                        ForEach(r.warnings, id: \.self) { Label($0, systemImage: "exclamationmark.triangle.fill").foregroundStyle(.orange).font(.system(size: 13)) }
+                        ForEach(r.warnings, id: \.self) { Label($0, systemImage: "exclamationmark.triangle.fill").foregroundStyle(.orange).tkFont(13) }
                     }
                     Section("Add it to") {
                         Picker("Add it to", selection: $scope) {
@@ -248,7 +248,7 @@ struct AddSkillSheet: View {
                     }
                 }
                 if let problem {
-                    Section { Label(problem, systemImage: "exclamationmark.triangle.fill").foregroundStyle(.orange).font(.system(size: 14)) }
+                    Section { Label(problem, systemImage: "exclamationmark.triangle.fill").foregroundStyle(.orange).tkFont(14) }
                 }
             }
             .navigationTitle("Add a skill")

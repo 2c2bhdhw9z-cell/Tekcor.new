@@ -164,7 +164,7 @@ struct RulesSheet: View {
         NavigationStack {
             VStack(alignment: .leading, spacing: 10) {
                 Text("What tekcor should always do in this project, one per line. They go with every request, word for word.")
-                    .font(.system(size: 13)).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                    .tkFont(13).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
                 ZStack(alignment: .topLeading) {
                     TextEditor(text: $text).focused($focused).scrollContentBackground(.hidden)
                         .padding(8)
@@ -175,9 +175,9 @@ struct RulesSheet: View {
                     if loading { ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity) }
                 }
                 if text.count > 4000 {
-                    Text("Long Rules make every request slower and cost more (\(text.count) characters).").font(.system(size: 12)).foregroundStyle(.orange)
+                    Text("Long Rules make every request slower and cost more (\(text.count) characters).").tkFont(12).foregroundStyle(.orange)
                 }
-                if let problem { Text(problem).font(.system(size: 13)).foregroundStyle(.orange) }
+                if let problem { Text(problem).tkFont(13).foregroundStyle(.orange) }
             }
             .padding(16)
             .navigationTitle("Rules")

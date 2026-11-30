@@ -27,7 +27,7 @@ struct NewChatView: View {
         let t = TK(scheme: scheme, appearance: appearance)
         VStack(spacing: 0) {
             ZStack {
-                Text("New chat").font(.system(size: 17, weight: .semibold))
+                Text("New chat").tkFont(17, weight: .semibold)
                 HStack {
                     GlassCircle(systemName: "xmark", accentGlyph: true, label: "Close") { dismiss() }
                     Spacer()
@@ -42,7 +42,7 @@ struct NewChatView: View {
                     .foregroundStyle(t.text.opacity(0.22))
                     .contentTransition(.symbolEffect(.replace))
                     .frame(height: 90)
-                Text(ideas[glyph].1).font(.system(size: 13, weight: .semibold)).foregroundStyle(t.tertiary)
+                Text(ideas[glyph].1).tkFont(13, weight: .semibold).foregroundStyle(t.tertiary)
                     .multilineTextAlignment(.center).padding(.horizontal, 40)
                     .id(glyph).transition(.opacity)
             }

@@ -15,7 +15,7 @@ struct LookSheet: View {
         let t = TK(scheme: scheme, appearance: appearance)
         VStack(alignment: .leading, spacing: 0) {
             ZStack {
-                Text("Look").font(.system(size: 17, weight: .semibold))
+                Text("Look").tkFont(17, weight: .semibold)
                 HStack { Spacer(); GlassCircle(systemName: "checkmark", accentGlyph: true, label: "Done") { dismiss() } }
             }
             .padding(.horizontal, 18).padding(.top, 18)
@@ -93,7 +93,7 @@ private struct ColourDot: View {
             Circle().fill(color).frame(width: 46, height: 46)
             if selected {
                 Circle().strokeBorder(ring, lineWidth: 2).frame(width: 56, height: 56)
-                Image(systemName: "checkmark").font(.system(size: 16, weight: .bold)).foregroundStyle(tick)
+                Image(systemName: "checkmark").tkFont(16, weight: .bold).foregroundStyle(tick)
             }
         }
         .frame(width: 56, height: 56)
@@ -140,7 +140,7 @@ struct ThemeCard: View {
                     Circle().fill(text.opacity(0.1)).frame(width: 14, height: 14)
                 }
                 FuelArc(fraction: 0.72, size: 26, lineWidth: 2.5, tint: a, showsPercent: false).padding(.top, 14)
-                Text("Hello").font(.system(size: 16, weight: .semibold)).foregroundStyle(text.opacity(0.88))
+                Text("Hello").tkFont(16, weight: .semibold).foregroundStyle(text.opacity(0.88))
                 Spacer(minLength: 0)
                 ForEach(0..<2, id: \.self) { i in
                     HStack(spacing: 6) {
@@ -162,7 +162,7 @@ struct ThemeCard: View {
             .background(RoundedRectangle(cornerRadius: 20, style: .continuous).fill(page))
             .overlay(RoundedRectangle(cornerRadius: 20, style: .continuous).strokeBorder(text.opacity(0.08)))
             HStack(spacing: 6) {
-                Text(theme.title).font(.system(size: 15, weight: .semibold))
+                Text(theme.title).tkFont(15, weight: .semibold)
                 if selected {
                     Image(systemName: "checkmark.circle.fill").foregroundStyle(a).transition(.scale.combined(with: .opacity))
                 }

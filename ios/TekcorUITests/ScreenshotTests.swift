@@ -41,6 +41,7 @@ final class ScreenshotTests: XCTestCase {
         ("35-copy-to-tekcor", ["-screen", "copy-to-tekcor"]),
         ("36-skill-search", ["-screen", "integrations-skill-search"]),
         ("37-canvas-board", ["-screen", "workspace-canvas-board"]),
+        ("38-home-large-text", ["-screen", "home", "-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityL"]),
     ]
 
     override func setUp() { continueAfterFailure = true }

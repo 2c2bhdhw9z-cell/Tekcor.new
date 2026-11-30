@@ -13,25 +13,25 @@ struct PhoneRequestSheet: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
             HStack {
-                Text(title).font(.system(size: 17, weight: .semibold))
+                Text(title).tkFont(17, weight: .semibold)
                 Spacer()
                 Button("Don't share") { answer(false, nil, "The owner said no on the phone.", nil); dismiss() }
             }
-            Text(detail).font(.system(size: 15)).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+            Text(detail).tkFont(15).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
             if request.tool == "phone_calendar_events" {
                 let cals = PhoneTools.store.calendars(for: .event).map(\.title)
                 if !cals.isEmpty {
-                    Text("From: \(cals.joined(separator: ", "))").font(.system(size: 13)).foregroundStyle(.secondary).lineLimit(3)
+                    Text("From: \(cals.joined(separator: ", "))").tkFont(13).foregroundStyle(.secondary).lineLimit(3)
                 }
-                Text("Only each event's title, times and calendar name are shared.").font(.system(size: 12)).foregroundStyle(.tertiary)
+                Text("Only each event's title, times and calendar name are shared.").tkFont(12).foregroundStyle(.tertiary)
             }
             if request.tool == "phone_contacts_pick" {
                 Text(request.fields.isEmpty ? "Only each contact's name is shared." : "Shared for each contact: name, \(request.fields.joined(separator: ", ")).")
-                    .font(.system(size: 12)).foregroundStyle(.tertiary)
+                    .tkFont(12).foregroundStyle(.tertiary)
             }
             if request.tool == "phone_location_now" {
                 Text((request.inputBools["precise"] ?? false) ? "Shares your town and your position to about 10 metres, this once." : "Shares your town and your position to about 1 km, this once.")
-                    .font(.system(size: 12)).foregroundStyle(.tertiary)
+                    .tkFont(12).foregroundStyle(.tertiary)
             }
             if request.tool == "phone_photos_pick" {
                 PhotosPicker(selection: $picked, maxSelectionCount: request.limit, matching: .images) {
@@ -39,7 +39,7 @@ struct PhoneRequestSheet: View {
                         .frame(maxWidth: .infinity)
                 }
                 .buttonStyle(.bordered)
-                Text("Saved into the project as JPEGs, without location data.").font(.system(size: 12)).foregroundStyle(.tertiary)
+                Text("Saved into the project as JPEGs, without location data.").tkFont(12).foregroundStyle(.tertiary)
             }
             Button {
                 Task { await share() }

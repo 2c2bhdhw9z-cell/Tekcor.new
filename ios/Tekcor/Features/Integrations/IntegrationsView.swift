@@ -19,12 +19,12 @@ struct IntegrationsView: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 10) {
                 HStack {
-                    Text("Integrations").font(.system(size: 32, weight: .semibold)).foregroundStyle(t.text.opacity(0.9))
+                    Text("Integrations").tkFont(32, weight: .semibold).foregroundStyle(t.text.opacity(0.9))
                     Spacer()
                 }
                 .padding(.top, 8)
                 Text("What your build computer can use. Keys are locked away and only go to the services they belong to.")
-                    .font(.system(size: 14)).foregroundStyle(t.secondary).fixedSize(horizontal: false, vertical: true)
+                    .tkFont(14).foregroundStyle(t.secondary).fixedSize(horizontal: false, vertical: true)
                     .padding(.bottom, 6)
 
                 TKCaps("Built in")
@@ -55,11 +55,11 @@ struct IntegrationsView: View {
                             HStack(spacing: 14) {
                                 tile("wand.and.stars", appearance.accentColor)
                                 VStack(alignment: .leading, spacing: 2) {
-                                    Text(s.name).font(.system(size: 15, weight: .medium)).lineLimit(1)
-                                    Text(s.description).font(.system(size: 12)).foregroundStyle(t.secondary).lineLimit(2)
+                                    Text(s.name).tkFont(15, weight: .medium).lineLimit(1)
+                                    Text(s.description).tkFont(12).foregroundStyle(t.secondary).lineLimit(2)
                                 }
                                 Spacer()
-                                Text(s.scope.capitalized).font(.system(size: 11, weight: .semibold)).foregroundStyle(t.secondary)
+                                Text(s.scope.capitalized).tkFont(11, weight: .semibold).foregroundStyle(t.secondary)
                                     .padding(.horizontal, 8).frame(height: 22).background(Capsule().fill(t.text.opacity(0.07)))
                             }
                             .padding(.horizontal, 16).frame(minHeight: 64)
@@ -75,8 +75,8 @@ struct IntegrationsView: View {
                         HStack(spacing: 14) {
                             tile(g.icon, g == .calendar ? .red : g == .reminders ? .orange : .pink)
                             VStack(alignment: .leading, spacing: 2) {
-                                Text(g.title).font(.system(size: 15, weight: .medium))
-                                Text(g.detail).font(.system(size: 12)).foregroundStyle(t.secondary)
+                                Text(g.title).tkFont(15, weight: .medium)
+                                Text(g.detail).tkFont(12).foregroundStyle(t.secondary)
                             }
                             Spacer()
                             Toggle(g.title, isOn: Binding(get: { phoneOn.contains(g) }, set: { on in Task { await setPhone(g, on) } }))
@@ -88,10 +88,10 @@ struct IntegrationsView: View {
                     item("Notifications", "Done and needs-you alerts", "bell.badge.fill", .red, on: notificationsOn, value: notificationsOn ? "On" : "Off", last: true)
                 }
                 if let phoneProblem {
-                    Text(phoneProblem).font(.system(size: 12)).foregroundStyle(.orange).padding(.horizontal, 4)
+                    Text(phoneProblem).tkFont(12).foregroundStyle(.orange).padding(.horizontal, 4)
                 }
                 Text("tekcor's AI can use these only while tekcor is open on this iPhone. Reads show you what's shared first; adding anything asks first.")
-                    .font(.system(size: 12)).foregroundStyle(t.secondary).padding(.horizontal, 4).fixedSize(horizontal: false, vertical: true)
+                    .tkFont(12).foregroundStyle(t.secondary).padding(.horizontal, 4).fixedSize(horizontal: false, vertical: true)
                 Spacer(minLength: 120)
             }
             .padding(.horizontal, 18)
@@ -120,13 +120,13 @@ struct IntegrationsView: View {
                         HStack(spacing: 14) {
                             tile(icon, kind == .mcp ? .indigo : .teal)
                             VStack(alignment: .leading, spacing: 2) {
-                                Text(item.name).font(.system(size: 15, weight: .medium)).foregroundStyle(t.text).lineLimit(1)
-                                Text(item.host ?? "").font(.system(size: 12)).foregroundStyle(t.secondary).lineLimit(1)
+                                Text(item.name).tkFont(15, weight: .medium).foregroundStyle(t.text).lineLimit(1)
+                                Text(item.host ?? "").tkFont(12).foregroundStyle(t.secondary).lineLimit(1)
                             }
                             Spacer()
                             Text(item.projects.isEmpty ? "Not in use" : "In \(item.projects.count) project\(item.projects.count == 1 ? "" : "s")")
-                                .font(.system(size: 13)).foregroundStyle(t.secondary)
-                            Image(systemName: "chevron.right").font(.system(size: 12, weight: .semibold)).foregroundStyle(t.tertiary)
+                                .tkFont(13).foregroundStyle(t.secondary)
+                            Image(systemName: "chevron.right").tkFont(12, weight: .semibold).foregroundStyle(t.tertiary)
                         }
                         .padding(.horizontal, 16).frame(minHeight: 64)
                         .contentShape(Rectangle())
@@ -141,7 +141,7 @@ struct IntegrationsView: View {
 
     private func addButton(_ t: TK, _ title: String, _ action: @escaping () -> Void) -> some View {
         Button(action: action) {
-            Label(title, systemImage: "plus").font(.system(size: 14, weight: .medium)).foregroundStyle(appearance.accentText)
+            Label(title, systemImage: "plus").tkFont(14, weight: .medium).foregroundStyle(appearance.accentText)
                 .padding(.horizontal, 4).frame(height: 36)
         }
         .padding(.bottom, 4)
@@ -176,13 +176,13 @@ struct IntegrationsView: View {
             HStack(spacing: 14) {
                 tile(icon, c)
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(title).font(.system(size: 15, weight: .medium))
-                    Text(sub).font(.system(size: 12)).foregroundStyle(t.secondary)
+                    Text(title).tkFont(15, weight: .medium)
+                    Text(sub).tkFont(12).foregroundStyle(t.secondary)
                 }
                 Spacer()
                 HStack(spacing: 6) {
                     Circle().fill(on ? TK.done : t.tertiary).frame(width: 7, height: 7)
-                    Text(value ?? (on ? "Connected" : "Not set")).font(.system(size: 13)).foregroundStyle(t.secondary)
+                    Text(value ?? (on ? "Connected" : "Not set")).tkFont(13).foregroundStyle(t.secondary)
                 }
             }
             .padding(.horizontal, 16).frame(minHeight: 64)
@@ -195,8 +195,8 @@ struct IntegrationsView: View {
         HStack(alignment: .top, spacing: 14) {
             Image(systemName: icon).font(.system(size: 18)).foregroundStyle(t.tertiary).frame(width: 32, height: 32)
             VStack(alignment: .leading, spacing: 3) {
-                Text(title).font(.system(size: 15, weight: .medium))
-                Text(body).font(.system(size: 13)).foregroundStyle(t.secondary).fixedSize(horizontal: false, vertical: true)
+                Text(title).tkFont(15, weight: .medium)
+                Text(body).tkFont(13).foregroundStyle(t.secondary).fixedSize(horizontal: false, vertical: true)
             }
         }
         .padding(16)

@@ -46,7 +46,7 @@ struct PreviewTab: View {
                                 })
                                 .overlay(alignment: .top) {
                                     Text("Tap the part you want to change")
-                                        .font(.system(size: 13, weight: .semibold))
+                                        .tkFont(13, weight: .semibold)
                                         .padding(.horizontal, 14).frame(height: 34)
                                         .glassEffect(.regular, in: Capsule())
                                         .padding(.top, 10)
@@ -137,7 +137,7 @@ struct PointChangeSheet: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
             HStack {
-                Text("Change this").font(.system(size: 17, weight: .semibold))
+                Text("Change this").tkFont(17, weight: .semibold)
                 Spacer()
                 Button("Cancel") { dismiss() }
             }
@@ -146,8 +146,8 @@ struct PointChangeSheet: View {
                     .frame(width: 90, height: 130)
                     .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
                 VStack(alignment: .leading, spacing: 4) {
-                    Text(part.label).font(.system(size: 15, weight: .semibold)).lineLimit(3)
-                    Text("tekcor sends this screenshot, with the part outlined, to the chat.").font(.system(size: 12)).foregroundStyle(.secondary)
+                    Text(part.label).tkFont(15, weight: .semibold).lineLimit(3)
+                    Text("tekcor sends this screenshot, with the part outlined, to the chat.").tkFont(12).foregroundStyle(.secondary)
                 }
             }
             TextField("What should change?", text: $text, axis: .vertical)

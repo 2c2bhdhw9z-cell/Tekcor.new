@@ -21,7 +21,7 @@ struct FilesTab: View {
             VStack(alignment: .leading, spacing: 12) {
                 HStack(spacing: 8) {
                     Image(systemName: "arrow.triangle.branch").foregroundStyle(appearance.accentColor)
-                    Text(project.branch ?? "main").font(.system(size: 14, weight: .semibold)).lineLimit(1)
+                    Text(project.branch ?? "main").tkFont(14, weight: .semibold).lineLimit(1)
                 }
                 .padding(.horizontal, 14).frame(minHeight: 36)
                 .glassEffect(.regular, in: Capsule())
@@ -29,7 +29,7 @@ struct FilesTab: View {
                     HStack(spacing: 4) {
                         crumb(project.name, depth: 0)
                         ForEach(Array(path.enumerated()), id: \.offset) { i, p in
-                            Image(systemName: "chevron.right").font(.system(size: 10, weight: .bold)).foregroundStyle(t.tertiary)
+                            Image(systemName: "chevron.right").tkFont(10, weight: .bold).foregroundStyle(t.tertiary)
                             crumb(p, depth: i + 1)
                         }
                     }
@@ -39,11 +39,11 @@ struct FilesTab: View {
                     if loading && entries.isEmpty {
                         ProgressView().frame(maxWidth: .infinity, minHeight: 120)
                     } else if let problem {
-                        Text(problem).font(.system(size: 14)).foregroundStyle(t.secondary).padding(18)
+                        Text(problem).tkFont(14).foregroundStyle(t.secondary).padding(18)
                             .frame(maxWidth: .infinity, alignment: .leading)
                     } else if entries.isEmpty {
                         Text("No files yet. Ask for a change in Chat and tekcor writes them here.")
-                            .font(.system(size: 14)).foregroundStyle(t.secondary).padding(18)
+                            .tkFont(14).foregroundStyle(t.secondary).padding(18)
                             .frame(maxWidth: .infinity, alignment: .leading)
                     }
                     ForEach(Array(entries.enumerated()), id: \.element.id) { i, e in
@@ -63,7 +63,7 @@ struct FilesTab: View {
 
     private func crumb(_ title: String, depth: Int) -> some View {
         Button { path = Array(path.prefix(depth)) } label: {
-            Text(title).font(.system(size: 13, weight: depth == path.count ? .semibold : .regular))
+            Text(title).tkFont(13, weight: depth == path.count ? .semibold : .regular)
                 .foregroundStyle(depth == path.count ? Color.primary : Color.secondary)
                 .frame(minHeight: 32)
         }
@@ -73,13 +73,13 @@ struct FilesTab: View {
     private func row(_ e: RepoEntry, _ t: TK) -> some View {
         HStack(spacing: 14) {
             Image(systemName: e.isFolder ? "folder.fill" : icon(e.name))
-                .font(.system(size: 17))
+                .tkFont(17)
                 .foregroundStyle(e.isFolder ? appearance.accentColor : t.secondary)
                 .frame(width: 24)
-            Text(e.name).font(.system(size: 16)).foregroundStyle(t.text).lineLimit(1)
+            Text(e.name).tkFont(16).foregroundStyle(t.text).lineLimit(1)
             Spacer()
-            if let s = e.size, !e.isFolder { Text(size(s)).font(.system(size: 12)).foregroundStyle(t.tertiary) }
-            if e.isFolder { Image(systemName: "chevron.right").font(.system(size: 12, weight: .semibold)).foregroundStyle(t.tertiary) }
+            if let s = e.size, !e.isFolder { Text(size(s)).tkFont(12).foregroundStyle(t.tertiary) }
+            if e.isFolder { Image(systemName: "chevron.right").tkFont(12, weight: .semibold).foregroundStyle(t.tertiary) }
         }
         .padding(.horizontal, 16).frame(minHeight: 52)
         .contentShape(Rectangle())
@@ -132,13 +132,13 @@ struct FileViewer: View {
         let t = TK(scheme: scheme, appearance: appearance)
         VStack(spacing: 0) {
             HStack {
-                Text((file.path as NSString).lastPathComponent).font(.system(size: 17, weight: .semibold)).lineLimit(1)
+                Text((file.path as NSString).lastPathComponent).tkFont(17, weight: .semibold).lineLimit(1)
                 Spacer()
                 GlassCircle(systemName: "xmark", label: "Close") { dismiss() }
             }
             .padding(16)
             ScrollView([.vertical, .horizontal]) {
-                Text(file.text).font(.system(size: 13, design: .monospaced)).foregroundStyle(t.text)
+                Text(file.text).tkFont(13, design: .monospaced).foregroundStyle(t.text)
                     .textSelection(.enabled).padding(16)
                     .frame(maxWidth: .infinity, alignment: .leading)
             }
