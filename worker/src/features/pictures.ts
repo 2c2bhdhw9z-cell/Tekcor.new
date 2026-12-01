@@ -52,7 +52,7 @@ export function oneProviderDrawer(fetchImpl: typeof fetch = fetch): DrawPicture 
     const ext = bytes ? sniffExt(bytes) : null
     if (!bytes || !ext) throw new Error('The picture service sent no picture.')
     const u = j?.usage
-    const usd = u ? (Number(u.input_tokens) || 0) * 5 / 1e6 + (Number(u.output_tokens) || 0) * 30 / 1e6 : PICTURE_MAX_USD / 2
+    const usd = u ? (Number(u.input_tokens) || 0) * 8 / 1e6 + (Number(u.output_tokens) || 0) * 30 / 1e6 : PICTURE_MAX_USD / 2
     return { bytes, ext, usd: Math.min(usd, PICTURE_MAX_USD), approximate: !u, model: PICTURE_MODEL }
   }
 }

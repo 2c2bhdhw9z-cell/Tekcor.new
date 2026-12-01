@@ -1,4 +1,4 @@
-import { generateText, jsonSchema, tool, type ModelMessage, type LanguageModel } from 'ai'
+import { streamText, jsonSchema, tool, type ModelMessage, type LanguageModel } from 'ai'
 import { createAnthropic } from '@ai-sdk/anthropic'
 import { createOpenAI } from '@ai-sdk/openai'
 import { createGoogleGenerativeAI } from '@ai-sdk/google'
@@ -94,7 +94,10 @@ export function aiSdkClient(c: Connection, modelId: string, price: Price, contex
     contextWindow,
     replyBudget: replyBudgetFor(effortFor(c, effort)),
     async step({ system, messages, tools, maxTokens }): Promise<StepResult> {
-      const r = await generateText({
+      // Streamed: OneProvider cuts off a non-streamed request that hasn't started answering in 6 minutes,
+      // which a high thinking level can reach. Errors keep their HTTP status for classifyProviderError.
+      let failure: unknown
+      const s = streamText({
         model,
         system,
         messages: toModelMessages(messages),
@@ -102,7 +105,14 @@ export function aiSdkClient(c: Connection, modelId: string, price: Price, contex
         maxOutputTokens: maxTokens,
         maxRetries: 1,
         ...(providerOptions ? { providerOptions } : {}),
+        onError: ({ error }) => { failure ??= (error as any)?.lastError ?? error },
       })
+      let r: { text: string; toolCalls: any[]; usage: any; finishReason: string }
+      try {
+        const [text, toolCalls, usage, finishReason] = await Promise.all([s.text, s.toolCalls, s.usage, s.finishReason])
+        r = { text, toolCalls, usage, finishReason }
+      } catch (e) { throw failure ?? (e as any)?.lastError ?? e }
+      if (failure) throw failure
       const u = r.usage
       return {
         text: r.text,

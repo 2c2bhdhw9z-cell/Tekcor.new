@@ -5,11 +5,22 @@ import { aiSdkClient, effortFor, ONEPROVIDER_ANTHROPIC, ONEPROVIDER_OPENAI } fro
 function capture(protocol: 'openai' | 'anthropic') {
   const bodies: any[] = []
   const fetch = (async (_url: any, init: any) => {
-    bodies.push(JSON.parse(String(init.body)))
-    const json = protocol === 'openai'
-      ? { id: 'x', object: 'chat.completion', created: 0, model: 'm', choices: [{ index: 0, message: { role: 'assistant', content: 'ok' }, finish_reason: 'stop' }], usage: { prompt_tokens: 1, completion_tokens: 1, total_tokens: 2 } }
-      : { id: 'x', type: 'message', role: 'assistant', model: 'm', content: [{ type: 'text', text: 'ok' }], stop_reason: 'end_turn', usage: { input_tokens: 1, output_tokens: 1 } }
-    return new Response(JSON.stringify(json), { status: 200, headers: { 'content-type': 'application/json' } })
+    const body = JSON.parse(String(init.body))
+    bodies.push(body)
+    const events = protocol === 'openai'
+      ? [
+          { id: 'x', object: 'chat.completion.chunk', created: 0, model: 'm', choices: [{ index: 0, delta: { role: 'assistant', content: 'ok' }, finish_reason: null }] },
+          { id: 'x', object: 'chat.completion.chunk', created: 0, model: 'm', choices: [{ index: 0, delta: {}, finish_reason: 'stop' }], usage: { prompt_tokens: 1, completion_tokens: 1, total_tokens: 2 } },
+        ].map((e) => `data: ${JSON.stringify(e)}\n\n`).join('') + 'data: [DONE]\n\n'
+      : [
+          ['message_start', { type: 'message_start', message: { id: 'x', type: 'message', role: 'assistant', model: 'm', content: [], stop_reason: null, usage: { input_tokens: 1, output_tokens: 0 } } }],
+          ['content_block_start', { type: 'content_block_start', index: 0, content_block: { type: 'text', text: '' } }],
+          ['content_block_delta', { type: 'content_block_delta', index: 0, delta: { type: 'text_delta', text: 'ok' } }],
+          ['content_block_stop', { type: 'content_block_stop', index: 0 }],
+          ['message_delta', { type: 'message_delta', delta: { stop_reason: 'end_turn' }, usage: { output_tokens: 1 } }],
+          ['message_stop', { type: 'message_stop' }],
+        ].map(([n, e]) => `event: ${n}\ndata: ${JSON.stringify(e)}\n\n`).join('')
+    return new Response(events, { status: 200, headers: { 'content-type': 'text/event-stream' } })
   }) as typeof globalThis.fetch
   return { bodies, fetch }
 }
@@ -63,6 +74,24 @@ describe('thinking effort', () => {
     expect(aiSdkClient(ONEPROVIDER_ANTHROPIC, 'claude-sonnet-5', price, undefined, 'max').replyBudget).toBe(32_000)
     expect(aiSdkClient(ONEPROVIDER_OPENAI, 'gpt-6-sol', price, undefined, 'high').replyBudget).toBe(16_000)
     expect(aiSdkClient(ONEPROVIDER_OPENAI, 'gpt-6-sol', price, undefined, 'low').replyBudget).toBeUndefined()
+  })
+
+  it('streams, so a long think is not cut off, and gets the reply', async () => {
+    const c = capture('anthropic')
+    const r = await aiSdkClient(ONEPROVIDER_ANTHROPIC, 'claude-sonnet-5', price, undefined, 'high', c.fetch).step(ask as any)
+    expect(c.bodies[0].stream).toBe(true)
+    expect(r.text).toBe('ok')
+    const o = capture('openai')
+    const r2 = await aiSdkClient(ONEPROVIDER_OPENAI, 'gpt-6-sol', price, undefined, 'high', o.fetch).step(ask as any)
+    expect(o.bodies[0].stream).toBe(true)
+    expect(r2.text).toBe('ok')
+  })
+
+  it('keeps the HTTP status of a refusal (so an empty balance is told apart)', async () => {
+    const fetch = (async () => new Response(JSON.stringify({ type: 'error', error: { type: 'insufficient_balance', code: 'insufficient_quota', message: 'Insufficient balance' } }),
+      { status: 429, headers: { 'content-type': 'application/json', 'x-should-retry': 'false' } })) as typeof globalThis.fetch
+    const e: any = await aiSdkClient(ONEPROVIDER_ANTHROPIC, 'claude-sonnet-5', price, undefined, undefined, fetch).step(ask as any).catch((x) => x)
+    expect(e?.statusCode).toBe(429)
   })
 
   it('drops anything that is not a known level', () => {
