@@ -30,6 +30,8 @@ final class AppModel {
     var token: GitHubToken?
     var welcomeBack = false
     var settings = Settings()
+    /// How hard the AI thinks, remembered per project ("default" is the last one picked anywhere). Kept on this phone.
+    var thinkingPicks: [String: String] = UserDefaults.standard.dictionary(forKey: "thinkingPicks") as? [String: String] ?? [:]
     var projects = ProjectsIndex()
     var roadmaps: [String: Roadmap] = [:]
     var threads: [String: [ChatMessage]] = [:]   // keyed by chat (thread) id; a project's first chat id is its slug
@@ -434,7 +436,7 @@ final class AppModel {
             if let s = send.skill { body["skill"] = s }
             if !send.images.isEmpty { body["images"] = send.images.map { ["mime": "image/jpeg", "b64": $0.base64EncodedString()] } }
             if !send.files.isEmpty { body["files"] = send.files.map { ["name": $0.name, "b64": $0.data.base64EncodedString()] } }
-            if let m = modelPayload(settings.builderModel) { body["model"] = m; body["connection"] = connection(for: settings.builderModel) }
+            addBuilder(slug, to: &body)
             if let c = modelPayload(settings.cheapModel) { body["cheap"] = c }
             let r = try await bc.call("POST", "/quick-build", body)
             if let job = r["jobId"] as? String { bc.runningJob[slug] = job; jobThreads[job] = key }
@@ -487,6 +489,30 @@ final class AppModel {
     }
 
     /// Claude models use OneProvider's Anthropic-style endpoint (prompt caching); others the OpenAI-style one.
+    /// The thinking level in use for a project's chats, or nil when the chosen model has no switch.
+    func thinking(_ slug: String?) -> ThinkingChoice? {
+        guard let id = settings.builderModel else { return nil }
+        let remembered = slug.flatMap { thinkingPicks[$0] } ?? thinkingPicks["default"]
+        return Thinking.resolve(model: id, catalog: buildComputer.models.map(\.id), remembered: remembered)
+    }
+
+    func setThinking(_ label: String, for slug: String?) {
+        if let slug { thinkingPicks[slug] = label }
+        thinkingPicks["default"] = label
+        UserDefaults.standard.set(thinkingPicks, forKey: "thinkingPicks")
+    }
+
+    /// The builder model, connection and thinking level every AI job sends (OneProvider's `reasoning_effort` rides on the model).
+    func addBuilder(_ slug: String?, to body: inout [String: Any]) {
+        guard let id = settings.builderModel else { return }
+        let choice = thinking(slug)
+        let use = choice?.modelId ?? id
+        guard var m = modelPayload(use) else { return }
+        if let e = choice?.effort { m["effort"] = e }
+        body["model"] = m
+        body["connection"] = connection(for: use)
+    }
+
     func connection(for id: String?) -> [String: Any] {
         let claude = (id ?? "").lowercased().contains("claude")
         return ["id": claude ? "oneprovider" : "oneprovider-openai", "preset": "oneprovider",

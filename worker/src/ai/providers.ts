@@ -24,13 +24,13 @@ export const ONEPROVIDER_OPENAI: Connection = { id: 'oneprovider-openai', preset
  */
 const PLACEHOLDER_KEY = 'injected-by-e2b-egress-proxy'
 
-export function languageModel(c: Connection, modelId: string, apiKey = process.env.TEKCOR_DEV_AI_KEY ?? PLACEHOLDER_KEY): LanguageModel {
+export function languageModel(c: Connection, modelId: string, apiKey = process.env.TEKCOR_DEV_AI_KEY ?? PLACEHOLDER_KEY, fetch?: typeof globalThis.fetch): LanguageModel {
   const bad = checkPublicHttps(c.baseURL)
   if (bad) throw new Error(`connection ${c.id}: ${bad}`)
   switch (c.protocol) {
-    case 'anthropic': return createAnthropic({ baseURL: c.baseURL, apiKey })(modelId)
-    case 'openai': return createOpenAI({ baseURL: c.baseURL, apiKey }).chat(modelId)
-    case 'google': return createGoogleGenerativeAI({ baseURL: c.baseURL, apiKey })(modelId)
+    case 'anthropic': return createAnthropic({ baseURL: c.baseURL, apiKey, fetch })(modelId)
+    case 'openai': return createOpenAI({ baseURL: c.baseURL, apiKey, fetch }).chat(modelId)
+    case 'google': return createGoogleGenerativeAI({ baseURL: c.baseURL, apiKey, fetch })(modelId)
   }
 }
 
@@ -58,8 +58,24 @@ function sdkTools(tools: ToolSpec[]) {
   return Object.fromEntries(tools.map((t) => [t.name, tool({ description: t.description, inputSchema: jsonSchema(t.input as any) })]))
 }
 
-export function aiSdkClient(c: Connection, modelId: string, price: Price, contextWindow?: number): ModelClient {
-  const model = languageModel(c, modelId)
+/** OneProvider's documented reasoning levels for OpenAI models on /v1/chat/completions. */
+export type Effort = 'low' | 'medium' | 'high' | 'xhigh'
+const EFFORTS: Effort[] = ['low', 'medium', 'high', 'xhigh']
+
+/** Only an OpenAI-protocol connection takes `reasoning_effort` (Claude and others refuse it), and only a known level. */
+export function effortFor(c: Connection, effort: unknown): Effort | undefined {
+  return c.protocol === 'openai' && EFFORTS.includes(effort as Effort) ? (effort as Effort) : undefined
+}
+
+/** The provider options generateText gets: `reasoning_effort` in the request body for an OpenAI model. */
+export function reasoningOptions(c: Connection, effort?: Effort) {
+  const e = effortFor(c, effort)
+  return e ? { openai: { reasoningEffort: e, forceReasoning: true } } : undefined
+}
+
+export function aiSdkClient(c: Connection, modelId: string, price: Price, contextWindow?: number, effort?: Effort, fetch?: typeof globalThis.fetch): ModelClient {
+  const model = languageModel(c, modelId, undefined, fetch)
+  const providerOptions = reasoningOptions(c, effort)
   return {
     id: modelId,
     price,
@@ -72,6 +88,7 @@ export function aiSdkClient(c: Connection, modelId: string, price: Price, contex
         tools: tools.length ? sdkTools(tools) : undefined,
         maxOutputTokens: maxTokens,
         maxRetries: 1,
+        ...(providerOptions ? { providerOptions } : {}),
       })
       const u = r.usage
       return {

@@ -26,6 +26,8 @@ struct Composer: View {
     /// 0...1, shown only once the chat is getting long.
     var memory: Double? = nil
     var onMemory: () -> Void = {}
+    /// The project this chat is in, so its thinking level is remembered with it (nil on New chat).
+    var slug: String? = nil
     var send: () -> Void
     @Environment(AppModel.self) private var model
     @Environment(Appearance.self) private var appearance
@@ -35,7 +37,7 @@ struct Composer: View {
     @State private var tooBig = false
     @State private var camera = false
     @State private var photoItems: [PhotosPickerItem] = []
-    @State private var choosingModel = LaunchOptions.screen == "workspace-models"
+    @State private var choosingModel = ["workspace-models", "workspace-effort"].contains(LaunchOptions.screen ?? "")
     @State private var marking: Attachment?
 
     var body: some View {
@@ -166,7 +168,7 @@ struct Composer: View {
         .fullScreenCover(isPresented: $camera) {
             CameraPicker { img in if let d = img.jpegData(compressionQuality: 0.85) { add(d) } }.ignoresSafeArea()
         }
-        .sheet(isPresented: $choosingModel) { ModelPickerSheet() }
+        .sheet(isPresented: $choosingModel) { ModelPickerSheet(slug: slug) }
         .alert("That's too much to send at once", isPresented: $tooBig) { Button("OK", role: .cancel) {} } message: {
             Text("Send up to 10 files, 40 MB in all, in one message.")
         }
@@ -185,7 +187,10 @@ struct Composer: View {
     }
 
     private var modelTitle: String {
-        model.settings.builderModel.map(ModelName.pretty) ?? "Choose model"
+        guard let id = model.settings.builderModel else { return "Choose model" }
+        let name = ModelName.pretty(Thinking.base(id))
+        guard let t = model.thinking(slug) else { return name }
+        return t.effort == nil && t.label == "Standard" ? name : "\(name) · \(t.label)"
     }
 
     private var sendEnabled: Bool {
@@ -219,6 +224,7 @@ struct Composer: View {
 
 /// The AI model list: friendly names, grouped by who makes them, with search.
 struct ModelPickerSheet: View {
+    var slug: String? = nil
     @Environment(AppModel.self) private var model
     @Environment(Appearance.self) private var appearance
     @Environment(\.colorScheme) private var scheme
@@ -227,7 +233,10 @@ struct ModelPickerSheet: View {
 
     var body: some View {
         let t = TK(scheme: scheme, appearance: appearance)
-        let all = model.buildComputer.models.filter { $0.supportsTools != false }
+        let listed = Set(Thinking.listed(model.buildComputer.models.map(\.id)))
+        let all = model.buildComputer.models.filter { $0.supportsTools != false && listed.contains($0.id) }
+        let current = model.settings.builderModel.map(Thinking.base)
+        let thinking = model.settings.builderModel.map { Thinking.choices(for: $0, catalog: model.buildComputer.models.map(\.id)) } ?? []
         let shown = all.filter { search.isEmpty || ModelName.pretty($0.id).localizedCaseInsensitiveContains(search) || $0.id.localizedCaseInsensitiveContains(search) }
         let groups = Dictionary(grouping: shown) { ModelName.maker($0.id) }
         let order = ["Anthropic", "OpenAI", "Google", "xAI", "DeepSeek"]
@@ -246,6 +255,23 @@ struct ModelPickerSheet: View {
                         Text("Add your AI key in Settings to see the models.").foregroundStyle(t.secondary)
                     }
                 }
+                if !thinking.isEmpty, search.isEmpty {
+                    Section {
+                        Picker("Thinking", selection: Binding(
+                            get: { model.thinking(slug)?.label ?? thinking[0].label },
+                            set: { model.setThinking($0, for: slug) })) {
+                            ForEach(thinking, id: \.label) { Text($0.label).tag($0.label) }
+                        }
+                        .pickerStyle(.segmented)
+                        .accessibilityIdentifier("thinkingPicker")
+                    } header: {
+                        Text("Thinking")
+                    } footer: {
+                        Text(thinking.contains { $0.effort != nil }
+                             ? "Higher thinks longer before answering. It takes more time and costs more."
+                             : "Thinking takes longer before answering and costs more.")
+                    }
+                }
                 ForEach(makers, id: \.self) { maker in
                     Section(maker) {
                         ForEach(groups[maker] ?? []) { m in
@@ -256,7 +282,7 @@ struct ModelPickerSheet: View {
                                         if let p = m.price { Text(priceLine(p)).tkFont(12).foregroundStyle(t.secondary) }
                                     }
                                     Spacer()
-                                    if m.id == model.settings.builderModel {
+                                    if m.id == current {
                                         Image(systemName: "checkmark").tkFont(15, weight: .bold).foregroundStyle(appearance.accentColor)
                                     }
                                 }
@@ -285,8 +311,10 @@ struct ModelPickerSheet: View {
     }
 
     private func choose(_ id: String) {
-        Task { await model.updateSettings("tekcor: builder model") { $0.builderModel = id } }
-        dismiss()
+        let base = Thinking.base(id)
+        Task { await model.updateSettings("tekcor: builder model") { $0.builderModel = base } }
+        // Stay open when the new model has a thinking switch, so it can be set right away.
+        if Thinking.choices(for: base, catalog: model.buildComputer.models.map(\.id)).isEmpty { dismiss() }
     }
 }
 

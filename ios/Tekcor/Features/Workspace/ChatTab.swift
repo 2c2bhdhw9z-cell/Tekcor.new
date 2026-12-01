@@ -83,7 +83,7 @@ struct ChatTab: View {
             }
             Composer(draft: $draft, attachments: $attachments, placeholder: "Ask for a change…",
                      canSend: model.buildComputer.runningJob[project.slug] == nil && !draft.hasPrefix("/"),
-                     memory: contextUsed, onMemory: { showContext = true }) {
+                     memory: contextUsed, onMemory: { showContext = true }, slug: project.slug) {
                 let text = draft
                 let use = skill
                 let photos = attachments.photos, files = attachments.files

@@ -21,14 +21,14 @@ extension AppModel {
         token = GitHubToken(accessToken: "demo", kind: "app")
         var s = Settings()
         s.monthlyCapUsd = 50
-        s.builderModel = "anthropic/claude-sonnet-4.5"
+        s.builderModel = "claude-sonnet-5"
         s.sourceLimitsConfirmed = true
         settings = s
         spentThisMonth = 12.40
         buildComputer.models = [
-            ("anthropic/claude-sonnet-4.5", 3, 15), ("anthropic/claude-opus-4.5", 5, 25), ("anthropic/claude-haiku-4.5", 1, 5),
-            ("openai/gpt-5.1", 1.25, 10), ("openai/gpt-5-mini", 0.25, 2), ("google/gemini-3-pro", 2, 12),
-            ("google/gemini-3-flash", 0.3, 2.5), ("deepseek/deepseek-v4", 0.3, 1.2),
+            ("claude-sonnet-5", 2, 10), ("claude-sonnet-5-thinking", 2, 10), ("claude-opus-5", 5, 25), ("claude-opus-5-thinking", 5, 25),
+            ("claude-haiku-4-5", 1, 5), ("gpt-6-sol", 2, 10), ("gpt-5.6-terra", 2, 12), ("gemini-4-neon", 3, 15),
+            ("deepseek-v4-pro", 1.32, 3.96),
         ].map { ProviderModel(id: $0.0, contextLength: 200_000, price: ModelPrice(input: $0.1, output: $0.2), supportsTools: true) }
         let now = Date()
         projects = ProjectsIndex(projects: [
@@ -58,6 +58,14 @@ extension AppModel {
                       description: "A share button on each match makes a tidy picture of the score to send to the group chat.",
                       glyphWords: "paper plane", iconName: "paperplane"),
         ])
+        if LaunchOptions.screen == "workspace-effort" {
+            settings.builderModel = "gpt-6-sol"
+            thinkingPicks["club-scores"] = "High"
+        }
+        if LaunchOptions.screen == "workspace-bc-failed" {
+            buildComputer.status = .failed("Your build computer didn't answer in time. Check your connection, then try again.")
+            buildComputer.failureDetail = "setUp: timed out waiting for the build computer to start (60 s)"
+        }
         if LaunchOptions.screen == "roadmap-broken", var r = roadmaps["club-scores"] {
             r.milestones[1].specSlug = "add-a-match"
             r.milestones[1].retestFailed = "npm test failed:\nFAIL src/addMatch.test.ts › saving keeps the match after reopening"

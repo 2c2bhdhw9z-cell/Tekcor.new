@@ -70,4 +70,12 @@ About 60% genuinely solid (unchanged by this pass's later fixes, which were smal
 - Sweep: every other coloured tile in the app (keys screens, sign-in) is now drawn plain; tiles in your accent stay.
 
 ## Integrations
-- Coloured icon tiles on every row, dashed empty boxes for Connected tools and Web services, a long list of On this iPhone switches. **Fixed INTEG_SHA**: plain monochrome icons; Connected tools, Web services and Skills are grouped lists with their add row inside ("Connect a tool…", "Add a web service…", "Add a skill…"); a Skills row with the count (built in · yours) opens the full list; On this iPhone shows two rows, the rest behind More (with how many are on) / Less. Every switch, sheet and action is still there.
+- Coloured icon tiles on every row, dashed empty boxes for Connected tools and Web services, a long list of On this iPhone switches. **Fixed 4a26556**: plain monochrome icons; Connected tools, Web services and Skills are grouped lists with their add row inside ("Connect a tool…", "Add a web service…", "Add a skill…"); a Skills row with the count (built in · yours) opens the full list; On this iPhone shows two rows, the rest behind More (with how many are on) / Less. Every switch, sheet and action is still there.
+
+## Thinking effort
+- There was no way to change how hard the AI thinks. **Fixed THINK_SHA**: a Thinking control at the top of the model picker, shown only for models that have one, remembered per project (New chat uses the last one picked). The model pill shows it ("GPT-6 Sol · High").
+  - OpenAI models: Low / Medium / High, plus Max where the model takes it. Sent as OneProvider's `reasoning_effort` on /v1/chat/completions (Max = `xhigh`). Which model takes which level comes from the AI SDK's own per-model table (generated into the app by `worker/scripts/thinking-table.mjs`).
+  - Claude: Standard / Thinking. OneProvider has no effort setting for Claude (it refuses `reasoning_effort`); thinking is its `-thinking` model, so the control switches to that model and the separate "… Thinking" rows are folded into it.
+  - Other models (Gemini, DeepSeek, Grok…): OneProvider lists no switch, so no control.
+  - The build computer only passes a known level, and only on an OpenAI connection. Tests (worker: the body sent has `reasoning_effort`, Claude never gets it; Core: levels, Max only where supported, remembering).
+- Not checked live: no OneProvider key on the box, so the levels weren't sent to the real service.

@@ -6,7 +6,7 @@ import { DataRepo } from './store/dataRepo.js'
 import { quickBuild, history, restoreTo, QUICK_SYSTEM, type QuickBuildInput } from './runner.js'
 import { runTurn, BASE_RULES, type HarnessEvent, type HMessage, type ModelClient } from './ai/harness.js'
 import { Budget, monthKey, type Price } from './ai/spending.js'
-import { aiSdkClient, ONEPROVIDER_ANTHROPIC, type Connection, classifyProviderError, PLAIN_PROBLEM } from './ai/providers.js'
+import { aiSdkClient, ONEPROVIDER_ANTHROPIC, type Connection, type Effort, effortFor, classifyProviderError, PLAIN_PROBLEM } from './ai/providers.js'
 import { FileTools, toolsFor, type ToolSpec } from './ai/tools.js'
 import { actionHash, checkApproval, type ApprovalRequest } from './auth.js'
 import type { Handlers } from './server.js'
@@ -104,7 +104,7 @@ export interface AppDeps {
   root: string
   broadcast: (e: unknown) => void
   remote?: (owner: string, repo: string) => string
-  makeModel?: (c: Connection, id: string, price: Price, context?: number) => ModelClient
+  makeModel?: (c: Connection, id: string, price: Price, context?: number, effort?: Effort) => ModelClient
   allowFileProtocol?: boolean
   now?: () => number
   fetchModels?: () => Promise<unknown>
@@ -122,7 +122,8 @@ interface RunningJob { id: string; slug: string; kind: string; status: string; t
 
 interface AiRequest {
   slug: string; capUsd: number; spentUsd?: number; timeZone?: string; askFirst?: boolean
-  model?: { id: string; price?: Price; context?: number }; cheap?: { id: string; price?: Price; context?: number }
+  /** effort: OneProvider's `reasoning_effort` for OpenAI models (low, medium, high, xhigh); the phone only sends it where the model takes it. */
+  model?: { id: string; price?: Price; context?: number; effort?: string }; cheap?: { id: string; price?: Price; context?: number }
   connection?: Connection; threadId?: string; messageId?: string; parentId?: string; skill?: string
   /** Which On this iPhone groups the owner switched on (calendar, reminders, photos). */
   phoneTools?: string[]
@@ -366,7 +367,7 @@ export function createApp(d: AppDeps): Handlers & { jobs: Map<string, RunningJob
 
   function models(b: AiRequest) {
     const conn: Connection = b.connection ?? ONEPROVIDER_ANTHROPIC
-    const model = makeModel(conn, b.model?.id ?? 'claude-sonnet-4-5', b.model?.price ?? { input: 3, output: 15 }, b.model?.context)
+    const model = makeModel(conn, b.model?.id ?? 'claude-sonnet-4-5', b.model?.price ?? { input: 3, output: 15 }, b.model?.context, effortFor(conn, b.model?.effort))
     const cheap = b.cheap ? makeModel(conn, b.cheap.id, b.cheap.price ?? { input: 1, output: 5 }, b.cheap.context) : undefined
     return { model, cheap }
   }

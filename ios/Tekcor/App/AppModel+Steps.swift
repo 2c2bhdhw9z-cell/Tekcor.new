@@ -82,7 +82,7 @@ extension AppModel {
         guard let cap = settings.monthlyCapUsd else { throw FriendlyError("Set your monthly cap first.", action: "OK") }
         var body: [String: Any] = ["slug": slug, "capUsd": cap, "spentUsd": spentThisMonth, "timeZone": settings.timeZone,
                                    "askFirst": settings.runMode == .askFirst, "phoneTools": PhoneGroup.on.map(\.rawValue)]
-        if let m = modelPayload(settings.builderModel) { body["model"] = m; body["connection"] = connection(for: settings.builderModel) }
+        addBuilder(slug, to: &body)
         if let c = modelPayload(settings.cheapModel) { body["cheap"] = c }
         for (k, v) in extra { body[k] = v }
         return body
@@ -443,7 +443,7 @@ extension AppModel {
             var body: [String: Any] = ["slug": slug, "fromThread": key, "history": chatHistory(key), "capUsd": cap,
                                        "spentUsd": spentThisMonth, "timeZone": settings.timeZone]
             if let c = modelPayload(settings.cheapModel) { body["cheap"] = c }
-            if let m = modelPayload(settings.builderModel) { body["model"] = m; body["connection"] = connection(for: settings.builderModel) }
+            addBuilder(slug, to: &body)
             let r = try await buildComputer.call("POST", "/chats/continue", body)
             guard let id = r["threadId"] as? String else { return false }
             let title = r["title"] as? String ?? "New chat"
