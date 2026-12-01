@@ -272,6 +272,7 @@ struct MessageRow: View {
 
     @ViewBuilder private var menu: some View {
         Button { UIPasteboard.general.string = message.text } label: { Label("Copy", systemImage: "doc.on.doc") }
+        ShareLink(item: message.text) { Label("Share", systemImage: "square.and.arrow.up") }
         if let fork, !model.demo { Button(action: fork) { Label("Fork from here", systemImage: "arrow.triangle.branch") } }
         if message.commitSha != nil, canGoBack, let goBack, !model.demo {
             Button(action: goBack) { Label("Go back to this point", systemImage: "clock.arrow.circlepath") }
@@ -326,6 +327,8 @@ struct ChatSwitcher: View {
     let slug: String
     @Environment(AppModel.self) private var model
     @Environment(Appearance.self) private var appearance
+    @State private var renaming = false
+    @State private var name = ""
 
     var body: some View {
         let current = model.currentChat(slug)
@@ -336,6 +339,9 @@ struct ChatSwitcher: View {
                     else { Label(c.title, systemImage: c.isFork ? "arrow.triangle.branch" : "bubble.left") }
                 }
             }
+            Divider()
+            Button { name = current?.title ?? ""; renaming = true } label: { Label("Rename this chat", systemImage: "pencil") }
+            Button(role: .destructive) { model.deleteChat(slug, model.chatKey(slug)) } label: { Label("Delete this chat", systemImage: "trash") }
         } label: {
             HStack(spacing: 6) {
                 if current?.isFork == true { Image(systemName: "arrow.triangle.branch").tkFont(12, weight: .semibold) }
@@ -347,6 +353,11 @@ struct ChatSwitcher: View {
             .glassEffect(.regular.interactive(), in: Capsule())
         }
         .accessibilityLabel("Chats")
+        .alert("Rename chat", isPresented: $renaming) {
+            TextField("Name", text: $name)
+            Button("Save") { model.renameChat(slug, model.chatKey(slug), to: name) }
+            Button("Cancel", role: .cancel) {}
+        }
     }
 }
 

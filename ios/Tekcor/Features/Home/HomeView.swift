@@ -9,6 +9,9 @@ struct HomeView: View {
     @Environment(\.colorScheme) private var scheme
     @State private var renaming: Project?
     @State private var newName = ""
+    @State private var deleting: Project?
+    @State private var renamingChat: (slug: String, id: String)?
+    @State private var chatName = ""
     @State private var importing = LaunchOptions.screen == "home-import"
     @State private var settings = LaunchOptions.screen?.hasPrefix("settings") == true
 
@@ -59,6 +62,17 @@ struct HomeView: View {
             Button("Save") { if let r = renaming { model.rename(r, to: newName) }; renaming = nil }
             Button("Cancel", role: .cancel) { renaming = nil }
         }
+        .alert("Rename chat", isPresented: Binding(get: { renamingChat != nil }, set: { if !$0 { renamingChat = nil } })) {
+            TextField("Name", text: $chatName)
+            Button("Save") { if let c = renamingChat { model.renameChat(c.slug, c.id, to: chatName) }; renamingChat = nil }
+            Button("Cancel", role: .cancel) { renamingChat = nil }
+        }
+        .confirmationDialog(deleting.map { "Delete “\($0.name)”?" } ?? "", isPresented: Binding(get: { deleting != nil }, set: { if !$0 { deleting = nil } }), titleVisibility: .visible) {
+            Button("Delete project", role: .destructive) { if let p = deleting { model.delete(p) }; deleting = nil }
+            Button("Cancel", role: .cancel) { deleting = nil }
+        } message: {
+            Text("Its chats, roadmap and Canvas are removed from tekcor. The app's own GitHub repository is archived, not deleted, so the code is never lost.")
+        }
         .onAppear(perform: openDemoScreen)
         .task { await model.loadKeyBalance() }
         .onChange(of: model.openRequest) { _, slug in
@@ -102,7 +116,7 @@ struct HomeView: View {
                 Button { path.append(p) } label: { Label("Open", systemImage: "arrow.up.right") }
                 Button { model.togglePin(p) } label: { Label(p.pinned ? "Unpin" : "Pin", systemImage: "pin") }
                 Button { newName = p.name; renaming = p } label: { Label("Rename", systemImage: "pencil") }
-                Button(role: .destructive) { model.delete(p) } label: { Label("Delete", systemImage: "trash") }
+                Button(role: .destructive) { deleting = p } label: { Label("Delete", systemImage: "trash") }
             } label: {
                 HStack(spacing: 12) {
                     ProjectBadge(name: p.name, size: 36)
@@ -115,6 +129,8 @@ struct HomeView: View {
             }
             .buttonStyle(.plain)
             .accessibilityLabel("\(p.name) project menu")
+            .contextMenu { projectMenu(p) }
+            .swipeToDelete("Delete project") { deleting = p }
             Button { path.append(p) } label: {
                 Label("New chat", systemImage: "plus").tkFont(15, weight: .medium)
                     .foregroundStyle(appearance.accentText)
@@ -137,10 +153,30 @@ struct HomeView: View {
             }
             .buttonStyle(.plain)
             .accessibilityLabel("Open \(p.name)")
+            .contextMenu { chatMenu(p) }
+            .swipeToDelete("Delete chat") { model.deleteChat(p.slug, model.chatKey(p.slug)) }
         }
     }
 
+    @ViewBuilder
+    private func projectMenu(_ p: Project) -> some View {
+        Button { path.append(p) } label: { Label("Open", systemImage: "arrow.up.right") }
+        Button { model.togglePin(p) } label: { Label(p.pinned ? "Unpin" : "Pin", systemImage: "pin") }
+        Button { newName = p.name; renaming = p } label: { Label("Rename", systemImage: "pencil") }
+        Button(role: .destructive) { deleting = p } label: { Label("Delete", systemImage: "trash") }
+    }
+
+    @ViewBuilder
+    private func chatMenu(_ p: Project) -> some View {
+        let key = model.chatKey(p.slug)
+        Button { path.append(p) } label: { Label("Open", systemImage: "arrow.up.right") }
+        Button { chatName = model.currentChat(p.slug)?.title ?? ""; renamingChat = (p.slug, key) } label: { Label("Rename", systemImage: "pencil") }
+        Button(role: .destructive) { model.deleteChat(p.slug, key) } label: { Label("Delete", systemImage: "trash") }
+    }
+
     private func lastLine(_ p: Project) -> String {
+        // A chat you named shows its name.
+        if let c = model.currentChat(p.slug), !["First chat", "New chat"].contains(c.title) { return c.title }
         if let m = (model.threads[model.chatKey(p.slug)] ?? []).last(where: { $0.role == .owner }) { return m.text }
         return "\(p.mode.title) Build"
     }

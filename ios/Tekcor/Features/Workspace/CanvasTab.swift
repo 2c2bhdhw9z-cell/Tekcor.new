@@ -26,37 +26,24 @@ struct CanvasTab: View {
     @State private var asking: CanvasItem?
     @State private var question = ""
     @State private var confirmTidy = false
+    @State private var renamingItem: CanvasItem?
+    @State private var renameText = ""
     /// Board (pan, zoom, move cards) or the list; the list stays the default.
-    @AppStorage("canvas.board") private var board = LaunchOptions.screen == "workspace-canvas-board"
 
-    private let columns = [GridItem(.flexible(), spacing: 14), GridItem(.flexible(), spacing: 14)]
 
     var body: some View {
         let canvas = model.canvases[project.slug] ?? TekcorCore.Canvas()
         let items = canvas.search(search)
         ZStack(alignment: .bottomTrailing) {
-            DotGrid().ignoresSafeArea(edges: .bottom)
             if canvas.items.isEmpty {
+                DotGrid().ignoresSafeArea(edges: .bottom)
                 EmptyStateCard(icon: "square.on.square.dashed", title: "Your Canvas is empty",
                                text: "Drop in pictures, PDFs, links and notes about this project. Tap + to add one; mark it Remember and the AI keeps it in mind.")
             } else {
-                if board {
-                    CanvasBoard(slug: project.slug, items: items, open: { open = $0 }) { item in itemMenu(item) }
-                    if canvas.items.count > 6 { searchField.frame(maxHeight: .infinity, alignment: .top) }
-                } else {
-                    ScrollView {
-                        if canvas.items.count > 6 { searchField }
-                        LazyVGrid(columns: columns, spacing: 14) {
-                            ForEach(items) { item in
-                                CanvasCard(slug: project.slug, item: item)
-                                    .onTapGesture { open = item }
-                                    .contextMenu { itemMenu(item) }
-                            }
-                        }
-                        .padding(16)
-                        .padding(.bottom, 90)
-                    }
-                }
+                // One endless board: pan with a finger, pinch to zoom. No scrolling list.
+                CanvasBoard(slug: project.slug, items: items, open: { open = $0 }) { item in itemMenu(item) }
+                    .ignoresSafeArea(edges: .bottom)
+                if canvas.items.count > 6 { searchField.frame(maxHeight: .infinity, alignment: .top) }
             }
             Menu {
                 Button { addingNote = true } label: { Label("Note", systemImage: "note.text") }
@@ -67,11 +54,8 @@ struct CanvasTab: View {
                 }
                 Button { importingFile = true } label: { Label("Files or folder", systemImage: "folder") }
                 Button { paste() } label: { Label("Paste", systemImage: "doc.on.clipboard") }
-                Divider()
-                Button { withAnimation(.smooth) { board.toggle() } } label: {
-                    Label(board ? "Show as list" : "Show as board", systemImage: board ? "square.grid.2x2" : "rectangle.3.group")
-                }
                 if canvas.items.count > 1 {
+                    Divider()
                     Button { confirmTidy = true } label: { Label("Tidy up", systemImage: "wand.and.stars") }
                 }
             } label: {
@@ -119,6 +103,11 @@ struct CanvasTab: View {
             Button("Cancel", role: .cancel) { linkText = "" }
         }
         .sheet(item: $open) { item in CanvasItemSheet(slug: project.slug, item: item) }
+        .alert("Rename", isPresented: Binding(get: { renamingItem != nil }, set: { if !$0 { renamingItem = nil } })) {
+            TextField("Name", text: $renameText)
+            Button("Save") { if let i = renamingItem { model.renameCanvasItem(project.slug, i, to: renameText) }; renamingItem = nil }
+            Button("Cancel", role: .cancel) { renamingItem = nil }
+        }
         .fullScreenCover(isPresented: $showCamera) {
             CameraPicker { img in
                 guard let d = img.jpegData(compressionQuality: 0.85) else { return }
@@ -158,6 +147,10 @@ struct CanvasTab: View {
         }
         Button { asking = item } label: { Label("Ask about this", systemImage: "bubble.left") }
         if let u = item.url.flatMap(URL.init(string:)) { Link(destination: u) { Label("Open link", systemImage: "safari") } }
+        Button { renameText = item.title; renamingItem = item } label: { Label("Rename", systemImage: "pencil") }
+        Button { model.duplicateCanvasItem(project.slug, item) } label: { Label("Duplicate", systemImage: "plus.square.on.square") }
+        if let u = item.url.flatMap(URL.init(string:)) { ShareLink(item: u) { Label("Share", systemImage: "square.and.arrow.up") } }
+        else if let text = item.text, !text.isEmpty { ShareLink(item: text) { Label("Share", systemImage: "square.and.arrow.up") } }
         Button(role: .destructive) { model.removeCanvasItem(project.slug, item) } label: { Label("Remove", systemImage: "trash") }
     }
 

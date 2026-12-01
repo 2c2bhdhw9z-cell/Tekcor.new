@@ -338,10 +338,63 @@ final class AppModel {
             try? await Task.sleep(for: .seconds(5))
             guard let self else { return }
             if self.pendingUndo?.id == undoId { self.pendingUndo = nil }
-            guard !cancelled, !self.demo, let api = self.api, let login = self.user?.login else { return }
-            // A branch project shares tekcor-data: never archive that. Hiding it in the index is enough.
+            guard !cancelled else { return }
+            if self.demo { self.projects.projects.removeAll { $0.slug == p.slug }; return }
+            guard let api = self.api, let login = self.user?.login, let repo = self.dataRepo else { return }
+            // Its data really goes from tekcor-data: the project's folder, every chat's messages, its index line.
+            let ids = self.chats(p.slug).map(\.id)
+            do {
+                self.projects = try await repo.removeProject(p.slug, chatIds: ids)
+                for id in ids { self.threads[id] = nil }
+                self.chatLists[p.slug] = nil
+                self.saveCache()
+            } catch { self.show(error) }
+            // The app's own repo is archived, never deleted (rule 50). A branch project lives in tekcor-data itself.
             guard !p.isBranchProject else { return }
             try? await api.setArchived(owner: login, name: p.repo, true)
+        }
+    }
+
+    /// Renames one chat (its title in the project's chat list).
+    func renameChat(_ slug: String, _ id: String, to name: String) {
+        let n = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !n.isEmpty else { return }
+        var list = chats(slug)
+        guard let i = list.firstIndex(where: { $0.id == id }) else { return }
+        list[i].title = n
+        chatLists[slug] = list
+        guard !demo, let repo = dataRepo else { return }
+        let all = list
+        Task {
+            do {
+                try await repo.updateChats(slug, "tekcor: rename chat \(id)") { f in
+                    if let j = f.chats.firstIndex(where: { $0.id == id }) { f.chats[j].title = n } else if let c = all.first(where: { $0.id == id }) { f.chats.append(c) }
+                }
+            } catch { show(error) }
+        }
+    }
+
+    /// Deletes one chat after a 5-second Undo: its messages leave tekcor-data. The first chat is emptied, not unlisted.
+    func deleteChat(_ slug: String, _ id: String) {
+        let savedList = chats(slug), savedMessages = threads[id]
+        threads[id] = id == slug ? [] : nil
+        if id != slug { chatLists[slug] = savedList.filter { $0.id != id } }
+        if activeChat[slug] == id { activeChat[slug] = nil }
+        var cancelled = false
+        let title = savedList.first { $0.id == id }?.title ?? "Chat"
+        pendingUndo = PendingUndo(text: "“\(title)” deleted") { [weak self] in
+            cancelled = true
+            self?.chatLists[slug] = savedList
+            self?.threads[id] = savedMessages
+            self?.pendingUndo = nil
+        }
+        let undoId = pendingUndo?.id
+        Task { [weak self] in
+            try? await Task.sleep(for: .seconds(5))
+            guard let self else { return }
+            if self.pendingUndo?.id == undoId { self.pendingUndo = nil }
+            guard !cancelled, !self.demo, let repo = self.dataRepo else { return }
+            do { try await repo.removeChat(slug, id: id) } catch { self.show(error) }
         }
     }
 

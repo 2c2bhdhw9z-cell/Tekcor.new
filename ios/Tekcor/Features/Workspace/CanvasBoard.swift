@@ -1,7 +1,8 @@
 import SwiftUI
 import TekcorCore
 
-/// The Canvas as a board: drag the background to pan, pinch to zoom, drag a card to move it.
+/// The Canvas: an endless board with no edges. One finger pans anywhere, pinch zooms, drag a card to move it
+/// (to any position, negative too). Nothing scrolls or bounces; the dots move with the board.
 /// Card positions are the x/y already saved in canvas.json, so the AI's Tidy up and the
 /// board agree on where things are.
 struct CanvasBoard<ItemMenu: View>: View {
@@ -25,7 +26,7 @@ struct CanvasBoard<ItemMenu: View>: View {
     var body: some View {
         GeometryReader { geo in
             ZStack(alignment: .topLeading) {
-                Color.clear
+                DotGrid(offset: offset, scale: scale)
                     .contentShape(Rectangle())
                     .gesture(pan)
                 ZStack(alignment: .topLeading) {
@@ -69,8 +70,8 @@ struct CanvasBoard<ItemMenu: View>: View {
                         moveBy = CGSize(width: v.translation.width / scale, height: v.translation.height / scale)
                     }
                     .onEnded { v in
-                        let nx: Double = max(0, item.x + Double(v.translation.width / scale))
-                        let ny: Double = max(0, item.y + Double(v.translation.height / scale))
+                        let nx: Double = item.x + Double(v.translation.width / scale)
+                        let ny: Double = item.y + Double(v.translation.height / scale)
                         moving = nil; moveBy = .zero
                         model.updateCanvas(slug, "tekcor: canvas move \(item.title)") { c in
                             if let i = c.items.firstIndex(where: { $0.id == item.id }) {
@@ -82,7 +83,7 @@ struct CanvasBoard<ItemMenu: View>: View {
     }
 
     private var pan: some Gesture {
-        DragGesture()
+        DragGesture(minimumDistance: 2)
             .onChanged { v in
                 offset = CGSize(width: baseOffset.width + v.translation.width, height: baseOffset.height + v.translation.height)
             }

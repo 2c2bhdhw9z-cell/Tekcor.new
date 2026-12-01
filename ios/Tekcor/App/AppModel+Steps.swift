@@ -323,6 +323,23 @@ extension AppModel {
         }
     }
 
+    func renameCanvasItem(_ slug: String, _ item: CanvasItem, to name: String) {
+        let n = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !n.isEmpty, n != item.title else { return }
+        updateCanvas(slug, "tekcor: canvas rename") { c in
+            if let i = c.items.firstIndex(where: { $0.id == item.id }) { c.items[i].title = n }
+        }
+    }
+
+    /// A copy next to the original (a file's copy points at the same stored file).
+    func duplicateCanvasItem(_ slug: String, _ item: CanvasItem) {
+        var copy = item
+        copy.id = UUID().uuidString.lowercased()
+        copy.title = item.title + " copy"
+        copy.x += 32; copy.y += 32
+        updateCanvas(slug, "tekcor: canvas duplicate") { $0.items.append(copy) }
+    }
+
     func removeCanvasItem(_ slug: String, _ item: CanvasItem) {
         updateCanvas(slug, "tekcor: canvas remove") { $0.items.removeAll { $0.id == item.id } }
         pendingUndo = PendingUndo(text: "Removed “\(item.title)”", undo: { [weak self] in

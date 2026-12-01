@@ -217,14 +217,23 @@ struct RulesSheet: View {
 }
 
 struct DotGrid: View {
+    /// Where the board has been panned to and how far it's zoomed, so the dots move with it (an endless board).
+    var offset: CGSize = .zero
+    var scale: CGFloat = 1
+
     var body: some View {
         SwiftUI.Canvas { ctx, size in
-            let step: CGFloat = 22
-            var y: CGFloat = 0
-            while y < size.height {
-                var x: CGFloat = 0
-                while x < size.width {
-                    ctx.fill(Path(ellipseIn: CGRect(x: x, y: y, width: 2, height: 2)), with: .color(.secondary.opacity(0.25)))
+            // Keep the dots readable when zoomed far out: double the spacing until they're at least 14 pt apart.
+            var step: CGFloat = 22 * scale
+            while step < 14 { step *= 2 }
+            let dot: CGFloat = max(1.2, min(2.5, 2 * scale))
+            let startX = offset.width.truncatingRemainder(dividingBy: step) - step
+            let startY = offset.height.truncatingRemainder(dividingBy: step) - step
+            var y = startY
+            while y < size.height + step {
+                var x = startX
+                while x < size.width + step {
+                    ctx.fill(Path(ellipseIn: CGRect(x: x, y: y, width: dot, height: dot)), with: .color(.secondary.opacity(0.25)))
                     x += step
                 }
                 y += step
