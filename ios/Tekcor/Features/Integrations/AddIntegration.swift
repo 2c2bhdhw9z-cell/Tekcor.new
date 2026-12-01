@@ -250,7 +250,7 @@ struct AddSkillSheet: View {
                     else { Button("Add") { Task { await install() } }.disabled(review == nil || review?.verdict == "cannot") }
                 }
             }
-            .fileImporter(isPresented: $picking, allowedContentTypes: [.folder, .zip, .plainText, UTType(filenameExtension: "md") ?? .plainText]) { result in
+            .fileImporter(isPresented: $picking, allowedContentTypes: [.folder, .item]) { result in
                 guard case .success(let url) = result else { return }
                 do { let s = try Self.load(url); Task { await read(s) } } catch { problem = "tekcor couldn't open that." }
             }

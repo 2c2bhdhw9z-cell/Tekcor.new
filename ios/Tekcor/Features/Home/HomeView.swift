@@ -313,14 +313,18 @@ struct ImportSheet: View {
         .scrollIndicators(.hidden)
         .presentationCornerRadius(40)
         .presentationBackground(t.sheet)
-        .fileImporter(isPresented: $picking, allowedContentTypes: [.zip]) { result in
-            guard case .success(let u) = result else { return }
-            let ok = u.startAccessingSecurityScopedResource()
-            defer { if ok { u.stopAccessingSecurityScopedResource() } }
-            guard let d = try? Data(contentsOf: u) else { return }
-            if d.count > 100 * 1024 * 1024 { model.problem = FriendlyError("That ZIP is over 100 MB.", action: "OK"); return }
-            zip = (u.lastPathComponent, d)
-            if name.isEmpty { name = u.deletingPathExtension().lastPathComponent.replacingOccurrences(of: "-", with: " ").capitalized }
+        .sheet(isPresented: $picking) {
+            // Every file shows; a folder comes in zipped, anything that isn't a ZIP is explained.
+            DocumentPicker(multiple: false) { picked in
+                guard let f = picked.first else { return }
+                guard (f.name as NSString).pathExtension.lowercased() == "zip" else {
+                    model.problem = FriendlyError("Pick a ZIP of the app, or its folder.", action: "OK"); return
+                }
+                if f.data.count > 100 * 1024 * 1024 { model.problem = FriendlyError("That ZIP is over 100 MB.", action: "OK"); return }
+                zip = (f.name, f.data)
+                if name.isEmpty { name = ((f.name as NSString).deletingPathExtension).replacingOccurrences(of: "-", with: " ").capitalized }
+            }
+            .ignoresSafeArea()
         }
     }
 

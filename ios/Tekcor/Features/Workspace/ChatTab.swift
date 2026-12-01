@@ -510,8 +510,9 @@ struct SkillPicker: View {
                     ForEach(list) { s in
                         Button { pick(s.name) } label: {
                             HStack(spacing: 12) {
-                                IconTile(systemName: s.scope == "builtin" ? "sparkles" : "person.crop.square", size: 32,
-                                         tint: nil)
+                                Image(systemName: s.scope == "builtin" ? "sparkles" : "person.crop.square")
+                                    .font(.system(size: 16, weight: .regular)).foregroundStyle(.secondary)
+                                    .frame(width: 32, height: 32)
                                 VStack(alignment: .leading, spacing: 2) {
                                     Text("/\(s.name)").font(.subheadline.weight(.semibold).monospaced()).foregroundStyle(.primary)
                                     Text(s.description).font(.caption).foregroundStyle(.secondary).lineLimit(2)
