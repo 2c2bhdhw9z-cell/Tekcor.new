@@ -54,6 +54,7 @@ final class ScreenshotTests: XCTestCase {
         ("48-home-certificate", ["-screen", "home-cert-expiring"]),
         ("49-home-credit-low", ["-screen", "home-e2b-low"]),
         ("50-backup-ai", ["-screen", "settings-connections"]),
+        ("51-skill-from-chat", ["-screen", "workspace-skill-draft"]),
     ]
 
     override func setUp() { continueAfterFailure = true }

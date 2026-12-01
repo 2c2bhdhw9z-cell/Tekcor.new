@@ -155,6 +155,38 @@ extension AppModel {
         }
     }
 
+    /// Takes the app off <login>.github.io (its code stays in its own repo).
+    func unpublish(_ slug: String) async {
+        guard !demo else { published[slug] = nil; return }
+        if await startJob(slug, "/projects/\(slug)/unpublish", [:], say: "Take this app off the web.") {
+            published[slug] = nil
+        }
+    }
+
+    /// Asks the AI for a SKILL.md drawn from this chat, waits for it, and returns it for review.
+    func draftSkill(_ slug: String) async throws -> String {
+        if demo { return "---\nname: score-tables\ndescription: Lay out league tables the way this chat settled on.\n---\n\n# Score tables\n" }
+        guard await buildComputer.ensureReady(self) else { throw FriendlyError("Your build computer isn't connected yet.") }
+        try await ensureOpen(slug)
+        let history = (threads[chatKey(slug)] ?? []).compactMap { m -> [String: String]? in
+            switch m.role {
+            case .owner: return ["role": "user", "content": m.text]
+            case .assistant: return ["role": "assistant", "content": m.text]
+            default: return nil
+            }
+        }
+        guard !history.isEmpty else { throw FriendlyError("This chat is empty, so there's nothing to make a skill from yet.", action: "OK") }
+        let r = try await buildComputer.call("POST", "/skills/draft", try aiBody(slug, ["history": history]))
+        guard let job = r["jobId"] as? String else { throw FriendlyError("tekcor couldn't start drafting.") }
+        for _ in 0..<240 {
+            try await Task.sleep(for: .seconds(1.5))
+            let j = try await buildComputer.call("GET", "/jobs/\(job)")
+            if j["status"] as? String == "failed" { throw FriendlyError(j["error"] as? String ?? "Drafting didn't work.") }
+            if let md = j["skillMd"] as? String, j["status"] as? String == "done" { return md }
+        }
+        throw FriendlyError("Drafting took too long. Try again.")
+    }
+
     func moreIdeas(_ slug: String) async {
         await startJob(slug, "/plan", ["moreIdeas": true], say: "More ideas, please.")
     }
@@ -251,20 +283,33 @@ extension AppModel {
         if let c = try? await repo.canvas(slug) { canvases[slug] = c }
     }
 
-    func updateCanvas(_ slug: String, _ message: String, _ change: @escaping (inout TekcorCore.Canvas) -> Void) {
+    func updateCanvas(_ slug: String, _ message: String, after: (() async -> Void)? = nil, _ change: @escaping (inout TekcorCore.Canvas) -> Void) {
         var c = canvases[slug] ?? TekcorCore.Canvas()
         change(&c)
         canvases[slug] = c
         guard !demo, let repo = dataRepo else { return }
         Task {
-            do { canvases[slug] = try await repo.updateCanvas(slug, message, change) } catch { show(error) }
+            do { canvases[slug] = try await repo.updateCanvas(slug, message, change); await after?() } catch { show(error) }
         }
     }
 
+    /// The cheap helper writes a one-or-two-sentence summary of what was just added (skipped when the
+    /// build computer isn't up: summaries are a nicety, never a reason to start it).
+    func summarizeCanvas(_ slug: String, id: String, text: String? = nil, data: Data? = nil) async {
+        guard !demo, bcReady, let cap = settings.monthlyCapUsd else { return }
+        var body: [String: Any] = ["slug": slug, "id": id, "capUsd": cap, "spentUsd": spentThisMonth, "timeZone": settings.timeZone]
+        addBuilder(slug, to: &body)
+        if let c = modelPayload(settings.cheapModel) { body["cheap"] = c }
+        if let text { body["text"] = String(text.prefix(30_000)) }
+        if let data, data.count < 3_000_000 { body["b64"] = data.base64EncodedString() }
+        if (try? await buildComputer.call("POST", "/canvas/summarize", body))?["summary"] is String { await loadCanvas(slug) }
+    }
+
     func addNote(_ slug: String, title: String, text: String) {
-        updateCanvas(slug, "tekcor: canvas note") { c in
-            let (x, y) = c.nextSpot()
-            c.items.append(CanvasItem(kind: .note, title: title.isEmpty ? "Note" : title, x: x, y: y, addedBy: .owner, text: text))
+        let (x, y) = (canvases[slug] ?? TekcorCore.Canvas()).nextSpot()
+        let item = CanvasItem(kind: .note, title: title.isEmpty ? "Note" : title, x: x, y: y, addedBy: .owner, text: text)
+        updateCanvas(slug, "tekcor: canvas note", after: { [weak self] in await self?.summarizeCanvas(slug, id: item.id, text: text) }) { c in
+            if !c.items.contains(where: { $0.id == item.id }) { c.items.append(item) }
         }
     }
 
@@ -287,7 +332,12 @@ extension AppModel {
             let rel = try await api.canvasRelease(owner: login, repo: p.repo)
             let safe = name.replacingOccurrences(of: " ", with: "_")
             let asset = try await api.uploadAsset(release: rel, name: "\(UUID().uuidString.prefix(8))-\(safe)", data: data, contentType: "application/octet-stream")
-            updateCanvas(slug, "tekcor: canvas file \(name)") { _ = $0.addFile(title: name, assetRef: String(asset.id), size: data.count) }
+            var added: CanvasItem?
+            updateCanvas(slug, "tekcor: canvas file \(name)", after: { [weak self] in
+                if let id = self?.canvases[slug]?.items.first(where: { $0.assetRef == String(asset.id) })?.id ?? added?.id {
+                    await self?.summarizeCanvas(slug, id: id, data: data)
+                }
+            }) { added = $0.addFile(title: name, assetRef: String(asset.id), size: data.count) }
         } catch { show(error) }
     }
 

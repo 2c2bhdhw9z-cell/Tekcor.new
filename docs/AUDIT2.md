@@ -148,3 +148,10 @@ About 60% genuinely solid (unchanged by this pass's later fixes, which were smal
 - E2B credit gauge: E2B has no balance API, so Settings shows an estimate (running computers from GET /v2/sandboxes × E2B's per-second CPU and memory prices, at most an hour per look) against the credit you started with; Home warns below $20.
 - Daily spend check: once a day the OneProvider balance drop is compared with tekcor's own record; Home shows a gap over $1 and 10%.
 - Tests: worker backup.test.ts (switching, planner, picture pick); Core ConnectionsTests, PictureCostTests; screens 49-home-credit-low, 50-backup-ai.
+
+## Batch 3: skills, publishing, Canvas (Fixed PENDING)
+- Make a skill from this chat: in the project menu; the AI drafts a SKILL.md from the open chat (/skills/draft), you see it, and it goes through the same review and approval as any skill before it's added.
+- Unpublish: in the project menu once published, with a confirmation; the app's folder comes off <you>.github.io and the address is cleared (worker POST /projects/:slug/unpublish).
+- Canvas summaries: when you add a note or a file, the cheap helper writes a one-or-two-sentence summary on the card (worker POST /canvas/summarize; files go through the same reader as the AI's canvas tools). Saved as a Canvas change re-applied to the newest canvas.json, never a stale copy.
+- Add from the clipboard was already built (Canvas › + › Paste: pictures, links or text).
+- Tests: worker canvas-summary.test.ts, publish.test.ts (unpublish); screen 51-skill-from-chat.

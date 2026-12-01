@@ -177,8 +177,13 @@ struct AddSkillSheet: View {
     @State private var picking = false
     @State private var scope = "global"
     @State private var showSearch: Bool
+    /// "Make a skill from this chat": the project whose open chat the AI drafts a SKILL.md from.
+    var draftFrom: String?
+    @State private var drafting = false
 
-    init(demoReview: Bool = false, demoSearch: Bool = false) {
+    init(demoReview: Bool = false, demoSearch: Bool = false, draftFrom: String? = nil) {
+        self.draftFrom = draftFrom
+        if let draftFrom { _scope = State(initialValue: draftFrom) }
         _showSearch = State(initialValue: demoSearch)
         if demoReview {
             _link = State(initialValue: "https://github.com/acme/skills/tree/main/pdf-reports")
@@ -190,6 +195,16 @@ struct AddSkillSheet: View {
     var body: some View {
         NavigationStack {
             Form {
+                if draftFrom != nil {
+                    Section {
+                        if drafting { HStack(spacing: 10) { ProgressView(); Text("Drafting a skill from this chat…").tkFont(14).foregroundStyle(.secondary) } }
+                        else if case .files(let f) = source, let md = f["SKILL.md"].flatMap({ String(data: $0, encoding: .utf8) }) {
+                            Text(md).font(.footnote.monospaced()).lineLimit(14)
+                        }
+                    } header: { Text("Drafted from this chat") } footer: {
+                        Text("tekcor wrote this from what you settled on in the chat. It's checked like any other skill before it's added.")
+                    }
+                } else {
                 Section {
                     NavigationLink { SkillSearchView { h in await pick(h) } } label: {
                         Label("Search skills.sh", systemImage: "magnifyingglass")
@@ -207,6 +222,7 @@ struct AddSkillSheet: View {
                     Button { picking = true } label: { Label("Pick from Files", systemImage: "folder") }.disabled(busy)
                 } footer: {
                     Text("A skill is a folder with a SKILL.md that teaches tekcor how to do something. Pick the folder, a .zip of it, or just the SKILL.md.")
+                }
                 }
                 if let r = review {
                     Section("What's in it") {
@@ -233,13 +249,14 @@ struct AddSkillSheet: View {
                 if let problem {
                     Section { Label(problem, systemImage: "exclamationmark.triangle.fill").foregroundStyle(.orange).tkFont(14) }
                 }
-                if review == nil, !busy {
+                if review == nil, !busy, draftFrom == nil {
                     Section { Text("Add turns on once tekcor has read a skill. Search skills.sh, paste a GitHub link, or pick one from Files.").tkFont(13).foregroundStyle(.secondary) }
                 } else if busy, review == nil {
                     Section { HStack(spacing: 10) { ProgressView(); Text("Reading the skill…").tkFont(14).foregroundStyle(.secondary) } }
                 }
             }
-            .navigationTitle("Add a skill")
+            .navigationTitle(draftFrom == nil ? "Add a skill" : "Skill from this chat")
+            .task { await draft() }
             .tkOpaqueSheet()
             .navigationDestination(isPresented: $showSearch) { SkillSearchView(demo: true) { _ in } }
             .navigationBarTitleDisplayMode(.inline)
@@ -284,6 +301,21 @@ struct AddSkillSheet: View {
             busy = false
             await read(.github(link))
         } catch let f as FriendlyError { busy = false; problem = f.message } catch { busy = false; problem = error.localizedDescription }
+    }
+
+    private func draft() async {
+        guard let slug = draftFrom, source == nil, !drafting else { return }
+        drafting = true; problem = nil
+        do {
+            let md = try await model.draftSkill(slug)
+            drafting = false
+            let s = SkillSource.files(["SKILL.md": Data(md.utf8)])
+            source = s
+            if model.demo {
+                review = SkillReview(name: "score-tables", description: "Lay out league tables the way this chat settled on.", hasScripts: false,
+                                     warnings: [], verdict: "works", reasons: [], pin: "")
+            } else { await read(s) }
+        } catch let f as FriendlyError { drafting = false; problem = f.message } catch { drafting = false; problem = error.localizedDescription }
     }
 
     private func read(_ s: SkillSource) async {

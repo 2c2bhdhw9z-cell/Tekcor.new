@@ -31,6 +31,8 @@ struct WorkspaceView: View {
     @State private var exported: ExportedZip?
     @State private var exporting = false
     @State private var confirmPublish = false
+    @State private var confirmUnpublish = false
+    @State private var skillFromChat = LaunchOptions.screen == "workspace-skill-draft"
 
     @Environment(\.dismiss) private var dismiss
     @Namespace private var ns
@@ -75,6 +77,13 @@ struct WorkspaceView: View {
             Text("tekcor builds the app and puts it at \((model.user?.login.lowercased() ?? "you")).github.io/\(project.slug). The published app's files are public on GitHub, and your other published apps share that address.")
         }
         .sheet(item: $exported) { z in ExportSheet(zip: z) }
+        .sheet(isPresented: $skillFromChat) { AddSkillSheet(draftFrom: project.slug) }
+        .confirmationDialog("Take this app off the web?", isPresented: $confirmUnpublish, titleVisibility: .visible) {
+            Button("Unpublish", role: .destructive) { tab = .chat; Task { await model.unpublish(project.slug) } }
+            Button("Cancel", role: .cancel) {}
+        } message: {
+            Text("Its web address stops working. The app itself stays in your GitHub, and you can publish it again any time.")
+        }
         .task {
             await model.loadRoadmap(project.slug)
             await model.loadPublished(project.slug)
@@ -149,9 +158,11 @@ struct WorkspaceView: View {
         Button { confirmPublish = true } label: { Label(model.published[project.slug] == nil ? "Publish to the web" : "Publish again", systemImage: "paperplane") }
         if let u = model.published[project.slug] {
             Link(destination: u) { Label("Open the published app", systemImage: "safari") }
+            Button(role: .destructive) { confirmUnpublish = true } label: { Label("Unpublish", systemImage: "eye.slash") }
         }
         Button { showRules = true } label: { Label("Rules", systemImage: "list.bullet.rectangle") }
         Button { showSkills = true } label: { Label("Skills", systemImage: "wand.and.stars") }
+        Button { tab = .chat; skillFromChat = true } label: { Label("Make a skill from this chat", systemImage: "wand.and.rays") }
         Button { showHelpers = true } label: { Label("Helpers", systemImage: "checkmark.shield") }
         Button { showWatch = true } label: { Label("Watch sites", systemImage: "binoculars") }
         Button {

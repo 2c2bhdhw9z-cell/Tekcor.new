@@ -23,6 +23,12 @@ describe('publishing to GitHub Pages', () => {
     expect(show(pages, 'HEAD:demo/index.html')).toContain('Live')
     expect(show(pages, 'HEAD:demo/assets/app.js')).toBe('1')
     expect(JSON.parse(show(t.dataBare, 'HEAD:projects/demo/published.json')).url).toBe('https://me.github.io/demo/')
+    // Unpublish takes the folder off the site and clears the address.
+    const u = await t.call('POST', '/projects/demo/unpublish', {})
+    expect((await t.waitFor(u.body.jobId)).type).toBe('done')
+    expect(() => show(pages, 'HEAD:demo/index.html')).toThrow()
+    expect(show(pages, 'HEAD:README.md')).toBe('site\n')
+    expect(JSON.parse(show(t.dataBare, 'HEAD:projects/demo/published.json')).url).toBeNull()
     t.close()
   })
 
