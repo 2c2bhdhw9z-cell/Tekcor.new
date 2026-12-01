@@ -8,6 +8,13 @@ struct Attachment: Identifiable, Equatable {
     let id = UUID()
     var jpeg: Data
     var thumb: UIImage
+    /// Any other file (a zip, an ipa, a PDF, text…), sent as it is.
+    var file: PickedFile? = nil
+}
+
+extension Array where Element == Attachment {
+    var photos: [Data] { filter { $0.file == nil }.map(\.jpeg) }
+    var files: [PickedFile] { compactMap(\.file) }
 }
 
 /// The chat bar, kept minimal: attachments above the field; + | text | model | send.
@@ -25,6 +32,7 @@ struct Composer: View {
     @Environment(\.colorScheme) private var scheme
     @State private var pickingPhotos = false
     @State private var pickingFiles = false
+    @State private var tooBig = false
     @State private var camera = false
     @State private var photoItems: [PhotosPickerItem] = []
     @State private var choosingModel = LaunchOptions.screen == "workspace-models"
@@ -37,6 +45,22 @@ struct Composer: View {
                 ScrollView(.horizontal) {
                     HStack(spacing: 8) {
                         ForEach(attachments) { a in
+                            if let f = a.file {
+                                VStack(spacing: 4) {
+                                    Image(systemName: "doc").font(.system(size: 18, weight: .regular)).foregroundStyle(t.secondary)
+                                    Text(f.name).tkFont(10).foregroundStyle(t.text).lineLimit(2).multilineTextAlignment(.center)
+                                }
+                                .padding(6).frame(width: 84, height: 60)
+                                .background(RoundedRectangle(cornerRadius: 14, style: .continuous).fill(t.raised))
+                                .overlay(alignment: .topTrailing) {
+                                    Button { withAnimation(.snappy) { attachments.removeAll { $0.id == a.id } } } label: {
+                                        Image(systemName: "xmark").font(.system(size: 10, weight: .bold)).foregroundStyle(.white)
+                                            .frame(width: 22, height: 22).background(Circle().fill(.black.opacity(0.7)))
+                                    }
+                                    .buttonStyle(.plain).padding(3)
+                                    .accessibilityLabel("Remove \(f.name)")
+                                }
+                            } else {
                             Button { marking = a } label: {
                                 Image(uiImage: a.thumb).resizable().scaledToFill()
                                     .frame(width: 60, height: 60)
@@ -56,6 +80,7 @@ struct Composer: View {
                                     .buttonStyle(.plain).padding(3)
                                     .accessibilityLabel("Remove photo")
                                 }
+                            }
                         }
                     }
                 }
@@ -130,17 +155,21 @@ struct Composer: View {
                 photoItems = []
             }
         }
-        .fileImporter(isPresented: $pickingFiles, allowedContentTypes: [.image], allowsMultipleSelection: true) { r in
-            for url in (try? r.get()) ?? [] {
-                let ok = url.startAccessingSecurityScopedResource()
-                defer { if ok { url.stopAccessingSecurityScopedResource() } }
-                if let d = try? Data(contentsOf: url) { add(d) }
+        .sheet(isPresented: $pickingFiles) {
+            DocumentPicker { picked in
+                for f in picked {
+                    if f.isPicture, UIImage(data: f.data) != nil { add(f.data) } else { addFile(f) }
+                }
             }
+            .ignoresSafeArea()
         }
         .fullScreenCover(isPresented: $camera) {
             CameraPicker { img in if let d = img.jpegData(compressionQuality: 0.85) { add(d) } }.ignoresSafeArea()
         }
         .sheet(isPresented: $choosingModel) { ModelPickerSheet() }
+        .alert("That's too much to send at once", isPresented: $tooBig) { Button("OK", role: .cancel) {} } message: {
+            Text("Send up to 10 files, 40 MB in all, in one message.")
+        }
         .fullScreenCover(item: $marking) { a in
             MarkupSheet(image: UIImage(data: a.jpeg) ?? a.thumb) { drawn in
                 guard let i = attachments.firstIndex(where: { $0.id == a.id }), let jpeg = drawn.jpegData(compressionQuality: 0.85) else { return }
@@ -171,6 +200,13 @@ struct Composer: View {
         let resized = UIGraphicsImageRenderer(size: size).image { _ in img.draw(in: CGRect(origin: .zero, size: size)) }
         guard let jpeg = resized.jpegData(compressionQuality: 0.8) else { return }
         withAnimation(.snappy) { attachments.append(Composer.attachment(jpeg: jpeg, image: resized)) }
+    }
+
+    /// Files go as they are, up to 40 MB in all (the build computer saves them next to the project).
+    private func addFile(_ f: PickedFile) {
+        let total = attachments.files.reduce(0) { $0 + $1.data.count } + f.data.count
+        guard attachments.count < 10, total <= 40_000_000 else { tooBig = true; return }
+        withAnimation(.snappy) { attachments.append(Attachment(jpeg: Data(), thumb: UIImage(), file: f)) }
     }
 
     static func attachment(jpeg: Data, image: UIImage) -> Attachment {

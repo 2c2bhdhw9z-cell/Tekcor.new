@@ -86,11 +86,11 @@ struct ChatTab: View {
                      memory: contextUsed, onMemory: { showContext = true }) {
                 let text = draft
                 let use = skill
-                let photos = attachments.map(\.jpeg)
+                let photos = attachments.photos, files = attachments.files
                 draft = ""
                 skill = nil
                 attachments = []
-                Task { await model.sendChat(text, slug: project.slug, milestoneId: openMilestoneId, skill: use, images: photos) }
+                Task { await model.sendChat(text, slug: project.slug, milestoneId: openMilestoneId, skill: use, images: photos, files: files) }
             }
             .padding(.horizontal, 12).padding(.bottom, 8)
             .popover(isPresented: $showContext, arrowEdge: .bottom) {

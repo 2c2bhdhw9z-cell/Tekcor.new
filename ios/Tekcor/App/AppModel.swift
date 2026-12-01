@@ -366,20 +366,25 @@ final class AppModel {
 
     var openedProjects: Set<String> = []
 
-    func sendChat(_ text: String, slug: String, milestoneId: String?, skill: String? = nil, images: [Data] = []) async {
+    func sendChat(_ text: String, slug: String, milestoneId: String?, skill: String? = nil, images: [Data] = [], files: [PickedFile] = []) async {
         var clean = text.trimmingCharacters(in: .whitespacesAndNewlines)
-        if clean.isEmpty, !images.isEmpty { clean = images.count == 1 ? "(photo)" : "(\(images.count) photos)" }
+        if clean.isEmpty, !images.isEmpty || !files.isEmpty {
+            clean = files.isEmpty ? (images.count == 1 ? "(photo)" : "(\(images.count) photos)") : "(\(files.map(\.name).joined(separator: ", ")))"
+        }
         guard !clean.isEmpty, projects.projects.contains(where: { $0.slug == slug }) else { return }
         let key = chatKey(slug)
-        let mine = addLocalMessage(images.isEmpty ? clean : "\(clean)\n📎 \(images.count) photo\(images.count == 1 ? "" : "s")", to: slug)
+        var shown = clean
+        if !images.isEmpty { shown += "\n📎 \(images.count) photo\(images.count == 1 ? "" : "s")" }
+        for f in files { shown += "\n📎 \(f.name)" }
+        let mine = addLocalMessage(shown, to: slug)
         if demo { return }
-        await deliver(PendingSend(text: clean, milestoneId: currentChat(slug)?.isFork == true ? nil : milestoneId, skill: skill, images: images,
+        await deliver(PendingSend(text: clean, milestoneId: currentChat(slug)?.isFork == true ? nil : milestoneId, skill: skill, images: images, files: files,
                                   threadId: key, messageId: mine.id, parentId: mine.parentId), slug: slug)
     }
 
     /// A request waiting for the build computer; sent as soon as it's up (no setup steps for the owner).
     struct PendingSend: Equatable {
-        var text: String; var milestoneId: String?; var skill: String?; var images: [Data] = []
+        var text: String; var milestoneId: String?; var skill: String?; var images: [Data] = []; var files: [PickedFile] = []
         var threadId: String? = nil; var messageId: String? = nil; var parentId: String? = nil
     }
 
@@ -428,6 +433,7 @@ final class AppModel {
             if let m = send.milestoneId { body["milestoneId"] = m }
             if let s = send.skill { body["skill"] = s }
             if !send.images.isEmpty { body["images"] = send.images.map { ["mime": "image/jpeg", "b64": $0.base64EncodedString()] } }
+            if !send.files.isEmpty { body["files"] = send.files.map { ["name": $0.name, "b64": $0.data.base64EncodedString()] } }
             if let m = modelPayload(settings.builderModel) { body["model"] = m; body["connection"] = connection(for: settings.builderModel) }
             if let c = modelPayload(settings.cheapModel) { body["cheap"] = c }
             let r = try await bc.call("POST", "/quick-build", body)

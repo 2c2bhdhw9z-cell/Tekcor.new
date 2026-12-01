@@ -16,7 +16,7 @@ struct CanvasTab: View {
     @State private var addingNote = false
     @State private var addingLink = false
     @State private var importingFile = false
-    @State private var photo: PhotosPickerItem?
+    @State private var photos: [PhotosPickerItem] = []
     @State private var showPhotos = false
     @State private var noteTitle = ""
     @State private var noteText = ""
@@ -61,11 +61,11 @@ struct CanvasTab: View {
             Menu {
                 Button { addingNote = true } label: { Label("Note", systemImage: "note.text") }
                 Button { addingLink = true } label: { Label("Link", systemImage: "link") }
-                Button { showPhotos = true } label: { Label("Picture", systemImage: "photo") }
+                Button { showPhotos = true } label: { Label("Photos or videos", systemImage: "photo") }
                 if UIImagePickerController.isSourceTypeAvailable(.camera) {
                     Button { showCamera = true } label: { Label("Take a photo", systemImage: "camera") }
                 }
-                Button { importingFile = true } label: { Label("File from Files", systemImage: "folder") }
+                Button { importingFile = true } label: { Label("Files or folder", systemImage: "folder") }
                 Button { paste() } label: { Label("Paste", systemImage: "doc.on.clipboard") }
                 Divider()
                 Button { withAnimation(.smooth) { board.toggle() } } label: {
@@ -85,23 +85,27 @@ struct CanvasTab: View {
             .accessibilityLabel("Add to Canvas")
         }
         .task { await model.loadCanvas(project.slug) }
-        .photosPicker(isPresented: $showPhotos, selection: $photo, matching: .images)
-        .onChange(of: photo) { _, item in
-            guard let item else { return }
+        .photosPicker(isPresented: $showPhotos, selection: $photos, maxSelectionCount: 20, matching: .any(of: [.images, .videos]))
+        .onChange(of: photos) { _, items in
+            guard !items.isEmpty else { return }
             Task {
-                if let data = try? await item.loadTransferable(type: Data.self) {
-                    await model.addFile(project.slug, name: "Picture \(Date().formatted(date: .abbreviated, time: .shortened)).jpg", data: data)
+                for (n, item) in items.enumerated() {
+                    guard let data = try? await item.loadTransferable(type: Data.self) else { continue }
+                    let ext = item.supportedContentTypes.first?.preferredFilenameExtension ?? "jpg"
+                    let stamp = Date().formatted(date: .abbreviated, time: .standard).replacingOccurrences(of: ":", with: ".")
+                    await model.addFile(project.slug, name: "Picture \(stamp)\(items.count > 1 ? " \(n + 1)" : "").\(ext)", data: data)
                 }
-                photo = nil
+                photos = []
             }
         }
-        .fileImporter(isPresented: $importingFile, allowedContentTypes: [.item]) { result in
-            guard case .success(let url) = result else { return }
-            let ok = url.startAccessingSecurityScopedResource()
-            defer { if ok { url.stopAccessingSecurityScopedResource() } }
-            guard let data = try? Data(contentsOf: url) else { return }
-            if data.count > 100 * 1024 * 1024 { model.problem = FriendlyError("That file is over 100 MB. Pick a smaller one.", action: "OK"); return }
-            Task { await model.addFile(project.slug, name: url.lastPathComponent, data: data) }
+        .sheet(isPresented: $importingFile) {
+            // Every file type, several at once; a folder arrives as a .zip.
+            DocumentPicker { picked in
+                let big = picked.filter { $0.data.count > 100 * 1024 * 1024 }
+                if !big.isEmpty { model.problem = FriendlyError("\(big.map(\.name).joined(separator: ", ")) is over 100 MB, so it wasn't added.", action: "OK") }
+                Task { for f in picked where f.data.count <= 100 * 1024 * 1024 { await model.addFile(project.slug, name: f.name, data: f.data) } }
+            }
+            .ignoresSafeArea()
         }
         .alert("New note", isPresented: $addingNote) {
             TextField("Title", text: $noteTitle)

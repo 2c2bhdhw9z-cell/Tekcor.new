@@ -58,3 +58,9 @@ About 60% genuinely solid (unchanged by this pass's later fixes, which were smal
 
 ## Canvas: what the AI can do
 - Before: list, open (text files only; everything else said "the inspector isn't connected yet"), add a note or link, change text/summary/group, remove. No rename, move, resize, Remember, tidy, adding files, versions, or using a Canvas file in the app. **Fixed e9a5c15**: rename, move, resize, Remember, tidy (grid by group), add a file (from the project, or new text), same-name file becomes a new version, open any version, copy a Canvas file into the project; reading: text in full, PDF text (pdftotext added to the build computer), zip/ipa/apk file lists, picture size, other files' type and size. Tests added.
+
+## Canvas: adding
+- The Files picker let nothing be picked on the phone. **Fixed (this commit)**: tekcor's own Files picker with every file type selectable, several at once, and folders (they go on as a .zip). Photos lets you pick up to 20 pictures or videos at once.
+
+## Chat: + › Files
+- Only pictures could be picked (PNGs on Brett's phone); everything else was greyed out. **Fixed (this commit)**: every file type, several at once (folders as .zip). Pictures still go as photos the AI can see; other files (txt, zip, ipa…) go to the build computer as they are, up to 10 files and 40 MB a message, saved in the project's `.tekcor/files` folder, which git never commits, and the AI is told where they are. Tests added.

@@ -34,6 +34,48 @@ const SLUG = /^[a-z0-9][a-z0-9-]{0,60}$/
 const OWNER = /^[A-Za-z0-9-]{1,39}$/
 
 /** Owner photos: up to 6 JPEG/PNG/HEIC/WebP, each under 5 MB of base64. null means refuse. */
+/** Files sent with a chat message: up to 10, 40 MB in all, any type. Names are made safe. */
+export function cleanFiles(raw: unknown): { name: string; bytes: Buffer }[] | null {
+  if (raw === undefined || raw === null) return []
+  if (!Array.isArray(raw) || raw.length > 10) return null
+  const out: { name: string; bytes: Buffer }[] = []
+  let total = 0
+  for (const r of raw) {
+    const b64 = String((r as any)?.b64 ?? '')
+    if (!b64 || !/^[A-Za-z0-9+/=]+$/.test(b64)) return null
+    const bytes = Buffer.from(b64, 'base64')
+    total += bytes.length
+    if (total > 40_000_000) return null
+    const base = path.basename(String((r as any)?.name ?? '')).replace(/[^A-Za-z0-9._ -]+/g, '-').replace(/^[.\s-]+/, '').slice(0, 100) || `file-${out.length + 1}`
+    out.push({ name: base, bytes })
+  }
+  return out
+}
+
+/**
+ * Chat files go in the project's .tekcor/files folder, which git never commits (it's listed in
+ * .git/info/exclude), so an ipa or a zip never lands in the app's repository unless the AI copies
+ * something out of it on purpose. Returns the note added to the owner's message.
+ */
+export async function saveChatFiles(dir: string, files: { name: string; bytes: Buffer }[]): Promise<string> {
+  const folder = path.join(dir, '.tekcor', 'files')
+  await fs.mkdir(folder, { recursive: true })
+  const exclude = path.join(dir, '.git', 'info', 'exclude')
+  const cur = await fs.readFile(exclude, 'utf8').catch(() => '')
+  if (!cur.split('\n').includes('/.tekcor/files/')) {
+    await fs.mkdir(path.dirname(exclude), { recursive: true }).catch(() => undefined)
+    await fs.writeFile(exclude, `${cur}${cur && !cur.endsWith('\n') ? '\n' : ''}/.tekcor/files/\n`).catch(() => undefined)
+  }
+  const lines: string[] = []
+  for (const f of files) {
+    let name = f.name, k = 1
+    while (await fs.access(path.join(folder, name)).then(() => true, () => false)) name = `${k++}-${f.name}`
+    await fs.writeFile(path.join(folder, name), f.bytes)
+    lines.push(`- .tekcor/files/${name} (${Math.max(1, Math.round(f.bytes.length / 1024))} KB)`)
+  }
+  return `(Attached ${files.length} file${files.length > 1 ? 's' : ''}, saved in the project but not committed:\n${lines.join('\n')}\nRead them with your file tools; copy anything the app needs into the project.)`
+}
+
 function cleanImages(raw: unknown): { mime: string; b64: string }[] | null {
   if (raw === undefined || raw === null) return []
   if (!Array.isArray(raw) || raw.length > 6) return null
@@ -742,6 +784,9 @@ export function createApp(d: AppDeps): Handlers & { jobs: Map<string, RunningJob
         const threadId = ID.test(b.threadId ?? '') ? b.threadId : b.slug
         const images = cleanImages(b.images)
         if (images === null) return { status: 400, body: { error: 'Attach up to 6 photos, each under 5 MB.' } }
+        const files = cleanFiles(b.files)
+        if (files === null) return { status: 400, body: { error: 'Send up to 10 files, 40 MB in all.' } }
+        delete b.files
         const id = startJob(b.slug, 'quick', b, async (c) => {
           const ownerId = await recordMessage(threadId, { id: b.messageId, parentId: b.parentId, role: 'owner', provenance: 'owner', text: b.message })
           if (images.length) {
@@ -757,6 +802,7 @@ export function createApp(d: AppDeps): Handlers & { jobs: Map<string, RunningJob
             b.message = `${b.message}\n\n(Attached ${names.length} photo${names.length > 1 ? 's' : ''}, also saved in the project at: ${names.join(', ')})`
             b.images = images
           }
+          if (files.length) b.message = `${b.message}\n\n${await saveChatFiles(projectDir(b.slug), files)}`
           const ms = b.milestoneId ? (await roadmapOf(b.slug)).milestones.find((x) => x.id === b.milestoneId) : undefined
           const fork = await forkOf(b.slug, threadId)
           const r = await buildTurn({ ...b, fork, history: (b.history ?? []) as HMessage[] }, c, ms && !fork ? milestoneBrief(ms) : undefined)

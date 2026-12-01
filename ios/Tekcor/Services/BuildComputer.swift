@@ -247,6 +247,8 @@ final class BuildComputer {
         if let body {
             req.httpBody = try JSONSerialization.data(withJSONObject: body)
             req.setValue("application/json", forHTTPHeaderField: "Content-Type")
+            // Big attachments: a minute per 10 MB on top.
+            if let n = req.httpBody?.count, n > 2_000_000 { req.timeoutInterval = 60 + Double(n / 10_000_000 + 1) * 60 }
         }
         return req
     }

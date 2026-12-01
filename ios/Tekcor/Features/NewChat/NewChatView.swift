@@ -69,12 +69,12 @@ struct NewChatView: View {
         creating = true
         defer { creating = false }
         // The project is made right away; the request goes to the build computer, which sets itself up if needed.
-        let photos = attachments.map(\.jpeg)
+        let photos = attachments.photos, files = attachments.files
         if let p = await model.createProject(name: HomeView.name(from: text), mode: .quick, firstMessage: model.demo ? text : nil) {
             prompt = ""
             attachments = []
             opened(p)
-            if !model.demo { Task { await model.sendChat(text, slug: p.slug, milestoneId: nil, images: photos) } }
+            if !model.demo { Task { await model.sendChat(text, slug: p.slug, milestoneId: nil, images: photos, files: files) } }
         }
     }
 }

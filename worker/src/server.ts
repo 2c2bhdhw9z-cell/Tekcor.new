@@ -46,7 +46,7 @@ export function createServer(secrets: string | SecretStore, handlers: Handlers) 
       return
     }
     let raw = ''
-    for await (const chunk of req) { raw += chunk; if (raw.length > 5_000_000) { res.writeHead(413); res.end(); return } }
+    for await (const chunk of req) { raw += chunk; if (raw.length > 64_000_000) { res.writeHead(413); res.end(); return } }
     let body: any = undefined
     try { body = raw ? JSON.parse(raw) : undefined } catch { res.writeHead(400); res.end(JSON.stringify({ error: 'bad json' })); return }
     try {
