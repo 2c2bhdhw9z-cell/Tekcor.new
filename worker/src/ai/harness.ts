@@ -20,6 +20,8 @@ export interface ModelClient {
   id: string
   contextWindow?: number
   price: Price
+  /** Room for one reply; higher thinking levels need more (thinking tokens count against it). */
+  replyBudget?: number
   step(input: { system: string; messages: HMessage[]; tools: ToolSpec[]; maxTokens: number }): Promise<StepResult>
 }
 
@@ -106,7 +108,7 @@ export async function runTurn(o: TurnOptions): Promise<TurnResult> {
   const now = o.now ?? Date.now
   const started = now()
   const maxTurns = o.maxTurns ?? 40
-  const replyBudget = o.replyBudget ?? 8000
+  const replyBudget = o.replyBudget ?? o.model.replyBudget ?? 8000
   let history = [...o.history]
   let malformedInARow = 0
   let writes = 0

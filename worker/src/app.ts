@@ -122,7 +122,7 @@ interface RunningJob { id: string; slug: string; kind: string; status: string; t
 
 interface AiRequest {
   slug: string; capUsd: number; spentUsd?: number; timeZone?: string; askFirst?: boolean
-  /** effort: OneProvider's `reasoning_effort` for OpenAI models (low, medium, high, xhigh); the phone only sends it where the model takes it. */
+  /** effort: OpenAI `reasoning_effort` or Claude `output_config.effort`; the phone only sends a level the model takes. */
   model?: { id: string; price?: Price; context?: number; effort?: string }; cheap?: { id: string; price?: Price; context?: number }
   connection?: Connection; threadId?: string; messageId?: string; parentId?: string; skill?: string
   /** Which On this iPhone groups the owner switched on (calendar, reminders, photos). */

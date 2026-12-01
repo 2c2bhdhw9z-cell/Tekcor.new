@@ -10,10 +10,29 @@ public struct ThinkingChoice: Equatable, Sendable {
 
 /// How hard the AI thinks, as OneProvider offers it:
 /// - OpenAI models take `reasoning_effort` on /v1/chat/completions (low, medium, high, and xhigh on newer ones, shown as Max).
-/// - Claude thinks when you ask for its `-thinking` model id; sending `reasoning_effort` to Claude is refused.
+/// - Claude models that support Anthropic's effort take `output_config.effort` on /v1/messages
+///   (low, medium, high, and max where the model has it, shown as Max). Source: Anthropic's Effort page.
+/// - Older Claude models without effort think when you ask for their `-thinking` model id (Standard / Thinking).
 /// - Anything else has no switch, so no control is shown.
 public enum Thinking {
     static let labels = ["low": "Low", "medium": "Medium", "high": "High", "xhigh": "Max"]
+    static let claudeLabels = ["low": "Low", "medium": "Medium", "high": "High", "max": "Max"]
+
+    /// Claude models with Anthropic's effort parameter (platform.claude.com/docs/en/build-with-claude/effort, 30 Nov 2026).
+    /// All take low/medium/high; every one but Opus 4.5 also takes max.
+    static let claudeWithMax: Set<String> = [
+        "claude-fable-5-2", "claude-fable-5-1", "claude-fable-5", "claude-mythos-5-2", "claude-mythos-5-1", "claude-mythos-5",
+        "claude-mythos-preview", "claude-opus-5-5", "claude-opus-5", "claude-opus-4-8", "claude-opus-4-7", "claude-opus-4-6",
+        "claude-sonnet-5-5", "claude-sonnet-5", "claude-sonnet-4-6", "claude-haiku-5-5",
+    ]
+    static let claudeNoMax: Set<String> = ["claude-opus-4-5", "claude-opus-4-5-20251101"]
+
+    /// The Claude effort levels a model takes, or nil when it has no effort parameter.
+    static func claudeEfforts(_ id: String) -> [String]? {
+        if claudeWithMax.contains(id) { return ["low", "medium", "high", "max"] }
+        if claudeNoMax.contains(id) { return ["low", "medium", "high"] }
+        return nil
+    }
 
     /// The model without a `-thinking` ending (and the id the picker should show).
     public static func base(_ id: String) -> String {
@@ -27,6 +46,9 @@ public enum Thinking {
         if let efforts = openAIEfforts[plain] {
             return efforts.compactMap { e in labels[e].map { ThinkingChoice(label: $0, modelId: b, effort: e) } }
         }
+        if let efforts = claudeEfforts(plain) {
+            return efforts.compactMap { e in claudeLabels[e].map { ThinkingChoice(label: $0, modelId: b, effort: e) } }
+        }
         let thinking = b + "-thinking"
         if catalog.contains(thinking) {
             return [ThinkingChoice(label: "Standard", modelId: b, effort: nil),
@@ -36,12 +58,18 @@ public enum Thinking {
     }
 
     /// The choice in use: the remembered label if this model has it, otherwise the model's own default
-    /// (Medium for OpenAI, which is what it uses when nothing is sent; for Claude, whichever id was picked).
+    /// (what it does when nothing is sent: Medium for OpenAI; High for Claude, Medium on Opus 5.5 and Haiku 5.5;
+    /// for a `-thinking` twin, whichever id was picked).
     public static func resolve(model id: String, catalog: [String], remembered: String?) -> ThinkingChoice? {
         let c = choices(for: id, catalog: catalog)
         guard !c.isEmpty else { return nil }
         if let r = remembered, let hit = c.first(where: { $0.label == r }) { return hit }
         if let exact = c.first(where: { $0.modelId == id && $0.effort == nil }) { return exact }
+        let plain = base(id).split(separator: "/").last.map(String.init) ?? id
+        if claudeEfforts(plain) != nil {
+            let def = ["claude-opus-5-5", "claude-haiku-5-5"].contains(plain) ? "medium" : "high"
+            return c.first(where: { $0.effort == def }) ?? c.first
+        }
         return c.first(where: { $0.effort == "medium" }) ?? c.first
     }
 

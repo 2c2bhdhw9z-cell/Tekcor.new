@@ -37,12 +37,32 @@ describe('thinking effort', () => {
     expect(c.bodies[0].reasoning_effort).toBeUndefined()
   })
 
-  it('never sends an effort to Claude (OneProvider refuses it; Claude thinks via its -thinking model)', async () => {
-    expect(effortFor(ONEPROVIDER_ANTHROPIC, 'high')).toBeUndefined()
+  it('sends Claude its effort as output_config.effort on /v1/messages', async () => {
     const c = capture('anthropic')
-    await aiSdkClient(ONEPROVIDER_ANTHROPIC, 'claude-sonnet-5-thinking', price, undefined, 'high' as any, c.fetch).step(ask as any)
+    await aiSdkClient(ONEPROVIDER_ANTHROPIC, 'claude-sonnet-5', price, undefined, 'max', c.fetch).step(ask as any)
+    expect(c.bodies[0].model).toBe('claude-sonnet-5')
+    expect(c.bodies[0].output_config).toEqual({ effort: 'max' })
     expect(c.bodies[0].reasoning_effort).toBeUndefined()
-    expect(c.bodies[0].model).toBe('claude-sonnet-5-thinking')
+  })
+
+  it('sends Claude low too, and nothing when no level is chosen', async () => {
+    const c = capture('anthropic')
+    await aiSdkClient(ONEPROVIDER_ANTHROPIC, 'claude-opus-4-6', price, undefined, 'low', c.fetch).step(ask as any)
+    expect(c.bodies[0].output_config).toEqual({ effort: 'low' })
+    const d = capture('anthropic')
+    await aiSdkClient(ONEPROVIDER_ANTHROPIC, 'claude-opus-4-6', price, undefined, undefined, d.fetch).step(ask as any)
+    expect(d.bodies[0].output_config).toBeUndefined()
+  })
+
+  it('never puts max on an OpenAI request', () => {
+    expect(effortFor(ONEPROVIDER_OPENAI, 'max')).toBeUndefined()
+    expect(effortFor(ONEPROVIDER_ANTHROPIC, 'max')).toBe('max')
+  })
+
+  it('gives higher levels more room for the reply, since thinking counts against it', () => {
+    expect(aiSdkClient(ONEPROVIDER_ANTHROPIC, 'claude-sonnet-5', price, undefined, 'max').replyBudget).toBe(32_000)
+    expect(aiSdkClient(ONEPROVIDER_OPENAI, 'gpt-6-sol', price, undefined, 'high').replyBudget).toBe(16_000)
+    expect(aiSdkClient(ONEPROVIDER_OPENAI, 'gpt-6-sol', price, undefined, 'low').replyBudget).toBeUndefined()
   })
 
   it('drops anything that is not a known level', () => {

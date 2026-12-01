@@ -58,19 +58,31 @@ function sdkTools(tools: ToolSpec[]) {
   return Object.fromEntries(tools.map((t) => [t.name, tool({ description: t.description, inputSchema: jsonSchema(t.input as any) })]))
 }
 
-/** OneProvider's documented reasoning levels for OpenAI models on /v1/chat/completions. */
-export type Effort = 'low' | 'medium' | 'high' | 'xhigh'
-const EFFORTS: Effort[] = ['low', 'medium', 'high', 'xhigh']
+/**
+ * How hard the AI thinks. OpenAI models: `reasoning_effort` on /v1/chat/completions (low, medium, high, xhigh).
+ * Claude: Anthropic's `output_config.effort` on /v1/messages (low, medium, high, xhigh, max), which OneProvider
+ * passes through as-is. The phone only sends a level the chosen model takes.
+ */
+export type Effort = 'low' | 'medium' | 'high' | 'xhigh' | 'max'
+const OPENAI_EFFORTS: Effort[] = ['low', 'medium', 'high', 'xhigh']
+const CLAUDE_EFFORTS: Effort[] = ['low', 'medium', 'high', 'xhigh', 'max']
 
-/** Only an OpenAI-protocol connection takes `reasoning_effort` (Claude and others refuse it), and only a known level. */
+/** A known level for this connection's protocol, or nothing. */
 export function effortFor(c: Connection, effort: unknown): Effort | undefined {
-  return c.protocol === 'openai' && EFFORTS.includes(effort as Effort) ? (effort as Effort) : undefined
+  const allowed = c.protocol === 'openai' ? OPENAI_EFFORTS : c.protocol === 'anthropic' ? CLAUDE_EFFORTS : []
+  return allowed.includes(effort as Effort) ? (effort as Effort) : undefined
 }
 
-/** The provider options generateText gets: `reasoning_effort` in the request body for an OpenAI model. */
-export function reasoningOptions(c: Connection, effort?: Effort) {
+/** The provider options generateText gets for that level. */
+export function reasoningOptions(c: Connection, effort?: Effort): Record<string, Record<string, string | boolean>> | undefined {
   const e = effortFor(c, effort)
-  return e ? { openai: { reasoningEffort: e, forceReasoning: true } } : undefined
+  if (!e) return undefined
+  return c.protocol === 'openai' ? { openai: { reasoningEffort: e, forceReasoning: true } } : { anthropic: { effort: e } }
+}
+
+/** Thinking tokens count against max_tokens, so higher levels get more room (and the spending check reserves for it). */
+export function replyBudgetFor(effort?: Effort): number | undefined {
+  return effort === 'max' || effort === 'xhigh' ? 32_000 : effort === 'high' ? 16_000 : undefined
 }
 
 export function aiSdkClient(c: Connection, modelId: string, price: Price, contextWindow?: number, effort?: Effort, fetch?: typeof globalThis.fetch): ModelClient {
@@ -80,6 +92,7 @@ export function aiSdkClient(c: Connection, modelId: string, price: Price, contex
     id: modelId,
     price,
     contextWindow,
+    replyBudget: replyBudgetFor(effortFor(c, effort)),
     async step({ system, messages, tools, maxTokens }): Promise<StepResult> {
       const r = await generateText({
         model,
