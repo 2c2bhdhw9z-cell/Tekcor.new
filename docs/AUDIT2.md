@@ -139,7 +139,7 @@ About 60% genuinely solid (unchanged by this pass's later fixes, which were smal
 - Point & Change in preview was already built (hand button on the Preview tab, PreviewTab.swift).
 - Tests: worker waiting.test.ts, features.test roadmapFinished; Core AlertsTests; screens 47-run-alerts, 48-home-certificate.
 
-## Batch 2: money and AI connections (Fixed PENDING)
+## Batch 2: money and AI connections (Fixed bbba560)
 - Several AI connections: Settings › Backup AI adds OpenRouter, Anthropic or a Custom https service. The key is checked by listing the service's models straight from the phone (GET {base}/models), then kept in the Keychain and as an E2B Secret added only for that host (removed with DELETE /secrets/{name}). Local and numeric addresses are refused.
 - Backup connection: when OneProvider fails with a service problem (5xx, 429, 401/403, network) the turn carries on with the backup model and the chat says so once; a bad request (400) is a real error and doesn't switch (worker src/ai/backup.ts).
 - Planning model: plans, roadmaps and Guided documents use it (planner); builds keep the builder.
