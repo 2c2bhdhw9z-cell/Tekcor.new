@@ -95,6 +95,7 @@ struct MainTabs: View {
     @State private var tab: MainTab = (LaunchOptions.screen ?? "").hasPrefix("integrations") ? .integrations : .projects
     @State private var newChat = LaunchOptions.screen == "new-chat"
     @State private var path = NavigationPath()
+    @State private var bar = BottomBarState()
 
     var body: some View {
         NavigationStack(path: $path) {
@@ -110,8 +111,13 @@ struct MainTabs: View {
                     LinearGradient(colors: [t.page.opacity(0), t.page.opacity(0.92), t.page], startPoint: .top, endPoint: .bottom)
                         .frame(height: 120).ignoresSafeArea().allowsHitTesting(false)
                 }
+                .opacity(bar.hidden ? 0 : 1)
                 BottomBar(tab: $tab) { newChat = true }
+                    .offset(y: bar.hidden ? 160 : 0)
+                    .accessibilityHidden(bar.hidden)
             }
+            .environment(bar)
+            .onChange(of: tab) { withAnimation(.snappy) { bar.hidden = false } }
             .tkPage()
             .navigationDestination(for: Project.self) { WorkspaceView(project: $0) }
             .toolbar(.hidden, for: .navigationBar)
