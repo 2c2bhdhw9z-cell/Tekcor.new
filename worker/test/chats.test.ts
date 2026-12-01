@@ -64,4 +64,24 @@ describe('chats', () => {
     expect(done.contextTokens).toBe(120)
     t.close()
   })
+
+  it('Plan Mode reads and plans but changes nothing; Implement then builds', async () => {
+    const seen: string[] = []
+    const t = await startApp({ model: () => scripted([
+      (inp: any) => { seen.push(inp.tools.map((x: any) => x.name).join(',')); return { calls: [{ name: 'write_file', input: { path: 'plan.txt', content: 'no\n' } }] } },
+      () => ({ text: 'Added it.' }),
+    ]) })
+    const q = await t.call('POST', '/quick-build', { slug: 'demo', threadId: 'demo', message: 'add plan.txt', planOnly: true, ...money })
+    const done = await t.waitFor(q.body.jobId)
+    expect(done.type).toBe('done')
+    expect(done.plan).toBe(true)
+    expect(done.commitSha).toBeUndefined()
+    expect(seen[0]).not.toMatch(/write_file|delete_file|run_command/)
+    expect(() => show(t.projBare, 'main:plan.txt')).toThrow()
+    const q2 = await t.call('POST', '/quick-build', { slug: 'demo', threadId: 'demo', message: 'Implement the plan above.', ...money })
+    const d2 = await t.waitFor(q2.body.jobId)
+    expect(d2.commitSha).toBeTruthy()
+    expect(show(t.projBare, 'main:plan.txt')).toContain('no')
+    t.close()
+  })
 })

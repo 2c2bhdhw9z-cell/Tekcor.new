@@ -10,7 +10,6 @@ struct ChatTab: View {
     @State private var draft = ""
     @State private var attachments: [Attachment] = []
     @State private var skill: String?
-    @State private var showContext = LaunchOptions.screen == "workspace-context"
     @State private var goBackTo: ChatMessage?
     /// Edit: the message being rewritten (sent in its place).
     @State private var editing: ChatMessage?
@@ -36,7 +35,7 @@ struct ChatTab: View {
             ScrollView {
                 LazyVStack(alignment: .leading, spacing: 18) {
                     let msgs = model.visibleThread(project.slug)
-                    let lastReply = msgs.last { $0.role == .assistant }?.id
+                    let lastReply = msgs.last(where: { $0.role == .assistant })?.id
                     if msgs.isEmpty {
                         Text("Describe what you want, and tekcor plans and builds it here.")
                             .font(.subheadline).foregroundStyle(.secondary).padding(.top, 40).frame(maxWidth: .infinity)
@@ -45,8 +44,9 @@ struct ChatTab: View {
                         MessageRow(message: m, slug: project.slug, canGoBack: model.currentChat(project.slug)?.isFork != true,
                                    fork: { Task { await model.forkChat(project.slug, from: m) } },
                                    goBack: { goBackTo = m },
-                                   edit: idle ? { editing = m; draft = AppModel.asked(m.text) } : nil,
-                                   regenerate: idle && m.id == lastReply ? { Task { await model.regenerate(project.slug, reply: m) } } : nil)
+                                   edit: editAction(m),
+                                   regenerate: m.id == lastReply ? regenerateAction(m) : nil,
+                                   implement: m.id == lastReply ? implementAction(m) : nil)
                     }
                     let count = model.roadmap(for: project.slug).milestones.count
                     if count > 0 {
@@ -138,9 +138,9 @@ struct ChatTab: View {
                 .padding(.bottom, 4)
                 .id(editing.id)
             }
-            Composer(draft: $draft, attachments: $attachments, placeholder: "Ask for a change…",
+            Composer(draft: $draft, attachments: $attachments, placeholder: model.planMode[project.slug] == true ? "Plan a change…" : "Ask for a change…",
                      canSend: model.buildComputer.runningJob[project.slug] == nil && !draft.hasPrefix("/"),
-                     memory: fraction, onMemory: { showContext = true }, slug: project.slug) {
+                     memory: fraction, slug: project.slug) {
                 let text = draft
                 if let edited = editing {
                     editing = nil; draft = ""
@@ -155,16 +155,6 @@ struct ChatTab: View {
                 Task { await model.sendChat(text, slug: project.slug, milestoneId: openMilestoneId, skill: use, images: photos, files: files) }
             }
             .padding(.horizontal, 12).padding(.bottom, 8)
-            .sheet(isPresented: $showContext) {
-                ContextSheet(slug: project.slug, parts: contextBreakdown, compact: {
-                    showContext = false
-                    Task { await model.compactChat(project.slug) }
-                }, continueChat: {
-                    showContext = false
-                    Task { await model.continueInNewChat(project.slug) }
-                })
-                .presentationDetents([.medium, .large])
-            }
         }
         .confirmationDialog("Go back to this point?", isPresented: Binding(get: { goBackTo != nil }, set: { if !$0 { goBackTo = nil } }), titleVisibility: .visible) {
             Button("Go back") { if let m = goBackTo { Task { await model.goBack(project.slug, to: m) } }; goBackTo = nil }
@@ -210,91 +200,24 @@ struct ChatTab: View {
 
     private var idle: Bool { model.buildComputer.runningJob[project.slug] == nil }
 
+    private func editAction(_ m: ChatMessage) -> (() -> Void)? {
+        guard idle else { return nil }
+        return { editing = m; draft = AppModel.asked(m.text) }
+    }
+
+    private func regenerateAction(_ m: ChatMessage) -> (() -> Void)? {
+        guard idle else { return nil }
+        return { Task { await model.regenerate(project.slug, reply: m) } }
+    }
+
+    private func implementAction(_ m: ChatMessage) -> (() -> Void)? {
+        guard idle, model.planReplies.contains(m.id) else { return nil }
+        return { Task { await model.implementPlan(project.slug) } }
+    }
+
     /// How much of the selected model's context window this chat uses (the API's count when there is one).
     private var fraction: Double { model.contextFraction(project.slug) }
 
-    /// The chat itself plus each part the build computer measured.
-    private var contextBreakdown: [ContextPart] {
-        let fixed = model.contextParts[project.slug] ?? []
-        let used = model.contextUsed(project.slug).tokens
-        let chat = max(0, used - fixed.reduce(0) { $0 + $1.tokens })
-        return ([ContextPart(id: "messages", tokens: chat)] + fixed).filter { $0.tokens > 0 }
-    }
-}
-
-/// Tapping the context meter: tokens used of the model's window, what they're made of, and Compact.
-struct ContextSheet: View {
-    let slug: String
-    var parts: [ContextPart] = []
-    var compact: () -> Void
-    var continueChat: () -> Void
-    @Environment(AppModel.self) private var model
-    @Environment(Appearance.self) private var appearance
-    @Environment(\.dismiss) private var dismiss
-
-    /// System, Messages, Files, Tools: the parts the build computer measures, grouped.
-    private var groups: [(name: String, tokens: Int)] {
-        func sum(_ ids: [String]) -> Int { parts.filter { ids.contains($0.id) }.reduce(0) { $0 + $1.tokens } }
-        return [("System", sum(["instructions", "rules", "notes", "remember", "database"])),
-                ("Messages", sum(["messages"])),
-                ("Files", sum(["canvas"])),
-                ("Tools", sum(["tools", "skills"]))].filter { $0.1 > 0 }
-    }
-
-    var body: some View {
-        let used = model.contextUsed(slug)
-        let window = model.contextWindow
-        let fraction = ChatContext.fraction(used: used.tokens, window: window)
-        NavigationStack {
-            List {
-                Section {
-                    HStack(spacing: 14) {
-                        ContextRing(fraction: fraction, size: 44)
-                        VStack(alignment: .leading, spacing: 3) {
-                            Text("\(Int((fraction * 100).rounded()))% used").tkFont(17, weight: .semibold)
-                            Text("\(ChatContext.short(used.tokens)) of \(ChatContext.short(window)) tokens").tkFont(13).foregroundStyle(.secondary).monospacedDigit()
-                        }
-                    }
-                    .padding(.vertical, 4)
-                    .accessibilityElement(children: .combine)
-                } footer: {
-                    Text(used.measured ? "Counted by OneProvider on the last reply, plus an estimate for anything since." : "Estimated (about 4 characters a token) until the first reply comes back with a real count.")
-                }
-                if !groups.isEmpty {
-                    let total = max(1, groups.reduce(0) { $0 + $1.tokens })
-                    Section("What it's made of") {
-                        ForEach(groups, id: \.name) { g in
-                            VStack(alignment: .leading, spacing: 5) {
-                                HStack {
-                                    Text(g.name).tkFont(15)
-                                    Spacer()
-                                    Text(ChatContext.short(g.tokens)).tkFont(13).foregroundStyle(.secondary).monospacedDigit()
-                                }
-                                FuelBar(fraction: Double(g.tokens) / Double(total), tint: appearance.accentColor, height: 4)
-                            }
-                            .accessibilityElement(children: .combine)
-                        }
-                    }
-                }
-                Section {
-                    Button(action: compact) { Text("Compact").frame(maxWidth: .infinity) }
-                        .buttonStyle(AccentPillStyle(height: 44))
-                        .disabled(!model.canCompact(slug))
-                        .listRowBackground(Color.clear)
-                        .listRowInsets(EdgeInsets())
-                        .accessibilityIdentifier("compactButton")
-                } footer: {
-                    Text(model.canCompact(slug) ? "Sums up the older messages and keeps the latest \(ChatContext.keepRecent) as they are. The full chat stays in your history." : "Compact needs more than \(ChatContext.keepRecent) messages.")
-                }
-                Section {
-                    Button("Continue in a new chat", action: continueChat)
-                }
-            }
-            .navigationTitle("Context")
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } } }
-        }
-    }
 }
 
 /// A fenced code block in a reply: monospaced, scrolls sideways, its own Copy button.
@@ -340,6 +263,8 @@ struct MessageRow: View {
     /// Owner messages: rewrite and send again. Latest reply: ask again.
     var edit: (() -> Void)? = nil
     var regenerate: (() -> Void)? = nil
+    /// Plan Mode reply: build the plan.
+    var implement: (() -> Void)? = nil
     @Environment(AppModel.self) private var model
     @Environment(Appearance.self) private var appearance
     @Environment(\.colorScheme) private var scheme
@@ -369,6 +294,12 @@ struct MessageRow: View {
                             case .code(let lang, let code):
                                 CodeBlock(language: lang, code: code)
                             }
+                        }
+                        if let implement {
+                            Button(action: implement) { Text("Implement").padding(.horizontal, 18) }
+                                .buttonStyle(AccentPillStyle(height: 38))
+                                .fixedSize()
+                                .accessibilityIdentifier("implementPlan")
                         }
                         if model.failedReplies.contains(message.id), let regenerate {
                             Button(action: regenerate) { Label("Try again", systemImage: "arrow.clockwise") }

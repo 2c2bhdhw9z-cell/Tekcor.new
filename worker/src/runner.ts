@@ -33,7 +33,13 @@ export interface QuickBuildInput {
   /** Actions that always ask, even in Auto-Run: deleting owner canvas items, destructive SQL, write integrations. */
   mustAsk?: (call: { name: string; input: Record<string, any> }) => boolean
   commitSubject?: string
+  /** Plan Mode: read and plan only; nothing changes until the owner taps Implement. */
+  planOnly?: boolean
 }
+
+/** Plan Mode keeps only tools that look, never ones that change something. */
+export const READ_ONLY_TOOL = /^(list_files|read_file)$|(_list|_read|_get|_search|_find|_view|_status)$|^(list|read|get|search|find|view)_/
+export const PLAN_SYSTEM = 'Plan Mode is on: change nothing. Look at whatever you need, then reply with a short numbered plan of exactly what you would change and why, in plain words. End by saying the owner can tap Implement to build it.'
 
 export const QUICK_SYSTEM = 'You are working on the owner\'s app in the project folder. Make the smallest change that does what the owner asked, then reply in one or two plain sentences.'
 
@@ -45,9 +51,11 @@ export interface QuickBuildResult extends TurnResult { commitSha?: string }
  */
 export async function quickBuild(i: QuickBuildInput): Promise<QuickBuildResult> {
   const files = new FileTools(i.projectDir)
-  const tools = [...toolsFor('build'), ...(i.extraTools ?? [])]
+  const all = [...toolsFor('build'), ...(i.extraTools ?? [])]
+  const tools = i.planOnly ? all.filter((t) => !t.write && READ_ONLY_TOOL.test(t.name)) : all
+  const allowed = new Set(tools.map((t) => t.name))
   const result = await runTurn({
-    system: i.system ?? QUICK_SYSTEM,
+    system: i.planOnly ? `${i.system ?? QUICK_SYSTEM}\n\n${PLAN_SYSTEM}` : i.system ?? QUICK_SYSTEM,
     protectedParts: [i.rules ? `Owner's Rules:\n${i.rules}` : '', i.projectNotes ? `Project notes (drafted by the assistant):\n${i.projectNotes}` : '', ...(i.extraProtected ?? [])].filter(Boolean),
     history: [...i.history, { role: 'user', provenance: 'owner', text: i.message, ...(i.images?.length ? { images: i.images } : {}) }],
     tools,
@@ -60,6 +68,7 @@ export async function quickBuild(i: QuickBuildInput): Promise<QuickBuildResult> 
     onEvent: i.onEvent,
     onLedger: i.onLedger,
     execute: async ({ name, input }) => {
+      if (!allowed.has(name)) throw new Error('Plan Mode is on: nothing changes until the owner taps Implement')
       switch (name) {
         case 'list_files': return files.list(input.dir ?? '.')
         case 'read_file': return files.read(input.path)
@@ -77,7 +86,7 @@ export async function quickBuild(i: QuickBuildInput): Promise<QuickBuildResult> 
     },
   })
   let commitSha: string | undefined
-  if (result.writes > 0) {
+  if (result.writes > 0 && !i.planOnly) {
     const g = (a: string[]) => git(i.projectDir, a, { allowFileProtocol: i.allowFileProtocol })
     await g(['add', '-A'])
     if (await g(['status', '--porcelain'])) {

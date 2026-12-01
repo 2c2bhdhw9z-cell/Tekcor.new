@@ -5,6 +5,8 @@ import Foundation
 public enum ChatContext {
     /// The meter turns orange and the chat suggests Compact from here.
     public static let warnAt = 0.85
+    /// The chat compacts on its own from here, after a reply.
+    public static let autoCompactAt = 0.80
     /// Compact keeps this many of the latest owner/AI messages as they are.
     public static let keepRecent = 6
 

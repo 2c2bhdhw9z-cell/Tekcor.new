@@ -64,6 +64,10 @@ final class AppModel {
     /// Per chat: the API's own token count from the last reply, and how many messages were on screen then.
     var contextMeasured: [String: [Int]] = UserDefaults.standard.dictionary(forKey: "contextMeasured") as? [String: [Int]] ?? [:]
     /// Replies that are a failure line (they get Try again).
+    /// Plan Mode per project: the AI plans, nothing changes until Implement.
+    var planMode: [String: Bool] = UserDefaults.standard.dictionary(forKey: "planMode") as? [String: Bool] ?? (LaunchOptions.screen == "workspace-plan" ? ["club-scores": true] : [:])
+    /// Replies written in Plan Mode (they get Implement).
+    var planReplies: Set<String> = Set(UserDefaults.standard.stringArray(forKey: "planReplies") ?? []).union(LaunchOptions.screen == "workspace-plan" ? ["demo-plan"] : [])
     var failedReplies: Set<String> = LaunchOptions.screen == "workspace-chat-tools" ? ["demo-failed"] : []
     /// A file shared to tekcor from another app ("Copy to tekcor"), waiting for a project.
     var incomingFile: IncomingFile? = LaunchOptions.screen == "copy-to-tekcor" ? IncomingFile(name: "match-sheet.pdf", data: Data(count: 182_000)) : nil
@@ -425,7 +429,7 @@ final class AppModel {
 
     var openedProjects: Set<String> = []
 
-    func sendChat(_ text: String, slug: String, milestoneId: String?, skill: String? = nil, images: [Data] = [], files: [PickedFile] = []) async {
+    func sendChat(_ text: String, slug: String, milestoneId: String?, skill: String? = nil, images: [Data] = [], files: [PickedFile] = [], planOnly: Bool? = nil) async {
         var clean = text.trimmingCharacters(in: .whitespacesAndNewlines)
         if clean.isEmpty, !images.isEmpty || !files.isEmpty {
             clean = files.isEmpty ? (images.count == 1 ? "(photo)" : "(\(images.count) photos)") : "(\(files.map(\.name).joined(separator: ", ")))"
@@ -438,13 +442,14 @@ final class AppModel {
         let mine = addLocalMessage(shown, to: slug)
         if demo { return }
         await deliver(PendingSend(text: clean, milestoneId: currentChat(slug)?.isFork == true ? nil : milestoneId, skill: skill, images: images, files: files,
-                                  threadId: key, messageId: mine.id, parentId: mine.parentId), slug: slug)
+                                  threadId: key, messageId: mine.id, parentId: mine.parentId, planOnly: planOnly ?? (planMode[slug] == true)), slug: slug)
     }
 
     /// A request waiting for the build computer; sent as soon as it's up (no setup steps for the owner).
     struct PendingSend: Equatable {
         var text: String; var milestoneId: String?; var skill: String?; var images: [Data] = []; var files: [PickedFile] = []
         var threadId: String? = nil; var messageId: String? = nil; var parentId: String? = nil
+        var planOnly = false
     }
 
     /// Sets the build computer up if needed (progress shows in the chat), then sends.
@@ -491,6 +496,7 @@ final class AppModel {
             if let id = send.parentId { body["parentId"] = id }
             if let m = send.milestoneId { body["milestoneId"] = m }
             if let s = send.skill { body["skill"] = s }
+            if send.planOnly { body["planOnly"] = true }
             if !send.images.isEmpty { body["images"] = send.images.map { ["mime": "image/jpeg", "b64": $0.base64EncodedString()] } }
             if !send.files.isEmpty { body["files"] = send.files.map { ["name": $0.name, "b64": $0.data.base64EncodedString()] } }
             addBuilder(slug, to: &body)
@@ -526,7 +532,15 @@ final class AppModel {
         list.append(reply)
         threads[key] = list
         if event.type == "failed" { failedReplies.insert(reply.id) }
+        if event.plan {
+            planReplies.insert(reply.id)
+            UserDefaults.standard.set(Array(planReplies.suffix(200)), forKey: "planReplies")
+        }
         if let n = event.contextTokens { recordContext(key, slug: slug, tokens: n) }
+        // Compacts on its own at 80% of the model's window.
+        if key == chatKey(slug), contextFraction(slug) >= ChatContext.autoCompactAt, canCompact(slug) {
+            Task { await self.compactChat(slug) }
+        }
         if let c = event.costUsd { spentThisMonth += c }
         jobTick[slug, default: 0] += 1
         Task { await self.afterJob(slug) }

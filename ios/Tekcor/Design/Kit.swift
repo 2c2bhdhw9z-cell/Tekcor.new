@@ -196,13 +196,14 @@ struct FuelBar: View {
 struct ContextRing: View {
     var fraction: Double
     var size: CGFloat = 22
+    var lineWidth: CGFloat = 2.5
     @Environment(Appearance.self) private var appearance
 
     var body: some View {
         ZStack {
-            Circle().stroke(Color.primary.opacity(0.15), lineWidth: 2.5)
+            Circle().stroke(Color.primary.opacity(0.15), lineWidth: lineWidth)
             Circle().trim(from: 0, to: min(1, max(0.02, fraction)))
-                .stroke(fraction > 0.85 ? Color.orange : appearance.accentColor, style: StrokeStyle(lineWidth: 2.5, lineCap: .round))
+                .stroke(fraction >= 0.85 ? Color.orange : appearance.accentColor, style: StrokeStyle(lineWidth: lineWidth, lineCap: .round))
                 .rotationEffect(.degrees(-90))
         }
         .frame(width: size, height: size)

@@ -78,6 +78,13 @@ extension AppModel {
             ChatMessage(threadId: "club-scores", parentId: nil, role: .assistant, provenance: .agent,
                         text: "Got it. I've looked around and written a plan in five pieces, starting with the scoreboard."),
         ]
+        if LaunchOptions.screen == "workspace-plan" {
+            threads["club-scores"]! += [
+                ChatMessage(threadId: "club-scores", parentId: nil, role: .owner, provenance: .owner, text: "Add a page for each player"),
+                ChatMessage(id: "demo-plan", threadId: "club-scores", parentId: nil, role: .assistant, provenance: .agent,
+                            text: "Here's the plan:\n1. Add a Players list linked from the scoreboard.\n2. Give each player a page with goals, assists and games played.\n3. Work the numbers out from the saved matches, so nothing is typed twice.\nTap Implement to build it."),
+            ]
+        }
         if LaunchOptions.screen == "workspace-chat-tools" {
             threads["club-scores"]! += [
                 ChatMessage(threadId: "club-scores", parentId: nil, role: .owner, provenance: .owner, text: "How is the score worked out?"),

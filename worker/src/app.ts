@@ -135,6 +135,8 @@ interface RunningJob { id: string; slug: string; kind: string; status: string; c
 
 interface AiRequest {
   slug: string; capUsd: number; spentUsd?: number; timeZone?: string; askFirst?: boolean
+  /** Plan Mode: a plan only, no changes (the owner taps Implement next). */
+  planOnly?: boolean
   /** effort: OpenAI `reasoning_effort` or Claude `output_config.effort`; the phone only sends a level the model takes. */
   model?: { id: string; price?: Price; context?: number; effort?: string }; cheap?: { id: string; price?: Price; context?: number }
   connection?: Connection; threadId?: string; messageId?: string; parentId?: string; skill?: string
@@ -580,7 +582,7 @@ export function createApp(d: AppDeps): Handlers & { jobs: Map<string, RunningJob
     const before = await git(dir, ['rev-parse', 'HEAD'], opt).catch(() => undefined)
     const r = await quickBuild({
       projectDir: dir, message: b.message, history: cleanHistory(b.history), images: (b as any).images, rules, projectNotes: b.projectNotes ?? '',
-      milestoneId: b.milestoneId, model, cheap, budget: await budgetFor(b), askFirst: !!b.askFirst, allowFileProtocol: d.allowFileProtocol,
+      milestoneId: b.milestoneId, model, cheap, budget: await budgetFor(b), askFirst: !!b.askFirst, planOnly: !!b.planOnly, allowFileProtocol: d.allowFileProtocol,
       approve: c.approve, runCommand: runCommandFor(b.slug), onEvent: c.onEvent, onLedger: c.onLedger,
       extraProtected: [...(extraBrief ? [extraBrief] : []), ...ctx.extraProtected], extraTools: ctx.extraTools, extraExecute: ctx.extraExecute, mustAsk: ctx.mustAsk,
     })
@@ -858,7 +860,7 @@ export function createApp(d: AppDeps): Handlers & { jobs: Map<string, RunningJob
           const r = await buildTurn({ ...b, fork, history: cleanHistory(b.history) }, c, ms && !fork ? milestoneBrief(ms) : undefined)
           const text = r.status === 'paused_cap' ? 'Paused: monthly cap reached. Raise the cap to carry on.' : r.text
           const replyId = await recordMessage(threadId, { parentId: ownerId, role: 'assistant', provenance: 'agent', text: text || 'Done.', commitSha: r.commitSha })
-          return { status: r.status, text: r.text, message: r.status === 'paused_cap' ? text : undefined, commitSha: r.commitSha, costUsd: r.costUsd, threadId, replyId }
+          return { status: r.status, text: r.text, message: r.status === 'paused_cap' ? text : undefined, commitSha: r.commitSha, costUsd: r.costUsd, threadId, replyId, ...(b.planOnly ? { plan: true } : {}) }
         })
         return { status: 202, body: { jobId: id } }
       }

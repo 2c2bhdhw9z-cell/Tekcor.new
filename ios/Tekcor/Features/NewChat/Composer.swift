@@ -26,7 +26,6 @@ struct Composer: View {
     var canSend: Bool
     /// 0...1 of the selected model's context window used by this chat (the context meter).
     var memory: Double? = nil
-    var onMemory: () -> Void = {}
     /// The project this chat is in, so its thinking level is remembered with it (nil on New chat).
     var slug: String? = nil
     var send: () -> Void
@@ -42,6 +41,7 @@ struct Composer: View {
     @State private var marking: Attachment?
     /// Tapping a file before sending opens it (Quick Look).
     @State private var previewing: URL?
+    @State private var showUsage = ["workspace-context", "workspace-context-detail"].contains(LaunchOptions.screen ?? "")
 
     var body: some View {
         let t = TK(scheme: scheme, appearance: appearance)
@@ -128,20 +128,25 @@ struct Composer: View {
                 .buttonStyle(.plain)
                 .accessibilityLabel("AI model: \(modelTitle)")
                 .accessibilityIdentifier("modelPill")
-                if let memory {
-                    Button(action: onMemory) {
+                Spacer(minLength: 4)
+                if let memory, let slug {
+                    Button { showUsage = true } label: {
                         HStack(spacing: 4) {
-                            ContextRing(fraction: memory, size: 14)
+                            ContextRing(fraction: memory, size: 16)
                             Text("\(Int((memory * 100).rounded()))%").tkFont(12, weight: .medium).monospacedDigit()
                         }
                         .foregroundStyle(memory >= ChatContext.warnAt ? Color.orange : t.secondary)
-                        .padding(.horizontal, 8).frame(height: 34)
+                        .padding(.horizontal, 6).frame(height: 34)
+                        .contentShape(Rectangle())
                     }
                     .buttonStyle(.plain)
-                    .accessibilityLabel("Context \(Int((memory * 100).rounded())) percent full")
+                    .accessibilityLabel("Context \(Int((memory * 100).rounded())) percent full, Plan Mode and fuel")
                     .accessibilityIdentifier("contextMeter")
+                    .popover(isPresented: $showUsage, arrowEdge: .bottom) {
+                        UsagePopover(slug: slug)
+                            .presentationCompactAdaptation(.popover)
+                    }
                 }
-                Spacer(minLength: 4)
                 Button(action: send) {
                     Image(systemName: "arrow.up").font(.system(size: 16, weight: .bold))
                         .foregroundStyle(sendEnabled ? appearance.onAccent : t.text.opacity(0.35))

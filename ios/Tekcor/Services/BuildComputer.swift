@@ -16,6 +16,8 @@ struct WorkerEvent: Identifiable, Equatable {
     var replyId: String?
     /// The API's token count for this chat after the reply (context meter).
     var contextTokens: Int?
+    /// A Plan Mode reply (it gets Implement).
+    var plan = false
 }
 
 /// The phone's side of the build computer (build step 2): creates, wakes and talks to it.
@@ -402,6 +404,7 @@ final class BuildComputer {
             ev.threadId = obj["threadId"] as? String
             ev.replyId = obj["replyId"] as? String
             ev.contextTokens = obj["contextTokens"] as? Int
+            ev.plan = obj["plan"] as? Bool ?? false
             app.finishChat(slug: slug, event: ev)
         case "step":
             let n = obj["n"] as? Int

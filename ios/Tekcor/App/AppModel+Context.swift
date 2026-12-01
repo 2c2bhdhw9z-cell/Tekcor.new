@@ -20,7 +20,7 @@ extension AppModel {
 
     /// Tokens the next message carries and whether that's the API's count (true) or an estimate.
     func contextUsed(_ slug: String) -> (tokens: Int, measured: Bool) {
-        if demo, ["workspace-context", "workspace-chat-tools"].contains(LaunchOptions.screen ?? "") { return (Int(Double(contextWindow) * 0.87), true) }
+        if demo, ["workspace-context", "workspace-context-detail", "workspace-chat-tools"].contains(LaunchOptions.screen ?? "") { return (Int(Double(contextWindow) * 0.87), true) }
         let m = contextMeasured[chatKey(slug)]
         let fixed = contextParts[slug].map { $0.reduce(0) { $0 + $1.tokens } } ?? 6_000
         return ChatContext.used(measured: m?.first, measuredCount: m?.last ?? 0, visible: visibleThread(slug), fixedParts: fixed)
@@ -100,6 +100,16 @@ extension AppModel {
     /// The text the owner typed, without the "📎 file" lines the chat adds.
     static func asked(_ shown: String) -> String {
         shown.components(separatedBy: "\n").filter { !$0.hasPrefix("📎 ") }.joined(separator: "\n")
+    }
+
+    func setPlanMode(_ on: Bool, for slug: String) {
+        planMode[slug] = on
+        UserDefaults.standard.set(planMode, forKey: "planMode")
+    }
+
+    /// Implement: build the plan in the latest reply (this one turn changes files even with Plan Mode on).
+    func implementPlan(_ slug: String) async {
+        await sendChat("Implement the plan above.", slug: slug, milestoneId: currentChat(slug)?.milestoneId, planOnly: false)
     }
 
     private func setChat(_ slug: String, _ key: String, _ change: (inout ChatThread) -> Void) {
