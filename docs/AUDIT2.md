@@ -86,5 +86,5 @@ About 60% genuinely solid (unchanged by this pass's later fixes, which were smal
 - Purple: nothing in the app is a fixed purple. Buttons, pills and links follow your accent (yours was Violet until 7:18 PM EST today).
 
 ## Settings
-- "Signing", "Notifications, honestly" and "If you lose your phone" sections: **removed SET_SHA** (the version line stays).
-- The orange "This sign-in can administer repositories, so tekcor never uses it for building." under "Sign-in: GitHub App": same misfire as the clone error (any App installation with Administration made it show). **Fixed SET_SHA**: nothing shows for a GitHub App sign-in; the warning is only for a pasted token, which is the one still refused for building.
+- "Signing", "Notifications, honestly" and "If you lose your phone" sections: **removed 63e7e6a** (the version line stays).
+- The orange "This sign-in can administer repositories, so tekcor never uses it for building." under "Sign-in: GitHub App": same misfire as the clone error (any App installation with Administration made it show). **Fixed 63e7e6a**: nothing shows for a GitHub App sign-in; the warning is only for a pasted token, which is the one still refused for building.
