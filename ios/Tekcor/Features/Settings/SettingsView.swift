@@ -13,6 +13,7 @@ struct SettingsSheet: View {
     @State private var confirmSignOut = false
     @State private var showPerms = false
     @State private var showConnections = LaunchOptions.screen == "settings-connections"
+    @State private var showWipe = LaunchOptions.screen == "settings-delete-all"
 
     var body: some View {
         let t = TK(scheme: scheme, appearance: appearance)
@@ -145,6 +146,13 @@ struct SettingsSheet: View {
                     }
                 }
 
+                Button(role: .destructive) { showWipe = true } label: {
+                    Text("Delete all my data").tkFont(15, weight: .semibold).foregroundStyle(.red)
+                        .frame(maxWidth: .infinity, minHeight: 44)
+                }
+                .accessibilityIdentifier("deleteAll")
+                .padding(.top, 14)
+
                 Text("tekcor \(Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "?") (\(Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? "?"))")
                     .tkFont(12).foregroundStyle(t.tertiary)
                     .frame(maxWidth: .infinity).padding(.vertical, 18)
@@ -172,6 +180,7 @@ struct SettingsSheet: View {
         .presentationBackground(t.sheet)
         .onAppear { capText = model.settings.monthlyCapUsd.map { String(format: "%.0f", $0) } ?? "" }
         .sheet(isPresented: $showLook) { LookSheet() }
+        .sheet(isPresented: $showWipe) { DeleteAllSheet() }
         .sheet(isPresented: $showKeys) {
             NavigationStack {
                 ScrollView { KeysForm(buttonTitle: "Save keys") { showKeys = false }.padding(20) }

@@ -724,6 +724,12 @@ final class AppModel {
         try? ctx.save()
     }
 
+    func clearCache() {
+        guard let ctx = modelContext else { return }
+        for e in (try? ctx.fetch(FetchDescriptor<CacheEntry>())) ?? [] { ctx.delete(e) }
+        try? ctx.save()
+    }
+
     private func loadCache() {
         guard let ctx = modelContext else { return }
         let all = (try? ctx.fetch(FetchDescriptor<CacheEntry>())) ?? []

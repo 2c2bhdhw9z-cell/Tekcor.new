@@ -22,6 +22,7 @@ public struct GitHubRepo: Codable, Equatable, Sendable {
     public var archived: Bool?
     public var htmlUrl: String
     public var defaultBranch: String?
+    public var description: String?
 }
 
 /// One item in a repo folder, from the Contents API.

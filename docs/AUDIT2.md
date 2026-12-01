@@ -155,3 +155,8 @@ About 60% genuinely solid (unchanged by this pass's later fixes, which were smal
 - Canvas summaries: when you add a note or a file, the cheap helper writes a one-or-two-sentence summary on the card (worker POST /canvas/summarize; files go through the same reader as the AI's canvas tools). Saved as a Canvas change re-applied to the newest canvas.json, never a stale copy.
 - Add from the clipboard was already built (Canvas › + › Paste: pictures, links or text).
 - Tests: worker canvas-summary.test.ts, publish.test.ts (unpublish); screen 51-skill-from-chat.
+
+## Delete all my data (Fixed PENDING)
+- Settings › Delete all my data lists exactly what goes (tekcor-data, each project repo, the github.io site only if tekcor made it, the tekcor-apps database, tekcor's locked keys and computers on E2B, then this iPhone), needs DELETE typed, and reports anything left with why and a link. Only tekcor's own things: other repos, sites and keys are never touched.
+- APIs (checked live): GitHub DELETE /repos/{owner}/{repo} (needs admin on the repo; a 403 is reported, not hidden), Supabase DELETE /v1/projects/{ref}, E2B DELETE /secrets/{name} and DELETE /sandboxes/{id}.
+- Tests: Core WipeTests; screen 52-delete-all.
