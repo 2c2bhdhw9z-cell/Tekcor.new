@@ -35,6 +35,8 @@ export interface QuickBuildInput {
   commitSubject?: string
   /** Plan Mode: read and plan only; nothing changes until the owner taps Implement. */
   planOnly?: boolean
+  /** Steering messages for this run (see TurnOptions.inbox). */
+  inbox?: () => string[]
 }
 
 /** Plan Mode keeps only tools that look, never ones that change something. */
@@ -67,6 +69,7 @@ export async function quickBuild(i: QuickBuildInput): Promise<QuickBuildResult> 
     mustAsk: i.mustAsk,
     onEvent: i.onEvent,
     onLedger: i.onLedger,
+    inbox: i.inbox,
     execute: async ({ name, input }) => {
       if (!allowed.has(name)) throw new Error('Plan Mode is on: nothing changes until the owner taps Implement')
       switch (name) {

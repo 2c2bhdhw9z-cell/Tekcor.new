@@ -84,4 +84,31 @@ describe('chats', () => {
     expect(show(t.projBare, 'main:plan.txt')).toContain('no')
     t.close()
   })
+
+  it('steering reaches the running agent at the next step without stopping it', async () => {
+    let release: () => void = () => {}
+    const gate = new Promise<void>((r) => { release = r })
+    const seen: string[] = []
+    const t = await startApp({ model: () => ({
+      id: 'fake', price: { input: 3, output: 15 }, contextWindow: 200_000,
+      async step(input: any) {
+        seen.push(input.messages.filter((m: any) => m.role === 'user').map((m: any) => m.text).join(' | '))
+        if (seen.length === 1) { await gate; return { text: '', toolCalls: [{ id: 'c1', name: 'list_files', input: {} }], usage: { input: 10, output: 1, cacheRead: 0, cacheWrite: 0 }, finish: 'tool_calls' } }
+        return { text: 'Made it blue.', toolCalls: [], usage: { input: 10, output: 1, cacheRead: 0, cacheWrite: 0 }, finish: 'stop' }
+      },
+    }) as any })
+    const q = await t.call('POST', '/quick-build', { slug: 'demo', threadId: 'demo', message: 'make a button', ...money })
+    for (let k = 0; k < 100 && !seen.length; k++) await new Promise((r) => setTimeout(r, 10))
+    const s = await t.call('POST', `/jobs/${q.body.jobId}/steer`, { text: 'make it blue', threadId: 'demo' })
+    expect(s.status).toBe(200)
+    release()
+    const done = await t.waitFor(q.body.jobId)
+    expect(done.type).toBe('done')
+    expect(seen[1]).toMatch(/steering.*make it blue/)
+    expect(t.events.some((e: any) => e.type === 'progress' && e.event?.type === 'steered')).toBe(true)
+    expect(show(t.dataBare, 'HEAD:threads/demo/1.jsonl')).toMatch(/Steering: make it blue/)
+    const late = await t.call('POST', `/jobs/${q.body.jobId}/steer`, { text: 'too late' })
+    expect(late.status).toBe(409)
+    t.close()
+  })
 })

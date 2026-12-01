@@ -30,6 +30,7 @@ export type HarnessEvent =
   | { type: 'text'; text: string }
   | { type: 'compacted'; summary: string }
   | { type: 'cost'; usd: number; model: string }
+  | { type: 'steered'; text: string }
 
 export interface TurnOptions {
   system: string
@@ -48,6 +49,8 @@ export interface TurnOptions {
   ask?: (call: { name: string; input: Record<string, any> }) => Promise<boolean>
   onEvent?: (e: HarnessEvent) => void
   onLedger?: (entry: { model: string; usage: Usage; usd: number; approximate: boolean }) => void
+  /** Steering: owner messages sent while this runs, taken at the next step boundary (after the current tool calls). */
+  inbox?: () => string[]
   maxTurns?: number
   maxMs?: number
   replyBudget?: number
@@ -116,6 +119,14 @@ export async function runTurn(o: TurnOptions): Promise<TurnResult> {
   let lastText = ''
   const system = [BASE_RULES, o.system, ...o.protectedParts].join('\n\n')
   const point = compactionPoint(o.model.contextWindow, replyBudget, o.ceiling)
+  const takeSteering = () => {
+    const notes = (o.inbox?.() ?? []).map((t) => t.trim()).filter(Boolean)
+    for (const t of notes) {
+      history.push({ role: 'user', provenance: 'owner', text: `The owner adds, while you work (steering; follow it from here on): ${t}` })
+      o.onEvent?.({ type: 'steered', text: t })
+    }
+    return notes.length > 0
+  }
   const protTokens = o.protectedParts.reduce((a, p) => a + estimateTokens(p), 0)
   if (protTokens > protectedBudget(point)) o.onEvent?.({ type: 'text', text: 'Your Rules, notes and Remember items are getting long; that slows the AI down and costs more.' })
 
@@ -150,7 +161,11 @@ export async function runTurn(o: TurnOptions): Promise<TurnResult> {
     lastText = r.text
     history.push({ role: 'assistant', text: r.text, toolCalls: r.toolCalls.length ? r.toolCalls : undefined })
     if (r.text) o.onEvent?.({ type: 'text', text: r.text })
-    if (!r.toolCalls.length) return { status: 'done', text: r.text, history, writes, costUsd }
+    if (!r.toolCalls.length) {
+      // A steering message that arrived during the last step gets an answer before the run ends.
+      if (takeSteering()) continue
+      return { status: 'done', text: r.text, history, writes, costUsd }
+    }
 
     for (const call of r.toolCalls) {
       let result: string
@@ -177,6 +192,7 @@ export async function runTurn(o: TurnOptions): Promise<TurnResult> {
       history.push({ role: 'tool', toolCallId: call.id, toolName: call.name, result: isError ? result : asData(`tool:${call.name}`, result), isError })
     }
     if (malformedInARow >= 3) return { status: 'stopped_malformed', text: lastText, history, writes, costUsd }
+    takeSteering()
   }
   return { status: 'stopped_turns', text: lastText, history, writes, costUsd }
 }

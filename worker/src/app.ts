@@ -17,7 +17,7 @@ import { prepareUndo, applyUndo, cancelUndo } from './features/undo.js'
 import { describeFile } from './features/canvasFiles.js'
 import { CANVAS_TOOLS, CanvasToolbox, canvasPrompt, itemContent, applyCanvasOps, type Canvas } from './features/canvas.js'
 import { SKILL_TOOLS, skillsPrompt, openSkill, parseSkill, scanSkill, worksCheck, DRAFT_SKILL_SYSTEM, type Skill } from './features/skills.js'
-import { PHONE_TIMEOUT_MS, checkPhoneInput, phoneResult, phoneToolsFor, photoFolder, type PhoneAnswer } from './features/phone.js'
+import { PHONE_TIMEOUT_MS, checkPhoneInput, phoneResult, phoneToolsFor, photoFolder, pickedFileName, type PhoneAnswer } from './features/phone.js'
 import { enabledFor, webApiTool, callWebApi, webApiIsWrite, McpClient, mcpToolSpecs, isAllowed, labelOf, pinOf, relevantTools, type IntegrationsFile, type McpServer, type WebApi } from './features/integrations.js'
 import { MIGRATION_TOOL, writeMigration, isDestructive, dataLayout, migrationPrompt } from './features/migrations.js'
 import { matchRepos, parseRepoList } from './features/repos.js'
@@ -131,7 +131,7 @@ export interface AppDeps {
   readCanvasFile?: (owner: string, repo: string, assetRef: string) => Promise<Buffer | undefined>
 }
 
-interface RunningJob { id: string; slug: string; kind: string; status: string; contextTokens?: number; text?: string; commitSha?: string; costUsd?: number; error?: string; stop?: boolean }
+interface RunningJob { id: string; slug: string; kind: string; status: string; contextTokens?: number; inbox?: string[]; threadId?: string; text?: string; commitSha?: string; costUsd?: number; error?: string; stop?: boolean }
 
 interface AiRequest {
   slug: string; capUsd: number; spentUsd?: number; timeZone?: string; askFirst?: boolean
@@ -366,7 +366,7 @@ export function createApp(d: AppDeps): Handlers & { jobs: Map<string, RunningJob
         if (reads && tainted) return 'Phone reads are blocked in this task because it already read outside content. The owner can ask for it in a new message.'
         const bad = checkPhoneInput(t.name, input)
         if (bad) return bad
-        const answer = await askPhone(t.name, t.name === 'phone_photos_pick' || t.name === 'phone_contacts_pick' ? { ...input, limit: Math.min(5, Math.max(1, Number(input.limit) || 1)) } : input, emit!)
+        const answer = await askPhone(t.name, t.name === 'phone_photos_pick' || t.name === 'phone_contacts_pick' || t.name === 'phone_files_pick' ? { ...input, limit: Math.min(5, Math.max(1, Number(input.limit) || 1)) } : input, emit!)
         if (data) await data.apply({ kind: 'usage', month: monthKey(new Date(now()), b.timeZone ?? 'America/New_York'), entry: { at: isoNow(now()), phone_tool: t.name, ok: answer.ok, usd: 0 } }).catch(() => undefined)
         if (t.name === 'phone_photos_pick' && answer.ok) {
           const folder = photoFolder(input.folder)
@@ -381,6 +381,19 @@ export function createApp(d: AppDeps): Handlers & { jobs: Map<string, RunningJob
             saved.push(`${rel} (${Math.round(bytes.length / 1024)} KB)`)
           }
           return phoneResult(t.name, { ok: true, result: saved.length ? `Saved:\n${saved.join('\n')}` : 'The owner picked no photos.' })
+        }
+        if (t.name === 'phone_files_pick' && answer.ok) {
+          const folder = photoFolder(input.folder ?? 'files')
+          const saved: string[] = []
+          for (const [n, f] of (answer.files ?? []).slice(0, 5).entries()) {
+            const bytes = Buffer.from(String(f.b64 ?? ''), 'base64')
+            if (!bytes.length || bytes.length > 12_000_000) continue
+            const rel = `${folder}/${pickedFileName(f.name, n)}`
+            await fs.mkdir(path.join(projectDir(slug), folder), { recursive: true })
+            await fs.writeFile(path.join(projectDir(slug), rel), bytes)
+            saved.push(`${rel} (${Math.round(bytes.length / 1024)} KB)`)
+          }
+          return phoneResult(t.name, { ok: true, result: saved.length ? `Saved:\n${saved.join('\n')}` : 'The owner picked no files.' })
         }
         return phoneResult(t.name, answer)
       })
@@ -583,7 +596,7 @@ export function createApp(d: AppDeps): Handlers & { jobs: Map<string, RunningJob
     const r = await quickBuild({
       projectDir: dir, message: b.message, history: cleanHistory(b.history), images: (b as any).images, rules, projectNotes: b.projectNotes ?? '',
       milestoneId: b.milestoneId, model, cheap, budget: await budgetFor(b), askFirst: !!b.askFirst, planOnly: !!b.planOnly, allowFileProtocol: d.allowFileProtocol,
-      approve: c.approve, runCommand: runCommandFor(b.slug), onEvent: c.onEvent, onLedger: c.onLedger,
+      approve: c.approve, runCommand: runCommandFor(b.slug), onEvent: c.onEvent, onLedger: c.onLedger, inbox: () => (c.job.inbox ?? []).splice(0),
       extraProtected: [...(extraBrief ? [extraBrief] : []), ...ctx.extraProtected], extraTools: ctx.extraTools, extraExecute: ctx.extraExecute, mustAsk: ctx.mustAsk,
     })
     await ctx.afterTurn()
@@ -840,6 +853,7 @@ export function createApp(d: AppDeps): Handlers & { jobs: Map<string, RunningJob
         if (files === null) return { status: 400, body: { error: 'Send up to 10 files, 40 MB in all.' } }
         delete b.files
         const id = startJob(b.slug, 'quick', b, async (c) => {
+          c.job.threadId = threadId
           const ownerId = await recordMessage(threadId, { id: b.messageId, parentId: b.parentId, role: 'owner', provenance: 'owner', text: b.message })
           if (images.length) {
             // Also saved in the project so the AI can use them as files (a logo, a screenshot to match).
@@ -1300,6 +1314,18 @@ export function createApp(d: AppDeps): Handlers & { jobs: Map<string, RunningJob
         const j = jobs.get(m[1])
         if (j) j.stop = true
         return { status: 200, body: { ok: !!j } }
+      }
+      // Steering: a message for the running job, taken at its next step; recorded in the chat as the owner's.
+      m = p.match(/^\/jobs\/([0-9a-f-]+)\/steer$/)
+      if (method === 'POST' && m) {
+        const j = jobs.get(m[1])
+        const text = typeof b.text === 'string' ? b.text.trim().slice(0, 20_000) : ''
+        if (!text) return { status: 400, body: { error: 'bad request' } }
+        if (!j || j.status === 'done' || j.status === 'failed' || j.stop) return { status: 409, body: { error: 'That run has finished. Send it as a new message.' } }
+        ;(j.inbox ??= []).push(text)
+        const thread = ID.test(b.threadId ?? '') ? b.threadId : j.threadId ?? j.slug
+        await recordMessage(thread, { id: b.messageId, role: 'owner', provenance: 'owner', text: `Steering: ${text}` }).catch(() => undefined)
+        return { status: 200, body: { ok: true, queued: j.status === 'queued' } }
       }
       m = p.match(/^\/phone\/([0-9a-f-]+)$/)
       if (method === 'POST' && m) {

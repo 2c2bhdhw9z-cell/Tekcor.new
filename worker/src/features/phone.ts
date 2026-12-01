@@ -7,8 +7,8 @@ import { asData } from '../ai/harness.js'
  * is open on the phone; otherwise the step says why. Reads are blocked once the task has read
  * outside content (rule 52), and the fewest fields come back.
  */
-export type PhoneGroup = 'calendar' | 'reminders' | 'photos' | 'contacts' | 'location'
-export const PHONE_GROUPS: PhoneGroup[] = ['calendar', 'reminders', 'photos', 'contacts', 'location']
+export type PhoneGroup = 'calendar' | 'reminders' | 'photos' | 'contacts' | 'location' | 'files'
+export const PHONE_GROUPS: PhoneGroup[] = ['calendar', 'reminders', 'photos', 'contacts', 'location', 'files']
 
 export const PHONE_TOOLS: (ToolSpec & { group: PhoneGroup; reads: boolean; asks: boolean })[] = [
   {
@@ -50,7 +50,20 @@ PHONE_TOOLS.push(
     description: "Ask the owner to share where their iPhone is right now, once. They see a \"Share my location now?\" sheet. Returns the town and country, plus coordinates rounded to about 1 km (or about 10 m if you set precise and say why).",
     input: { type: 'object', properties: { reason: { type: 'string', description: 'shown to the owner' }, precise: { type: 'boolean' } }, required: ['reason'], additionalProperties: false },
   },
+  {
+    name: 'phone_files_pick', group: 'files', reads: true, asks: false, write: true,
+    description: "Ask the owner to pick up to 5 files from the Files app on their iPhone (Apple's file picker: you only get what they pick). The files are saved into this project under the folder you give (default files) with their own names. Returns the file paths and sizes.",
+    input: { type: 'object', properties: { reason: { type: 'string', description: 'shown to the owner, e.g. "the fixtures spreadsheet"' }, folder: { type: 'string' }, limit: { type: 'number' } }, required: ['reason'], additionalProperties: false },
+  },
 )
+
+/** A picked file's name kept readable and safe inside the project. */
+export function pickedFileName(raw: unknown, n: number): string {
+  const name = String(raw ?? '').split(/[\\/]/).pop() ?? ''
+  const m = /^(.*?)(\.[A-Za-z0-9]{1,8})?$/.exec(name)!
+  const base = (m[1] ?? '').toLowerCase().replace(/[^a-z0-9-]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 60) || `file-${n + 1}`
+  return base + (m[2] ?? '').toLowerCase()
+}
 
 export function phoneToolsFor(on: unknown): typeof PHONE_TOOLS {
   const set = new Set(Array.isArray(on) ? on.filter((x): x is PhoneGroup => PHONE_GROUPS.includes(x)) : [])
@@ -72,7 +85,7 @@ export function checkPhoneInput(name: string, input: Record<string, any>): strin
     if (!Number.isFinite(Date.parse(String(input.start))) || !Number.isFinite(Date.parse(String(input.end)))) return 'Give start and end as ISO date-times.'
   }
   if (name === 'phone_reminders_add' && !String(input.title ?? '').trim()) return 'The reminder needs a title.'
-  if ((name === 'phone_contacts_pick' || name === 'phone_location_now') && !String(input.reason ?? '').trim()) return 'Say why, in a few words the owner will see.'
+  if ((name === 'phone_contacts_pick' || name === 'phone_location_now' || name === 'phone_files_pick') && !String(input.reason ?? '').trim()) return 'Say why, in a few words the owner will see.'
   if (name === 'phone_contacts_pick' && input.fields !== undefined && (!Array.isArray(input.fields) || input.fields.some((f: unknown) => !CONTACT_FIELDS.includes(f as any)))) return `fields can only be ${CONTACT_FIELDS.join(', ')}.`
   if (name === 'phone_reminders_add' && input.due !== undefined && !Number.isFinite(Date.parse(String(input.due)))) return 'Give due as an ISO date-time.'
   return null

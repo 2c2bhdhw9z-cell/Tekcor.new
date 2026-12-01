@@ -9,6 +9,8 @@ struct PhoneRequestSheet: View {
     @Environment(\.dismiss) private var dismiss
     @State private var picked: [PhotosPickerItem] = []
     @State private var busy = false
+    @State private var pickingFiles = false
+    @State private var files: [PickedFile] = []
 
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
@@ -41,15 +43,26 @@ struct PhoneRequestSheet: View {
                 .buttonStyle(.bordered)
                 Text("Saved into the project as JPEGs, without location data.").tkFont(12).foregroundStyle(.tertiary)
             }
+            if request.tool == "phone_files_pick" {
+                Button { pickingFiles = true } label: {
+                    Label(files.isEmpty ? "Pick \(request.limit == 1 ? "a file" : "up to \(request.limit) files")" : files.map(\.name).joined(separator: ", "), systemImage: "folder")
+                        .lineLimit(2).frame(maxWidth: .infinity)
+                }
+                .buttonStyle(.bordered)
+                Text("Saved into the project with their names.").tkFont(12).foregroundStyle(.tertiary)
+            }
             Button {
                 Task { await share() }
             } label: { Text(busy ? "Sharing…" : request.tool == "phone_contacts_pick" ? "Pick contacts" : request.tool == "phone_location_now" ? "Share my location now" : "Share").frame(maxWidth: .infinity) }
             .buttonStyle(AccentPillStyle(height: 44))
-            .disabled(busy || (request.tool == "phone_photos_pick" && picked.isEmpty))
+            .disabled(busy || (request.tool == "phone_photos_pick" && picked.isEmpty) || (request.tool == "phone_files_pick" && files.isEmpty))
             Spacer(minLength: 0)
         }
         .padding(20)
         .interactiveDismissDisabled(busy)
+        .sheet(isPresented: $pickingFiles) {
+            DocumentPicker(multiple: request.limit > 1, folders: false) { f in files = Array(f.prefix(request.limit)) }.ignoresSafeArea()
+        }
     }
 
     private var title: String {
@@ -58,6 +71,7 @@ struct PhoneRequestSheet: View {
         case "phone_reminders_list": return "Share your reminders?"
         case "phone_contacts_pick": return "Pick contacts for tekcor"
         case "phone_location_now": return "Share my location now?"
+        case "phone_files_pick": return "Pick files for tekcor"
         default: return "Pick photos for tekcor"
         }
     }
@@ -91,6 +105,17 @@ struct PhoneRequestSheet: View {
                 files.append(["name": "photo-\(i + 1)", "b64": jpg.base64EncodedString()])
             }
             answer(true, nil, nil, files)
+        } else if request.tool == "phone_files_pick" {
+            var out: [[String: String]] = []
+            var total = 0
+            for f in files {
+                // The build computer takes up to 5 MB per answer.
+                if total + f.data.count * 4 / 3 > 4_500_000 { break }
+                total += f.data.count * 4 / 3
+                out.append(["name": f.name, "b64": f.data.base64EncodedString()])
+            }
+            if out.isEmpty { answer(false, nil, files.isEmpty ? "The owner picked no files." : "Those files are too big to send (5 MB at most).", nil) }
+            else { answer(true, nil, nil, out) }
         } else if request.tool == "phone_contacts_pick" {
             let chosen = Array(await ContactPicking.shared.pick().prefix(request.limit))
             if chosen.isEmpty { answer(false, nil, "The owner picked no contacts.", nil) }

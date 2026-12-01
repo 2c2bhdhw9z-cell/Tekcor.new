@@ -8,7 +8,7 @@ import CoreLocation
 /// On this iPhone (rule 73): the build computer asks, the owner approves here, the phone runs it
 /// with EventKit and answers with the fewest fields. Photos go through Apple's picker (no library access).
 enum PhoneGroup: String, CaseIterable, Identifiable {
-    case calendar, reminders, photos, contacts, location
+    case calendar, reminders, photos, contacts, location, files
     var id: String { rawValue }
     var title: String {
         switch self {
@@ -17,6 +17,7 @@ enum PhoneGroup: String, CaseIterable, Identifiable {
         case .photos: return "Photos"
         case .contacts: return "Contacts"
         case .location: return "Location"
+        case .files: return "Files"
         }
     }
     var detail: String {
@@ -26,6 +27,7 @@ enum PhoneGroup: String, CaseIterable, Identifiable {
         case .photos: return "Only the photos you pick"
         case .contacts: return "Only the contacts you pick"
         case .location: return "Once, when you say yes"
+        case .files: return "Only the files you pick"
         }
     }
     var icon: String {
@@ -35,6 +37,7 @@ enum PhoneGroup: String, CaseIterable, Identifiable {
         case .photos: return "photo.on.rectangle"
         case .contacts: return "person.crop.circle"
         case .location: return "location.fill"
+        case .files: return "folder"
         }
     }
 
@@ -72,7 +75,7 @@ struct PhoneRequest: Identifiable, Equatable {
     }
 
     /// Adds happen after the build computer's own approval card, so the phone just runs them.
-    var needsSheet: Bool { ["phone_calendar_events", "phone_reminders_list", "phone_photos_pick", "phone_contacts_pick", "phone_location_now"].contains(tool) }
+    var needsSheet: Bool { ["phone_calendar_events", "phone_reminders_list", "phone_photos_pick", "phone_contacts_pick", "phone_location_now", "phone_files_pick"].contains(tool) }
 
     var group: PhoneGroup? {
         if tool.contains("calendar") { return .calendar }
@@ -109,7 +112,7 @@ enum PhoneTools {
         switch g {
         case .calendar: return (try? await store.requestFullAccessToEvents()) ?? false
         case .reminders: return (try? await store.requestFullAccessToReminders()) ?? false
-        case .photos, .contacts: return true // Apple's pickers need no permission
+        case .photos, .contacts, .files: return true // Apple's pickers need no permission
         case .location: return await LocationOnce.shared.authorize()
         }
     }

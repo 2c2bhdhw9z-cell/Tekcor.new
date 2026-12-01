@@ -16,6 +16,8 @@ struct ChatTab: View {
     @State private var warnDismissed: Set<String> = []
     @State private var scroll = ScrollPosition(edge: .bottom)
     @State private var nearBottom = true
+    /// Sending while a run is going: Steer, Queue or Stop & send.
+    @State private var choosingSend = LaunchOptions.screen == "workspace-steer"
 
     var body: some View {
         let milestone = model.roadmap(for: project.slug).milestones.first { $0.id == openMilestoneId }
@@ -125,6 +127,18 @@ struct ChatTab: View {
                 .padding(.horizontal, 12).padding(.bottom, 6)
                 .accessibilityIdentifier("contextWarning")
             }
+            ForEach(model.queuedChats[project.slug] ?? []) { q in
+                HStack(spacing: 6) {
+                    Image(systemName: "clock").font(.caption.weight(.bold))
+                    Text("Queued: \(q.text.isEmpty ? "files" : q.text)").font(.caption.weight(.semibold)).lineLimit(1)
+                    Button { model.unqueue(project.slug, q.id) } label: { Image(systemName: "xmark.circle.fill") }
+                        .frame(minWidth: 32, minHeight: 32).accessibilityLabel("Don't send this")
+                }
+                .foregroundStyle(.secondary)
+                .padding(.horizontal, 12).padding(.vertical, 2)
+                .background(Color.primary.opacity(0.06), in: Capsule())
+                .padding(.bottom, 4)
+            }
             if let editing {
                 HStack(spacing: 6) {
                     Image(systemName: "pencil").font(.caption.weight(.bold))
@@ -139,9 +153,11 @@ struct ChatTab: View {
                 .id(editing.id)
             }
             Composer(draft: $draft, attachments: $attachments, placeholder: model.planMode[project.slug] == true ? "Plan a change…" : "Ask for a change…",
-                     canSend: model.buildComputer.runningJob[project.slug] == nil && !draft.hasPrefix("/"),
+                     canSend: !draft.hasPrefix("/"),
                      memory: fraction, slug: project.slug) {
                 let text = draft
+                // While it's working: steer it, queue this, or stop and send.
+                if !idle, editing == nil { choosingSend = true; return }
                 if let edited = editing {
                     editing = nil; draft = ""
                     Task { await model.editAndResend(project.slug, message: edited, text: text) }
@@ -155,6 +171,14 @@ struct ChatTab: View {
                 Task { await model.sendChat(text, slug: project.slug, milestoneId: openMilestoneId, skill: use, images: photos, files: files) }
             }
             .padding(.horizontal, 12).padding(.bottom, 8)
+        }
+        .confirmationDialog("tekcor is still working", isPresented: $choosingSend, titleVisibility: .visible) {
+            Button("Steer: tell it now") { send { text, _, _ in await model.steer(project.slug, text: text) } }
+            Button("Queue: send when it's done") { send { text, photos, files in model.queueChat(project.slug, text: text, images: photos, files: files) } }
+            Button("Stop & send", role: .destructive) { send { text, photos, files in await model.stopAndSend(project.slug, text: text, images: photos, files: files) } }
+            Button("Cancel", role: .cancel) {}
+        } message: {
+            Text("Steering reaches it after the step it's on, without stopping it.")
         }
         .confirmationDialog("Go back to this point?", isPresented: Binding(get: { goBackTo != nil }, set: { if !$0 { goBackTo = nil } }), titleVisibility: .visible) {
             Button("Go back") { if let m = goBackTo { Task { await model.goBack(project.slug, to: m) } }; goBackTo = nil }
@@ -199,6 +223,13 @@ struct ChatTab: View {
     private var buildComputerReady: Bool { model.buildComputer.isReady }
 
     private var idle: Bool { model.buildComputer.runningJob[project.slug] == nil }
+
+    /// Clears the chat bar and hands its text and files to `action`.
+    private func send(_ action: @escaping (String, [Data], [PickedFile]) async -> Void) {
+        let text = draft, photos = attachments.photos, files = attachments.files
+        draft = ""; attachments = []
+        Task { await action(text, photos, files) }
+    }
 
     private func editAction(_ m: ChatMessage) -> (() -> Void)? {
         guard idle else { return nil }
@@ -279,12 +310,18 @@ struct MessageRow: View {
             HStack {
                 if message.role == .owner {
                     Spacer(minLength: 56)
-                    Text(message.text)
-                        .tkFont(16)
-                        .padding(.horizontal, 16).padding(.vertical, 11)
-                        .foregroundStyle(t.text)
-                        .background(RoundedRectangle(cornerRadius: 22, style: .continuous).fill(t.raised))
-                        .contextMenu { menu }
+                    let steering = message.text.hasPrefix("Steering: ")
+                    VStack(alignment: .trailing, spacing: 3) {
+                        if steering {
+                            Label("Steering", systemImage: "arrow.turn.down.right").tkFont(11, weight: .semibold).foregroundStyle(t.secondary)
+                        }
+                        Text(steering ? String(message.text.dropFirst("Steering: ".count)) : message.text)
+                            .tkFont(16)
+                            .padding(.horizontal, 16).padding(.vertical, 11)
+                            .foregroundStyle(t.text)
+                            .background(RoundedRectangle(cornerRadius: 22, style: .continuous).fill(t.raised))
+                            .contextMenu { menu }
+                    }
                 } else {
                     VStack(alignment: .leading, spacing: 10) {
                         ForEach(Array(MessageSegment.split(message.text).enumerated()), id: \.offset) { _, seg in

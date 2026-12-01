@@ -78,6 +78,12 @@ extension AppModel {
             ChatMessage(threadId: "club-scores", parentId: nil, role: .assistant, provenance: .agent,
                         text: "Got it. I've looked around and written a plan in five pieces, starting with the scoreboard."),
         ]
+        if LaunchOptions.screen == "workspace-steer" {
+            threads["club-scores"]! += [
+                ChatMessage(threadId: "club-scores", parentId: nil, role: .owner, provenance: .owner, text: "Build the scoreboard"),
+                ChatMessage(threadId: "club-scores", parentId: nil, role: .owner, provenance: .owner, text: "Steering: make the buttons green"),
+            ]
+        }
         if LaunchOptions.screen == "workspace-plan" {
             threads["club-scores"]! += [
                 ChatMessage(threadId: "club-scores", parentId: nil, role: .owner, provenance: .owner, text: "Add a page for each player"),

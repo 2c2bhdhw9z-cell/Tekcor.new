@@ -49,6 +49,7 @@ final class ScreenshotTests: XCTestCase {
         ("43-chat-tools", ["-screen", "workspace-chat-tools"]),
         ("44-context-window", ["-screen", "workspace-context-detail"]),
         ("45-plan-mode", ["-screen", "workspace-plan"]),
+        ("46-steering", ["-screen", "workspace-steer"]),
     ]
 
     override func setUp() { continueAfterFailure = true }

@@ -68,6 +68,8 @@ final class AppModel {
     var planMode: [String: Bool] = UserDefaults.standard.dictionary(forKey: "planMode") as? [String: Bool] ?? (LaunchOptions.screen == "workspace-plan" ? ["club-scores": true] : [:])
     /// Replies written in Plan Mode (they get Implement).
     var planReplies: Set<String> = Set(UserDefaults.standard.stringArray(forKey: "planReplies") ?? []).union(LaunchOptions.screen == "workspace-plan" ? ["demo-plan"] : [])
+    /// Messages waiting for the running job to finish (Queue, Stop & send), per project.
+    var queuedChats: [String: [QueuedChat]] = LaunchOptions.screen == "workspace-steer" ? ["club-scores": [QueuedChat(text: "Then add a dark mode")]] : [:]
     var failedReplies: Set<String> = LaunchOptions.screen == "workspace-chat-tools" ? ["demo-failed"] : []
     /// A file shared to tekcor from another app ("Copy to tekcor"), waiting for a project.
     var incomingFile: IncomingFile? = LaunchOptions.screen == "copy-to-tekcor" ? IncomingFile(name: "match-sheet.pdf", data: Data(count: 182_000)) : nil
@@ -537,6 +539,12 @@ final class AppModel {
             UserDefaults.standard.set(Array(planReplies.suffix(200)), forKey: "planReplies")
         }
         if let n = event.contextTokens { recordContext(key, slug: slug, tokens: n) }
+        // Queue / Stop & send: the next waiting message goes now.
+        if var q = queuedChats[slug], !q.isEmpty {
+            let next = q.removeFirst()
+            queuedChats[slug] = q
+            Task { await self.sendChat(next.text, slug: slug, milestoneId: self.currentChat(slug)?.milestoneId, images: next.images, files: next.files) }
+        }
         // Compacts on its own at 80% of the model's window.
         if key == chatKey(slug), contextFraction(slug) >= ChatContext.autoCompactAt, canCompact(slug) {
             Task { await self.compactChat(slug) }

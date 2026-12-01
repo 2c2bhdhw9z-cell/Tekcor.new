@@ -387,6 +387,7 @@ final class BuildComputer {
                 let name = (e["name"] as? String ?? "").replacingOccurrences(of: "_", with: " ")
                 ev.text = ((e["ok"] as? Bool) ?? true) ? "✓ \(name)" : "✗ \(name): \(e["detail"] as? String ?? "")"
             case "compacted": ev.text = "Earlier messages summed up"
+            case "steered": ev.text = "Got your note: \((e["text"] as? String ?? "").prefix(80))"
             case "text": ev.text = e["text"] as? String ?? ""
             default: return
             }

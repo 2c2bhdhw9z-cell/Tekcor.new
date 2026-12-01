@@ -112,10 +112,56 @@ extension AppModel {
         await sendChat("Implement the plan above.", slug: slug, milestoneId: currentChat(slug)?.milestoneId, planOnly: false)
     }
 
+    /// Steering: the message goes into the running job at its next step, without stopping it.
+    func steer(_ slug: String, text: String) async {
+        let clean = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !clean.isEmpty else { return }
+        let key = chatKey(slug)
+        let mine = addLocalMessage("Steering: \(clean)", to: slug)
+        guard !demo else { return }
+        guard let job = buildComputer.runningJob[slug] else {
+            await hideMessages(slug, [mine.id])
+            await sendChat(clean, slug: slug, milestoneId: currentChat(slug)?.milestoneId)
+            return
+        }
+        do {
+            _ = try await buildComputer.call("POST", "/jobs/\(job)/steer", ["text": clean, "threadId": key, "messageId": mine.id])
+        } catch {
+            // The run ended just then: send it as an ordinary message instead.
+            await hideMessages(slug, [mine.id])
+            await sendChat(clean, slug: slug, milestoneId: currentChat(slug)?.milestoneId)
+        }
+    }
+
+    /// Queue: runs as a new message once the current job finishes.
+    func queueChat(_ slug: String, text: String, images: [Data] = [], files: [PickedFile] = []) {
+        let clean = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !clean.isEmpty || !images.isEmpty || !files.isEmpty else { return }
+        queuedChats[slug, default: []].append(QueuedChat(text: clean, images: images, files: files))
+    }
+
+    /// Stop & send: stops the job; the message goes first once it has stopped.
+    func stopAndSend(_ slug: String, text: String, images: [Data] = [], files: [PickedFile] = []) async {
+        let clean = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !clean.isEmpty || !images.isEmpty || !files.isEmpty else { return }
+        queuedChats[slug, default: []].insert(QueuedChat(text: clean, images: images, files: files), at: 0)
+        await stopChat(slug: slug)
+    }
+
+    func unqueue(_ slug: String, _ id: UUID) { queuedChats[slug]?.removeAll { $0.id == id } }
+
     private func setChat(_ slug: String, _ key: String, _ change: (inout ChatThread) -> Void) {
         var list = chats(slug)
         if let i = list.firstIndex(where: { $0.id == key }) { change(&list[i]) }
         else { var c = ChatThread(id: key, projectSlug: slug, title: key == slug ? "First chat" : "Chat"); change(&c); list.append(c) }
         chatLists[slug] = list
     }
+}
+
+/// A message waiting for the running job (Queue, Stop & send).
+struct QueuedChat: Identifiable, Equatable {
+    let id = UUID()
+    var text: String
+    var images: [Data] = []
+    var files: [PickedFile] = []
 }

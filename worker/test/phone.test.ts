@@ -57,6 +57,19 @@ describe('On this iPhone', () => {
     expect(show(t.projBare, 'main:public/photos/img-0001.jpg')).toBe('jpegbytes')
     t.close()
   })
+  it('picked files from the Files app are saved into the project with their names', async () => {
+    const t = await startApp({ model: () => scripted([
+      () => ({ calls: [{ name: 'phone_files_pick', input: { reason: 'the fixtures sheet' } }] }),
+      () => ({ text: 'Saved it.' }),
+    ]) })
+    const q = await t.call('POST', '/quick-build', { slug: 'demo', message: 'use my fixtures file', phoneTools: ['files'], ...money })
+    const req = await waitEvent(t.events, 'phone_request')
+    expect(req.tool).toBe('phone_files_pick')
+    await t.call('POST', `/phone/${req.requestId}`, { ok: true, files: [{ name: 'Fixtures 2027.CSV', b64: Buffer.from('a,b\n').toString('base64') }] })
+    await t.waitFor(q.body.jobId)
+    expect(show(t.projBare, 'main:files/fixtures-2027.csv')).toBe('a,b\n')
+    t.close()
+  })
 })
 
 describe('Rules', () => {
