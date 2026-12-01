@@ -12,7 +12,6 @@ struct SettingsSheet: View {
     @State private var capText = ""
     @State private var confirmSignOut = false
     @State private var showPerms = false
-    private let profile = SigningProfile.load()
 
     var body: some View {
         let t = TK(scheme: scheme, appearance: appearance)
@@ -116,12 +115,12 @@ struct SettingsSheet: View {
                     line("Account", model.user?.login ?? "Not signed in"); divider
                     line("Sign-in", model.token?.kind == "pat" ? "Pasted token" : "GitHub App")
                     if let perms = model.tokenPermissions {
-                        if perms.canAdministerRepos {
+                        // Only a pasted token is refused for building; the GitHub App sign-in is fine as it is.
+                        if model.token?.kind == "pat", perms.canAdministerRepos {
                             divider
-                            Label(model.token?.kind == "pat" ? "This pasted token can administer repositories, so tekcor never uses it for building."
-                                  : "tekcor's GitHub App can change repository settings (used by this phone to turn on GitHub Pages). Your build computer only gets git access.",
-                                  systemImage: model.token?.kind == "pat" ? "exclamationmark.shield.fill" : "checkmark.shield")
-                                .tkFont(13).foregroundStyle(model.token?.kind == "pat" ? Color.orange : t.secondary)
+                            Label("This pasted token can administer repositories, so tekcor never uses it for building.",
+                                  systemImage: "exclamationmark.shield.fill")
+                                .tkFont(13).foregroundStyle(Color.orange)
                         }
                         divider
                         DisclosureGroup("What it can do", isExpanded: $showPerms) {
@@ -130,44 +129,6 @@ struct SettingsSheet: View {
                         .tint(t.text)
                     }
                 }
-
-                TKCaps("Signing")
-                card {
-                    if let p = profile {
-                        line("Profile", p.name); divider
-                        line("Team", p.teamName); divider
-                        line("App ID", p.appID + (p.isWildcard ? " (wildcard)" : ""))
-                        if let d = p.daysLeft() {
-                            divider
-                            line("Certificate ends", "in \(d) days")
-                            if d <= 30 {
-                                Label("Get a new certificate, then do the Welcome back steps.", systemImage: "calendar.badge.exclamationmark")
-                                    .foregroundStyle(d <= 7 ? .red : .orange).font(.footnote)
-                            }
-                        }
-                        divider
-                        line("Push notifications", p.hasPush ? "Allowed" : "Not in this profile")
-                    } else {
-                        Text("No signing profile found. That's normal in the simulator; on your iPhone it shows the profile your signing app used.")
-                            .tkFont(14).foregroundStyle(t.secondary)
-                    }
-                }
-
-                TKCaps("Notifications, honestly")
-                card {
-                    Text("iOS decides how long the live banner lasts and when background check-ins happen, so “done” and “needs you” alerts can arrive late, especially in Low Power Mode.")
-                    Text("Don't swipe tekcor away while it builds. That ends the banner and the check-ins until you open it again. Your build keeps going either way.")
-                        .fontWeight(.semibold)
-                }
-                .tkFont(14)
-
-                TKCaps("If you lose your phone")
-                card {
-                    Text("1. On GitHub: Settings → Applications → Authorized GitHub Apps → revoke tekcor.")
-                    Text("2. In OneProvider's cabinet: delete your key.")
-                    Text("3. In E2B: replace both keys.")
-                }
-                .tkFont(14)
 
                 Text("tekcor \(Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "?") (\(Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? "?"))")
                     .tkFont(12).foregroundStyle(t.tertiary)

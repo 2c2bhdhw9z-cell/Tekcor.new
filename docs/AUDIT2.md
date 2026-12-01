@@ -84,3 +84,7 @@ About 60% genuinely solid (unchanged by this pass's later fixes, which were smal
 - File pickers: Home › Import a ZIP only let a .zip be picked; Add a skill only let folders, zips and text. **Fixed 33878ad**: both show every file. Import takes a ZIP or a folder (zipped for you) and explains anything else; a skill takes a folder, a zip or a single file (read as its SKILL.md).
 - Coloured tiles: the / skill list in chat had accent-filled tiles on every row; now plain glyphs like Integrations. The remaining accent tiles are the big empty-state pictures (your accent, not a fixed colour).
 - Purple: nothing in the app is a fixed purple. Buttons, pills and links follow your accent (yours was Violet until 7:18 PM EST today).
+
+## Settings
+- "Signing", "Notifications, honestly" and "If you lose your phone" sections: **removed SET_SHA** (the version line stays).
+- The orange "This sign-in can administer repositories, so tekcor never uses it for building." under "Sign-in: GitHub App": same misfire as the clone error (any App installation with Administration made it show). **Fixed SET_SHA**: nothing shows for a GitHub App sign-in; the warning is only for a pasted token, which is the one still refused for building.
