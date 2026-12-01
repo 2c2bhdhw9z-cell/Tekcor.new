@@ -96,10 +96,10 @@ About 60% genuinely solid (unchanged by this pass's later fixes, which were smal
 - "That didn't work: The "string" argument must be of type string…" on the follow-up: every chat turn after the first crashed. The phone sends the chat so far as {role, content}; the build computer read it as {role, text} and measured a missing text. **Fixed 2c4bfa8**: the chat is read in both shapes everywhere, and the measuring can't throw. Tests for all of this.
 
 ## Canvas: scrolling
-- The Canvas opened as a scrolling two-column list (the board was behind a menu switch), and the board stopped cards at the top-left edge. **Fixed CANVAS_SHA**: the Canvas is always one endless board: no list, no scrolling, no bounce, no edges. One finger pans anywhere, pinch zooms, cards can be dragged anywhere (negative positions too), the dots move and scale with the board, Fit still shows everything.
+- The Canvas opened as a scrolling two-column list (the board was behind a menu switch), and the board stopped cards at the top-left edge. **Fixed 5433e91**: the Canvas is always one endless board: no list, no scrolling, no bounce, no edges. One finger pans anywhere, pinch zooms, cards can be dragged anywhere (negative positions too), the dots move and scale with the board, Fit still shows everything.
 
 ## Deleting and renaming (Home, chats, Canvas)
-- Home had a Delete in the project's name menu only, with no confirm, and deleting just hid the project; chats couldn't be deleted or renamed anywhere. **Fixed CANVAS_SHA**:
+- Home had a Delete in the project's name menu only, with no confirm, and deleting just hid the project; chats couldn't be deleted or renamed anywhere. **Fixed 5433e91**:
   - Projects: swipe left or long-press › Delete (with a confirm), Rename, Pin, Open. Delete really removes the project's data from tekcor-data (its folder, every chat's messages, its index line) in one commit after the 5-second Undo; the app's own repo is archived, never deleted.
   - Chats: swipe left or long-press the chat row on Home › Delete, Rename; the chat menu in the workspace has Rename this chat / Delete this chat. Delete has Undo, then removes the messages from tekcor-data. A renamed chat shows its name on Home.
   - Canvas items: Rename, Duplicate and Share added (Remember, Ask, Open link, Remove were there). Chat messages: Share added next to Copy. Roadmap cards already had Edit, Undo, Delete.
