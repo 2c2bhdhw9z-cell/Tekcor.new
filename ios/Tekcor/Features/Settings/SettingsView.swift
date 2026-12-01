@@ -118,9 +118,10 @@ struct SettingsSheet: View {
                     if let perms = model.tokenPermissions {
                         if perms.canAdministerRepos {
                             divider
-                            Label("This sign-in can administer repositories, so tekcor never uses it for building.",
-                                  systemImage: "exclamationmark.shield.fill")
-                                .tkFont(13).foregroundStyle(.orange)
+                            Label(model.token?.kind == "pat" ? "This pasted token can administer repositories, so tekcor never uses it for building."
+                                  : "tekcor's GitHub App can change repository settings (used by this phone to turn on GitHub Pages). Your build computer only gets git access.",
+                                  systemImage: model.token?.kind == "pat" ? "exclamationmark.shield.fill" : "checkmark.shield")
+                                .tkFont(13).foregroundStyle(model.token?.kind == "pat" ? Color.orange : t.secondary)
                         }
                         divider
                         DisclosureGroup("What it can do", isExpanded: $showPerms) {

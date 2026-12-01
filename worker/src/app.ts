@@ -14,6 +14,7 @@ import { NeedsNetwork, type PreviewHost } from './previewHost.js'
 import { MilestoneToolbox, PLAN_SYSTEM, MORE_IDEAS, canMarkDone, isoNow, type Roadmap, type Milestone, type RoadmapOp } from './features/roadmap.js'
 import { writeSpecPart, approvePart, startSpec, runNextStep, buildAll, allTasksPassed, readStatus, parseTasks, specDir, checkCommand, checkPassed, specSlug, PARTS, type Part, type StepResult } from './features/guided.js'
 import { prepareUndo, applyUndo, cancelUndo } from './features/undo.js'
+import { describeFile } from './features/canvasFiles.js'
 import { CANVAS_TOOLS, CanvasToolbox, canvasPrompt, itemContent, applyCanvasOps, type Canvas } from './features/canvas.js'
 import { SKILL_TOOLS, skillsPrompt, openSkill, parseSkill, scanSkill, worksCheck, DRAFT_SKILL_SYSTEM, type Skill } from './features/skills.js'
 import { PHONE_TIMEOUT_MS, checkPhoneInput, phoneResult, phoneToolsFor, photoFolder, type PhoneAnswer } from './features/phone.js'
@@ -71,7 +72,8 @@ export interface AppDeps {
   /** Draws Roadmap card pictures (OneProvider's image model on the build computer). */
   drawPicture?: DrawPicture
   /** Reads a canvas file (a release asset) as text; undefined when it can't. */
-  readCanvasFile?: (owner: string, repo: string, assetRef: string) => Promise<string | undefined>
+  /** Tests only: canvas file bytes without the phone. */
+  readCanvasFile?: (owner: string, repo: string, assetRef: string) => Promise<Buffer | undefined>
 }
 
 interface RunningJob { id: string; slug: string; kind: string; status: string; text?: string; commitSha?: string; costUsd?: number; error?: string; stop?: boolean }
@@ -181,9 +183,25 @@ export function createApp(d: AppDeps): Handlers & { jobs: Map<string, RunningJob
 
   // ---- Shared context for every AI turn (rules 32, 65, 66-70) ----
   async function turnContext(slug: string, request: string, b: AiRequest, emit?: (e: object) => void) {
-    const canvas = new CanvasToolbox(await canvasOf(slug), async (item) => {
-      const o = owners.get(slug)
-      return o && item.asset_ref && d.readCanvasFile ? d.readCanvasFile(o.owner, o.repo, item.asset_ref) : undefined
+    // Canvas files are release assets on the project repo. The build computer has no GitHub API
+    // access (rule 50: only git), so the phone fetches and uploads them for it.
+    const o = owners.get(slug)
+    const canvas = new CanvasToolbox(await canvasOf(slug), {
+      projectDir: projectDir(slug),
+      describe: describeFile,
+      read: async (assetRef) => {
+        if (d.readCanvasFile && o) return d.readCanvasFile(o.owner, o.repo, assetRef)
+        if (!emit || !o) return undefined
+        const a = await askPhone('canvas_file_get', { owner: o.owner, repo: o.repo, assetRef }, emit)
+        const f = a.ok ? a.files?.[0] : undefined
+        return f?.b64 ? Buffer.from(f.b64, 'base64') : undefined
+      },
+      upload: emit && o ? async (name, bytes) => {
+        const a = await askPhone('canvas_file_put', { owner: o.owner, repo: o.repo, name, b64: bytes.toString('base64') }, emit)
+        const r = a.ok && a.result ? JSON.parse(a.result) : null
+        if (!r?.assetRef) throw new Error(a.error ?? "the phone couldn't upload that file")
+        return { assetRef: String(r.assetRef), size: Number(r.size) || bytes.length }
+      } : undefined,
     })
     const skills = await skillsFor(slug)
     const ints = enabledFor(await integrationsOf(), slug)

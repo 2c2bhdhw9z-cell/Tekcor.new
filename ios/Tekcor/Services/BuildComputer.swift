@@ -60,8 +60,12 @@ final class BuildComputer {
     func blocker(for app: AppModel) -> String? {
         if app.demo { return nil }
         guard let token = app.token else { return "Sign in to GitHub first." }
-        if token.kind == "pat" || app.tokenPermissions?.canAdministerRepos == true {
-            return "Your build computer needs the GitHub App sign-in. A pasted token can do more than tekcor lets its build computer do (rule: never administer repositories). Sign out and sign in with the GitHub App to build with AI."
+        // The GitHub App sign-in is always fine: the build computer only ever gets git access with it
+        // (no GitHub API key there; see BuildComputerNetwork), so it can't administer repositories even
+        // when the App itself may (Administration is needed by the phone to turn on GitHub Pages).
+        // A pasted token isn't limited to the repositories you chose, so it still can't build.
+        if token.kind == "pat" {
+            return "Building with AI needs the GitHub App sign-in. A pasted token reaches every repository you have, not just the ones you chose for tekcor. Sign out and sign in with the GitHub App."
         }
         if !Keychain.has(.oneproviderKey) { return "Add your OneProvider key in Settings." }
         if !Keychain.has(.e2bKeysProjectKey) { return "Add your E2B keys-project key in Settings." }
@@ -92,7 +96,8 @@ final class BuildComputer {
             failureDetail = nil
             status = .working("Locking your keys away…")
             try await e2b.putSecret(SecretName.oneprovider, value: ai)
-            try await e2b.putSecret(SecretName.githubBearer, value: gh)
+            // The API key slot is no longer used on the build computer (git only); clear an old value.
+            try? await e2b.putSecret(SecretName.githubBearer, value: "unused")
             try await e2b.putSecret(SecretName.githubBasic, value: Data("x-access-token:\(gh)".utf8).base64EncodedString())
             if let sbx = Keychain.get(.e2bSandboxesProjectKey) { try await e2b.putSecret(SecretName.e2bSandboxesKey, value: sbx) }
 
@@ -187,7 +192,6 @@ final class BuildComputer {
     func updateGitHubSecret(_ token: String) async {
         guard let key = Keychain.get(.e2bKeysProjectKey), sandboxId != nil else { return }
         let e2b = E2BAPI(apiKey: key)
-        try? await e2b.putSecret(SecretName.githubBearer, value: token)
         try? await e2b.putSecret(SecretName.githubBasic, value: Data("x-access-token:\(token)".utf8).base64EncodedString())
     }
 
@@ -405,7 +409,8 @@ final class BuildComputer {
             app.finishChat(slug: slug, event: ev)
         case "phone_request":
             guard let r = PhoneRequest(obj) else { return }
-            ev.text = "Asking your iPhone (\(r.tool.replacingOccurrences(of: "phone_", with: "").replacingOccurrences(of: "_", with: " ")))"
+            ev.text = r.tool == "canvas_file_get" ? "Reading a Canvas file" : r.tool == "canvas_file_put" ? "Adding a file to the Canvas"
+                : "Asking your iPhone (\(r.tool.replacingOccurrences(of: "phone_", with: "").replacingOccurrences(of: "_", with: " ")))"
             app.phoneRequested(r)
         default: return
         }

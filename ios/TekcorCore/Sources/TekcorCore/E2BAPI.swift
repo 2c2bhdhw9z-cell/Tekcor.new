@@ -78,8 +78,9 @@ public struct BuildComputerNetwork: Sendable {
                 "x-api-key": Self.fill(SecretName.oneprovider),
             ]]]]
         }
-        r["api.github.com"] = [["transform": ["headers": ["Authorization": "Bearer \(Self.fill(SecretName.githubBearer))"]]]]
-        r["uploads.github.com"] = [["transform": ["headers": ["Authorization": "Bearer \(Self.fill(SecretName.githubBearer))"]]]]
+        // Rule 50: the build computer gets git only. No GitHub API key is added for api.github.com or
+        // uploads.github.com, so nothing on it can change repository settings, delete a repository or
+        // publish one, whatever the sign-in itself may do. Canvas files go through the phone instead.
         // Git over HTTPS: a pre-encoded Basic "x-access-token:<token>" header (rule 42).
         r["github.com"] = [["transform": ["headers": ["Authorization": "Basic \(Self.fill(SecretName.githubBasic))"]]]]
         r["api.e2b.app"] = [["transform": ["headers": ["X-API-Key": Self.fill(SecretName.e2bSandboxesKey)]]]]

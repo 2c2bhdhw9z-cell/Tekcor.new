@@ -149,11 +149,38 @@ extension AppModel {
     // MARK: On this iPhone
 
     func phoneRequested(_ r: PhoneRequest) {
+        if r.tool == "canvas_file_get" || r.tool == "canvas_file_put" { Task { await canvasFileForBuildComputer(r) }; return }
         guard let group = r.group, PhoneGroup.on.contains(group) else {
             answerPhone(r, ok: false, result: nil, error: "That's switched off under On this iPhone.", files: nil); return
         }
         if r.needsSheet { phoneRequest = r; return }
         Task { let out = await PhoneTools.run(r); answerPhone(r, ok: out.ok, result: out.result, error: out.error, files: nil) }
+    }
+
+    /// The build computer has git only (rule 50), so the phone reads and uploads Canvas release files for it,
+    /// and only for a project you opened (its own repo and the "canvas" release).
+    private func canvasFileForBuildComputer(_ r: PhoneRequest) async {
+        guard let api, let login = user?.login, r.input["owner"] == login,
+              let repo = r.input["repo"], projects.projects.contains(where: { $0.repo == repo }) else {
+            answerPhone(r, ok: false, result: nil, error: "That isn't one of your tekcor projects.", files: nil); return
+        }
+        do {
+            if r.tool == "canvas_file_get" {
+                guard let ref = r.input["assetRef"], ref.allSatisfy(\.isNumber) else { throw FriendlyError("That isn't a Canvas file.") }
+                let rel = try await api.canvasRelease(owner: login, repo: repo)
+                guard (rel.assets ?? []).contains(where: { String($0.id) == ref }) else { throw FriendlyError("That file isn't on this project's Canvas.") }
+                let data = try await api.downloadAsset(owner: login, repo: repo, id: ref)
+                guard data.count <= 3_500_000 else { throw FriendlyError("That file is over 3.5 MB, too big to send to the build computer.") }
+                answerPhone(r, ok: true, result: nil, error: nil, files: [["name": ref, "b64": data.base64EncodedString()]])
+            } else {
+                guard let name = r.input["name"], let b64 = r.input["b64"], let data = Data(base64Encoded: b64) else { throw FriendlyError("The file didn't arrive.") }
+                let rel = try await api.canvasRelease(owner: login, repo: repo)
+                let safe = name.replacingOccurrences(of: " ", with: "_").replacingOccurrences(of: "/", with: "-")
+                let asset = try await api.uploadAsset(release: rel, name: "\(UUID().uuidString.prefix(8))-\(safe)", data: data, contentType: "application/octet-stream")
+                answerPhone(r, ok: true, result: "{\"assetRef\":\"\(asset.id)\",\"size\":\(data.count)}", error: nil, files: nil)
+            }
+        } catch let f as FriendlyError { answerPhone(r, ok: false, result: nil, error: f.message, files: nil) }
+        catch { answerPhone(r, ok: false, result: nil, error: "GitHub didn't answer just now.", files: nil) }
     }
 
     func answerPhone(_ r: PhoneRequest, ok: Bool, result: String?, error: String?, files: [[String: String]]?) {

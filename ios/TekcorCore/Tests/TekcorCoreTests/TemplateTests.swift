@@ -98,3 +98,14 @@ final class SecretPagingTests: XCTestCase {
         XCTAssertEqual(fake.paths.count, 2)
     }
 }
+
+final class BuildComputerGitOnlyTests: XCTestCase {
+    /// Rule 50: whatever the sign-in can do, the build computer only gets git, never the GitHub API.
+    func testNoGitHubAPIKeyOnTheBuildComputer() {
+        let r = BuildComputerNetwork().rules
+        XCTAssertNil(r["api.github.com"])
+        XCTAssertNil(r["uploads.github.com"])
+        XCTAssertNotNil(r["github.com"])
+        XCTAssertFalse("\(r)".contains(SecretName.githubBearer))
+    }
+}

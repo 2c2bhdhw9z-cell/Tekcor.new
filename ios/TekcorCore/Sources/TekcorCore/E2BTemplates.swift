@@ -33,7 +33,7 @@ public enum E2BTemplates {
             "readyCmd": ready(port: 8080),
             "force": false,
             "steps": [
-                run(apt + "git ca-certificates zip unzip"),
+                run(apt + "git ca-certificates zip unzip poppler-utils"),
                 run(checkout(ref)),
                 run("rm -rf /opt/tekcor/worker /opt/tekcor/skills && cp -r /opt/tekcor/src/worker /opt/tekcor/worker && cp -r /opt/tekcor/src/skills /opt/tekcor/skills"),
                 run("cd /opt/tekcor/worker && npm ci --ignore-scripts && npm run build && npm prune --omit=dev && (chown -R user:user /opt/tekcor || chmod -R a+rwX /opt/tekcor)"),

@@ -48,3 +48,13 @@ About 60% genuinely solid (unchanged by this pass's later fixes, which were smal
 
 ## Screenshots
 `docs/screenshots/{10-workspace-canvas,15-skill-picker,19-files,22-model-picker,28-add-skill,36-skill-search,37-canvas-board}-{light,dark}.png` (from CI run on 23cff4f).
+
+# Pass 3 (30 Nov 2026, after Brett tried dc8943e on his phone)
+
+## Chat: "Couldn't get ready to build" after a GitHub App sign-in
+- Cause: the check refused any sign-in whose GitHub App installation has Administration: write, and then blamed a "pasted token". The App gained Administration (for turning on GitHub Pages from the phone), so Brett's real App sign-in was refused. **Fixed (this commit)**: the App sign-in is accepted. Rule 50 is now enforced by what the build computer can reach: it gets git access only. No GitHub API key is added for api.github.com or uploads.github.com, so nothing on it can change settings, delete or publish a repository whatever the sign-in allows. A pasted token is still refused (it reaches every repo, not just the chosen ones), with an honest message. Test added.
+- Canvas files (release assets) now go through the phone for the build computer: it asks the phone to fetch or upload, and the phone only does it for your own project repos' canvas release.
+- "Purple" Try again / model pill: not hard-coded. Your saved accent in tekcor-data was Violet (#8C6CFF, picked 29 Nov 9:15 PM EST) until 7:18 PM EST today, when it became Graphite. The buttons follow your accent. Settings › Look › Lime puts lime back.
+
+## Canvas: what the AI can do
+- Before: list, open (text files only; everything else said "the inspector isn't connected yet"), add a note or link, change text/summary/group, remove. No rename, move, resize, Remember, tidy, adding files, versions, or using a Canvas file in the app. **Fixed (this commit)**: rename, move, resize, Remember, tidy (grid by group), add a file (from the project, or new text), same-name file becomes a new version, open any version, copy a Canvas file into the project; reading: text in full, PDF text (pdftotext added to the build computer), zip/ipa/apk file lists, picture size, other files' type and size. Tests added.
