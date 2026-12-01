@@ -45,7 +45,34 @@ export class DataRepo {
     await this.applyToDisk(op)
   }
 
+  /** deleted.json (written by the phone): projects and chats that are gone. Nothing here brings them back. */
+  async deletedIds(): Promise<{ projects: Set<string>; chats: Set<string> }> {
+    const d = await this.readJson<{ projects?: string[]; chats?: string[] }>('deleted.json', {})
+    return { projects: new Set(d.projects ?? []), chats: new Set(d.chats ?? []) }
+  }
+
+  /** True when an operation would write into a deleted project or chat (a stale copy resurrecting it). */
+  private async touchesDeleted(op: Op): Promise<boolean> {
+    const gone = await this.deletedIds()
+    if (!gone.projects.size && !gone.chats.size) return false
+    if (op.kind === 'add_message') return gone.chats.has(op.threadId)
+    if (op.kind === 'roadmap') return gone.projects.has(op.slug)
+    if (op.kind === 'write_json' || op.kind === 'json_patch' || op.kind === 'write_bytes') {
+      const m = /^projects\/([^/]+)\//.exec(op.file) ?? /^threads\/([^/]+)\//.exec(op.file)
+      if (!m) return false
+      return op.file.startsWith('projects/') ? gone.projects.has(m[1]) : gone.chats.has(m[1])
+    }
+    return false
+  }
+
   private async applyToDisk(op: Op) {
+    if (await this.touchesDeleted(op)) return
+    // A chat list written from an older copy never lists a deleted chat again.
+    if (op.kind === 'write_json' && /^projects\/[^/]+\/chats\.json$/.test(op.file)) {
+      const gone = await this.deletedIds()
+      const v = op.value as { chats?: Array<{ id?: string }> }
+      if (gone.chats.size && Array.isArray(v?.chats)) op = { ...op, value: { ...v, chats: v.chats.filter((c) => !gone.chats.has(String(c?.id))) } }
+    }
     switch (op.kind) {
       case 'add_message': {
         const safe = JSON.parse(scrub(JSON.stringify(op.message)))

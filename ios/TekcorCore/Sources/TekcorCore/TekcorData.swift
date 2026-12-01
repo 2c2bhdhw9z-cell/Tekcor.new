@@ -46,9 +46,13 @@ public struct TekcorDataRepo: Sendable {
                              initial: Settings(), change: change)
     }
 
+    /// The index, minus anything deleted (deleted.json wins over a stale write from anywhere).
     public func projects() async throws -> ProjectsIndex {
         guard let f = try await api.getFile(owner: owner, repo: Self.name, path: "projects/index.json") else { return ProjectsIndex() }
-        return (try? JSONCoding.decoder.decode(ProjectsIndex.self, from: f.content)) ?? ProjectsIndex()
+        var idx = (try? JSONCoding.decoder.decode(ProjectsIndex.self, from: f.content)) ?? ProjectsIndex()
+        let gone = Set(try await deleted().projects)
+        idx.projects.removeAll { gone.contains($0.slug) }
+        return idx
     }
 
     @discardableResult
@@ -71,7 +75,8 @@ public struct TekcorDataRepo: Sendable {
     /// Create a project: a private repo tekcor-p-<slug> plus an entry in the index.
     public func createProject(name: String) async throws -> Project {
         let taken = try await api.userRepoNames()
-        let known = try await projects().projects.map { Slug.repoName(for: $0.slug) }
+        // A deleted project's name is never reused (its tombstone would hide the new one).
+        let known = try await projects().projects.map { Slug.repoName(for: $0.slug) } + (try await deleted().projects.map { Slug.repoName(for: $0) })
         var slug = Slug.make(name)
         let repoName = Slug.uniqueRepoName(base: Slug.repoName(for: slug), taken: taken.union(known))
         slug = String(repoName.dropFirst("tekcor-p-".count))

@@ -33,6 +33,41 @@ describe('tekcor-data (rule 43)', () => {
     expect(lines.map((l) => l.text).sort()).toEqual(['from A [secret removed]', 'from B'])
   })
 
+  it('a stale copy never brings back a project or chat the phone deleted (deleted.json wins)', async () => {
+    const { root, bare } = bareRemote()
+    const seed = path.join(root, 'phone')
+    execFileSync('git', ['clone', '-q', bare.replace('file://', ''), seed])
+    const put = (rel: string, body: string) => { fs.mkdirSync(path.dirname(path.join(seed, rel)), { recursive: true }); fs.writeFileSync(path.join(seed, rel), body) }
+    const commit = (m: string) => {
+      execFileSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@t', 'add', '-A'], { cwd: seed })
+      execFileSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@t', 'commit', '-qm', m], { cwd: seed })
+      execFileSync('git', ['push', '-q', 'origin', 'main'], { cwd: seed })
+    }
+    put('projects/garden/chats.json', JSON.stringify({ chats: [{ id: 'garden-2' }] }))
+    put('projects/shop/chats.json', JSON.stringify({ chats: [{ id: 'shop-2' }, { id: 'shop-3' }] }))
+    put('threads/garden-2/1.jsonl', '{}\n')
+    commit('seed projects')
+    const worker = await DataRepo.clone(bare, path.join(root, 'w'), { allowFileProtocol: true })
+
+    // The phone deletes the garden project and the shop-3 chat.
+    fs.rmSync(path.join(seed, 'projects/garden'), { recursive: true }); fs.rmSync(path.join(seed, 'threads/garden-2'), { recursive: true })
+    put('projects/shop/chats.json', JSON.stringify({ chats: [{ id: 'shop-2' }] }))
+    put('deleted.json', JSON.stringify({ projects: ['garden'], chats: ['garden', 'garden-2', 'shop-3'] }))
+    commit('delete')
+
+    // The build computer, still on its old copy, writes into both.
+    await worker.apply({ kind: 'add_message', threadId: 'garden-2', message: { text: 'late reply' } })
+    await worker.apply({ kind: 'write_json', file: 'projects/garden/chats.json', value: { chats: [{ id: 'garden-2' }] } })
+    await worker.apply({ kind: 'roadmap', slug: 'garden', ops: [] })
+    await worker.apply({ kind: 'write_json', file: 'projects/shop/chats.json', value: { chats: [{ id: 'shop-2', title: 'x' }, { id: 'shop-3' }] } })
+    expect(await worker.save('stale', { force: true })).toBe(true)
+
+    const fresh = await DataRepo.clone(bare, path.join(root, 'fresh'), { allowFileProtocol: true })
+    expect(fs.existsSync(path.join(fresh.dir, 'projects/garden'))).toBe(false)
+    expect(fs.existsSync(path.join(fresh.dir, 'threads/garden-2'))).toBe(false)
+    expect(await fresh.readJson('projects/shop/chats.json', {})).toEqual({ chats: [{ id: 'shop-2', title: 'x' }] })
+  })
+
   it('rolls to a new file at 512 KB', async () => {
     const { root, bare } = bareRemote()
     const a = await DataRepo.clone(bare, path.join(root, 'a'), { allowFileProtocol: true })

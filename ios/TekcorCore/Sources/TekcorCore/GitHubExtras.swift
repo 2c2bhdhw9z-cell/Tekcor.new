@@ -129,11 +129,15 @@ extension TekcorDataRepo {
 
     public func chats(_ slug: String) async throws -> ChatsFile {
         guard let f = try await api.getFile(owner: owner, repo: Self.name, path: "projects/\(slug)/chats.json") else { return ChatsFile() }
-        return (try? JSONCoding.decoder.decode(ChatsFile.self, from: f.content)) ?? ChatsFile()
+        var file = (try? JSONCoding.decoder.decode(ChatsFile.self, from: f.content)) ?? ChatsFile()
+        let gone = Set(try await deleted().chats)
+        file.chats.removeAll { gone.contains($0.id) }
+        return file
     }
 
     /// A thread's messages from threads/<id>/<n>.jsonl, oldest first (chat history sync).
     public func thread(_ id: String) async throws -> [ChatMessage] {
+        if try await deleted().chats.contains(id) { return [] }
         let files = try await api.listDirectory(owner: owner, repo: Self.name, path: "threads/\(id)")
             .filter { $0.name.hasSuffix(".jsonl") }
             .sorted { (Int($0.name.dropLast(6)) ?? 0) < (Int($1.name.dropLast(6)) ?? 0) }

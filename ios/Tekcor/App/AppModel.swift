@@ -42,6 +42,8 @@ final class AppModel {
     var spentThisMonth: Double = 0
     var problem: FriendlyError?
     var pendingUndo: PendingUndo?
+    /// Deletes waiting out their Undo window, kept on the phone so they still happen after a relaunch.
+    var pendingDeletes: [PendingDelete] = PendingDeletes.load() { didSet { PendingDeletes.save(pendingDeletes) } }
     var tokenPermissions: TokenPermissions?
     var busy = false
     /// GitHub refused to make a repo: the help sheet with the fix and the make-it-yourself fallback.
@@ -176,6 +178,8 @@ final class AppModel {
             welcomeBack = (result == .welcomeBack) && !Keychain.has(.oneproviderKey)
             settings = try await dataRepo!.settings()
             projects = try await dataRepo!.projects()
+            hidePending()
+            await runPendingDeletes(all: true)
             applySettingsAppearance()
             saveCache()
             decidePhase()
@@ -292,6 +296,7 @@ final class AppModel {
             } else {
                 projects = try await repo.projects()
             }
+            hidePending()
             if let firstMessage { addLocalMessage(firstMessage, to: p.slug) }
             saveCache()
             return p
@@ -319,6 +324,7 @@ final class AppModel {
                         idx.projects[i].updatedAt = Date()
                     }
                 }
+                hidePending()
                 saveCache()
             } catch { show(error) }
         }
@@ -334,34 +340,75 @@ final class AppModel {
 
     func setMode(_ p: Project, _ m: BuildMode) { mutateProject(p.slug, "tekcor: mode \(p.slug)") { $0.mode = m } }
 
-    /// Delete = hide now, archive the repo after the 5-second Undo window (rule 50: archive, never a real delete).
+    /// Delete = hide now; after the 5-second Undo window its data really leaves tekcor-data (a tombstone in
+    /// deleted.json first, then the folder, its chats and the index line) and the app's repo is archived (rule 50).
+    /// The delete is kept on the phone until it succeeds, so closing tekcor inside the window can't lose it.
     func delete(_ p: Project) {
-        mutateProject(p.slug, "tekcor: remove \(p.slug)") { $0.archived = true }
-        var cancelled = false
+        let pending = PendingDelete(kind: "project", slug: p.slug, chatIds: chats(p.slug).map(\.id), repo: p.repo,
+                                    branchProject: p.isBranchProject, name: p.name, due: Date().addingTimeInterval(5))
+        pendingDeletes.append(pending)
+        hidePending()
+        if activeChat[p.slug] != nil { activeChat[p.slug] = nil }
         pendingUndo = PendingUndo(text: "“\(p.name)” removed") { [weak self] in
-            cancelled = true
-            self?.mutateProject(p.slug, "tekcor: restore \(p.slug)") { $0.archived = false }
-            self?.pendingUndo = nil
+            guard let self else { return }
+            self.pendingDeletes.removeAll { $0.id == pending.id }
+            if let i = self.projects.projects.firstIndex(where: { $0.slug == p.slug }) { self.projects.projects[i].archived = p.archived }
+            self.pendingUndo = nil
         }
-        let undoId = pendingUndo?.id
+        scheduleDeletes(undoId: pendingUndo?.id)
+    }
+
+    /// Hides anything waiting to be deleted (a refresh or the cache would otherwise show it again).
+    func hidePending() {
+        let gone = PendingDeletes.hiddenProjects(pendingDeletes)
+        guard !gone.isEmpty else { return }
+        for i in projects.projects.indices where gone.contains(projects.projects[i].slug) { projects.projects[i].archived = true }
+    }
+
+    private func scheduleDeletes(undoId: UUID?) {
         Task { [weak self] in
             try? await Task.sleep(for: .seconds(5))
             guard let self else { return }
-            if self.pendingUndo?.id == undoId { self.pendingUndo = nil }
-            guard !cancelled else { return }
-            if self.demo { self.projects.projects.removeAll { $0.slug == p.slug }; return }
-            guard let api = self.api, let login = self.user?.login, let repo = self.dataRepo else { return }
-            // Its data really goes from tekcor-data: the project's folder, every chat's messages, its index line.
-            let ids = self.chats(p.slug).map(\.id)
-            do {
-                self.projects = try await repo.removeProject(p.slug, chatIds: ids)
-                for id in ids { self.threads[id] = nil }
-                self.chatLists[p.slug] = nil
-                self.saveCache()
-            } catch { self.show(error) }
-            // The app's own repo is archived, never deleted (rule 50). A branch project lives in tekcor-data itself.
-            guard !p.isBranchProject else { return }
-            try? await api.setArchived(owner: login, name: p.repo, true)
+            if let undoId, self.pendingUndo?.id == undoId { self.pendingUndo = nil }
+            await self.runPendingDeletes()
+        }
+    }
+
+    /// Runs the deletes whose Undo window is over (all of them at launch). A failure is shown, never silent,
+    /// and the delete stays on the list to try again.
+    func runPendingDeletes(all: Bool = false) async {
+        let due = pendingDeletes.filter { all || $0.due <= Date() }
+        guard !due.isEmpty else { return }
+        if demo {
+            for d in due {
+                if d.kind == "project" { projects.projects.removeAll { $0.slug == d.slug } }
+                else if let c = d.chatId { chatLists[d.slug] = chats(d.slug).filter { $0.id != c } }
+            }
+            pendingDeletes.removeAll { p in due.contains { $0.id == p.id } }
+            return
+        }
+        guard let repo = dataRepo, let api, let login = user?.login else {
+            problem = FriendlyError("tekcor couldn't delete “\(due[0].name)” yet: it isn't connected to GitHub.",
+                                    action: "OK")
+            return
+        }
+        let result = await PendingDeletes.run(due, repo: repo, all: true)
+        pendingDeletes.removeAll { p in due.contains { $0.id == p.id } && !result.left.contains { $0.id == p.id } }
+        for d in due where !result.left.contains(where: { $0.id == d.id }) {
+            if d.kind == "project" {
+                projects.projects.removeAll { $0.slug == d.slug }
+                for id in d.chatIds { threads[id] = nil }
+                chatLists[d.slug] = nil
+                if !d.branchProject, !d.repo.isEmpty { try? await api.setArchived(owner: login, name: d.repo, true) }
+            } else if let c = d.chatId {
+                if c != d.slug { threads[c] = nil; chatLists[d.slug] = chats(d.slug).filter { $0.id != c } }
+            }
+        }
+        saveCache()
+        if let first = result.errors.first {
+            let (d, e) = first
+            problem = FriendlyError("tekcor couldn't delete “\(d.name)” from GitHub. It stays hidden here and tekcor tries again the next time it opens.",
+                                    action: "OK", detail: e.localizedDescription)
         }
     }
 
@@ -390,29 +437,26 @@ final class AppModel {
         threads[id] = id == slug ? [] : nil
         if id != slug { chatLists[slug] = savedList.filter { $0.id != id } }
         if activeChat[slug] == id { activeChat[slug] = nil }
-        var cancelled = false
         let title = savedList.first { $0.id == id }?.title ?? "Chat"
+        let pending = PendingDelete(kind: "chat", slug: slug, chatId: id, name: title, due: Date().addingTimeInterval(5))
+        pendingDeletes.append(pending)
         pendingUndo = PendingUndo(text: "“\(title)” deleted") { [weak self] in
-            cancelled = true
+            self?.pendingDeletes.removeAll { $0.id == pending.id }
             self?.chatLists[slug] = savedList
             self?.threads[id] = savedMessages
             self?.pendingUndo = nil
         }
-        let undoId = pendingUndo?.id
-        Task { [weak self] in
-            try? await Task.sleep(for: .seconds(5))
-            guard let self else { return }
-            if self.pendingUndo?.id == undoId { self.pendingUndo = nil }
-            guard !cancelled, !self.demo, let repo = self.dataRepo else { return }
-            do { try await repo.removeChat(slug, id: id) } catch { self.show(error) }
-        }
+        scheduleDeletes(undoId: pendingUndo?.id)
     }
 
     // MARK: Chat (local until the build computer is connected)
 
     /// The chat on screen for a project (its first chat until another is opened).
     func chatKey(_ slug: String) -> String { activeChat[slug] ?? slug }
-    func chats(_ slug: String) -> [ChatThread] { chatLists[slug] ?? [ChatThread(id: slug, projectSlug: slug, title: "First chat")] }
+    func chats(_ slug: String) -> [ChatThread] {
+        let gone = PendingDeletes.hiddenChats(pendingDeletes)
+        return (chatLists[slug] ?? [ChatThread(id: slug, projectSlug: slug, title: "First chat")]).filter { $0.id == slug || !gone.contains($0.id) }
+    }
     func currentChat(_ slug: String) -> ChatThread? { chats(slug).first { $0.id == chatKey(slug) } }
 
     @discardableResult
@@ -650,6 +694,7 @@ final class AppModel {
             if e.key == "settings", let s = try? JSONCoding.decoder.decode(Settings.self, from: e.data) { settings = s }
             if e.key == "projects", let p = try? JSONCoding.decoder.decode(ProjectsIndex.self, from: e.data) { projects = p }
         }
+        hidePending()
     }
 }
 

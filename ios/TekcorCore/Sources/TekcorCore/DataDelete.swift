@@ -37,9 +37,25 @@ extension TekcorDataRepo {
         try await api.update(ChatsFile.self, owner: owner, repo: Self.name, path: "projects/\(slug)/chats.json", message: message, initial: ChatsFile(), change: change)
     }
 
+    /// deleted.json: projects and chats that are gone. Written first, so nothing can bring them back:
+    /// the phone's reads and the build computer's saves both leave these out.
+    public func deleted() async throws -> DeletedFile {
+        guard let f = try await api.getFile(owner: owner, repo: Self.name, path: DeletedFile.path) else { return DeletedFile() }
+        return (try? JSONCoding.decoder.decode(DeletedFile.self, from: f.content)) ?? DeletedFile()
+    }
+
+    public func markDeleted(projects: [String] = [], chats: [String] = []) async throws {
+        _ = try await api.update(DeletedFile.self, owner: owner, repo: Self.name, path: DeletedFile.path, message: "tekcor: deleted",
+                                 initial: DeletedFile()) { f in
+            f.projects = Array(Set(f.projects + projects)).sorted()
+            f.chats = Array(Set(f.chats + chats)).sorted()
+        }
+    }
+
     /// A project's data really goes: its folder, every chat's messages, and its line in the index.
     public func removeProject(_ slug: String, chatIds: [String]) async throws -> ProjectsIndex {
         let ids = Set(chatIds + [slug])
+        try await markDeleted(projects: [slug], chats: Array(ids))
         try await api.deleteFolders(owner: owner, repo: Self.name, folders: ["projects/\(slug)"] + ids.sorted().map { "threads/\($0)" },
                                     message: "tekcor: delete project \(slug)")
         return try await updateProjects("tekcor: delete \(slug)") { idx in idx.projects.removeAll { $0.slug == slug } }
@@ -47,7 +63,61 @@ extension TekcorDataRepo {
 
     /// One chat goes: its messages, and its line in the project's chat list (the first chat stays listed, empty).
     public func removeChat(_ slug: String, id: String) async throws {
+        // The first chat (id == slug) is only emptied, so it isn't tombstoned.
+        if id != slug { try await markDeleted(chats: [id]) }
         try await api.deleteFolders(owner: owner, repo: Self.name, folders: ["threads/\(id)"], message: "tekcor: delete chat \(id)")
         if id != slug { try await updateChats(slug, "tekcor: delete chat \(id)") { $0.chats.removeAll { $0.id == id } } }
+    }
+}
+
+/// Projects and chats that were deleted (tekcor-data/deleted.json).
+public struct DeletedFile: Codable, Equatable, Sendable {
+    public static let path = "deleted.json"
+    public var projects: [String] = []
+    public var chats: [String] = []
+    public init(projects: [String] = [], chats: [String] = []) { self.projects = projects; self.chats = chats }
+}
+
+/// Deletes waiting for their Undo window, kept on the phone so a delete still happens if tekcor is
+/// closed or killed before the 5 seconds are up (it runs on the next launch).
+public struct PendingDelete: Codable, Equatable, Identifiable, Sendable {
+    public var id: String { kind + ":" + slug + ":" + (chatId ?? "") }
+    public var kind: String          // "project" or "chat"
+    public var slug: String
+    public var chatId: String?
+    public var chatIds: [String]
+    public var repo: String
+    public var branchProject: Bool
+    public var name: String
+    public var due: Date
+    public init(kind: String, slug: String, chatId: String? = nil, chatIds: [String] = [], repo: String = "", branchProject: Bool = false, name: String, due: Date) {
+        self.kind = kind; self.slug = slug; self.chatId = chatId; self.chatIds = chatIds; self.repo = repo
+        self.branchProject = branchProject; self.name = name; self.due = due
+    }
+}
+
+public enum PendingDeletes {
+    public static let key = "pendingDeletes"
+    public static func load(_ d: UserDefaults = .standard) -> [PendingDelete] {
+        d.data(forKey: key).flatMap { try? JSONCoding.decoder.decode([PendingDelete].self, from: $0) } ?? []
+    }
+    public static func save(_ list: [PendingDelete], _ d: UserDefaults = .standard) {
+        d.set(try? JSONCoding.encoder.encode(list), forKey: key)
+    }
+    /// What the screen hides right away: pending projects and chats.
+    public static func hiddenProjects(_ list: [PendingDelete]) -> Set<String> { Set(list.filter { $0.kind == "project" }.map(\.slug)) }
+    public static func hiddenChats(_ list: [PendingDelete]) -> Set<String> { Set(list.compactMap(\.chatId)) }
+
+    /// Runs every delete whose Undo window is over (all of them when `all`); returns the ones still waiting or failed, plus the errors.
+    public static func run(_ list: [PendingDelete], repo: TekcorDataRepo, now: Date = Date(), all: Bool = false) async -> (left: [PendingDelete], errors: [(PendingDelete, Error)]) {
+        var left: [PendingDelete] = [], errors: [(PendingDelete, Error)] = []
+        for p in list {
+            guard all || p.due <= now else { left.append(p); continue }
+            do {
+                if p.kind == "project" { _ = try await repo.removeProject(p.slug, chatIds: p.chatIds) }
+                else if let c = p.chatId { try await repo.removeChat(p.slug, id: c) }
+            } catch { left.append(p); errors.append((p, error)) }
+        }
+        return (left, errors)
     }
 }
