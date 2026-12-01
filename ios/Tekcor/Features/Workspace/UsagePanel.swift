@@ -71,12 +71,12 @@ struct ContextDetail: View {
     }
 
     /// System, Messages, Files, Tools.
-    private var groups: [(name: String, tokens: Int)] {
+    private var groups: [ContextPart] {
         func sum(_ ids: [String]) -> Int { parts.filter { ids.contains($0.id) }.reduce(0) { $0 + $1.tokens } }
-        return [("System", sum(["instructions", "rules", "notes", "remember", "database"])),
-                ("Messages", sum(["messages"])),
-                ("Files", sum(["canvas"])),
-                ("Tools", sum(["tools", "skills"]))].filter { $0.1 > 0 }
+        return [ContextPart(id: "System", tokens: sum(["instructions", "rules", "notes", "remember", "database"])),
+                ContextPart(id: "Messages", tokens: sum(["messages"])),
+                ContextPart(id: "Files", tokens: sum(["canvas"])),
+                ContextPart(id: "Tools", tokens: sum(["tools", "skills"]))].filter { $0.tokens > 0 }
     }
 
     var body: some View {
@@ -103,10 +103,10 @@ struct ContextDetail: View {
                 if !groups.isEmpty {
                     let total = max(1, groups.reduce(0) { $0 + $1.tokens })
                     VStack(alignment: .leading, spacing: 8) {
-                        ForEach(groups, id: \.name) { g in
+                        ForEach(groups) { g in
                             VStack(alignment: .leading, spacing: 4) {
                                 HStack {
-                                    Text(g.name).tkFont(13)
+                                    Text(g.id).tkFont(13)
                                     Spacer()
                                     Text(ChatContext.short(g.tokens)).tkFont(12).foregroundStyle(.secondary).monospacedDigit()
                                 }

@@ -294,7 +294,7 @@ struct ModelPickerSheet: View {
                              : "Thinking takes longer before answering and costs more.")
                     }
                 }
-                ForEach(sections, id: \.maker) { section in
+                ForEach(sections) { section in
                     Section {
                         ForEach(section.models) { m in
                             Button { choose(m.id) } label: {

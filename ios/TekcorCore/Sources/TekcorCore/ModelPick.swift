@@ -115,10 +115,16 @@ public enum ModelName {
     public static let makerOrder = ["Anthropic", "OpenAI", "Google", "xAI", "DeepSeek", "Qwen", "Moonshot (Kimi)", "Zhipu GLM", "MiniMax", "Xiaomi MiMo", "Kling", "Meta", "Mistral"]
 
     /// The picker's sections: company → models, newest first.
-    public static func grouped(_ models: [ProviderModel]) -> [(maker: String, models: [ProviderModel])] {
+    public struct Section: Identifiable, Sendable {
+        public let maker: String
+        public let models: [ProviderModel]
+        public var id: String { maker }
+    }
+
+    public static func grouped(_ models: [ProviderModel]) -> [Section] {
         let g = Dictionary(grouping: models) { maker($0.id, ownedBy: $0.ownedBy) }
         let keys = g.keys.sorted { (makerOrder.firstIndex(of: $0) ?? (($0 == "Other") ? 999 : 99), $0) < (makerOrder.firstIndex(of: $1) ?? (($1 == "Other") ? 999 : 99), $1) }
-        return keys.map { k in (k, (g[k] ?? []).sorted { newestFirst($0.id, $1.id) }) }
+        return keys.map { k in Section(maker: k, models: (g[k] ?? []).sorted { newestFirst($0.id, $1.id) }) }
     }
 
     /// The company's monochrome mark in the app's assets (lobehub/lobe-icons, MIT); nil means a monogram.
