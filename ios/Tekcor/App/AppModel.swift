@@ -45,6 +45,20 @@ final class AppModel {
     /// Deletes waiting out their Undo window, kept on the phone so they still happen after a relaunch.
     var pendingDeletes: [PendingDelete] = PendingDeletes.load() { didSet { PendingDeletes.save(pendingDeletes) } }
     var tokenPermissions: TokenPermissions?
+    // Running and alerts (AppModel+Alerts.swift)
+    /// The workspace tab a notification asked for when it opened a project.
+    var openTabRequest: WorkspaceTab?
+    /// "Paused: monthly cap reached" per project, with what to resume.
+    var capPaused: [String: PausedRun] = [:]
+    var showRaiseCap = false
+    /// The Lock Screen banner ended while the build carries on: slug -> job.
+    var liveStopped: [String: String] = [:]
+    /// The last job each project started (what "carry on" re-runs).
+    var lastJobs: [String: PausedRun] = [:]
+    /// Chat replies that turned the last card green ("Roadmap finished" + More Ideas).
+    var finishedReplies: Set<String> = Set(UserDefaults.standard.stringArray(forKey: "finishedReplies") ?? [])
+    /// Things already notified (one notification each).
+    var notified: Set<String> = []
     var busy = false
     /// GitHub refused to make a repo: the help sheet with the fix and the make-it-yourself fallback.
     var repoBlocked: GitHubAPI.RepoCreationError?
@@ -110,6 +124,11 @@ final class AppModel {
         if let t = ThemeChoice(rawValue: UserDefaults.standard.string(forKey: "theme") ?? "") { appearance.theme = t }
         if let a = RGB(hex: UserDefaults.standard.string(forKey: "accent") ?? "") { appearance.accent = a }
         buildComputer.projectName = { [weak self] slug in self?.projects.projects.first { $0.slug == slug }?.name }
+        buildComputer.live.onEndedEarly = { [weak self] job, slug in
+            guard let self, self.buildComputer.runningJob[slug] == job else { return }
+            self.liveStopped[slug] = job
+        }
+        if !demo { Notifier.shared.setUp(self); BackgroundWork.model = self }
     }
 
     /// tekcor://project/<slug> (from the Lock Screen build card) opens that project.
@@ -593,7 +612,14 @@ final class AppModel {
         if key == chatKey(slug), contextFraction(slug) >= ChatContext.autoCompactAt, canCompact(slug) {
             Task { await self.compactChat(slug) }
         }
+        if event.roadmapFinished {
+            finishedReplies.insert(reply.id)
+            UserDefaults.standard.set(Array(finishedReplies.suffix(200)), forKey: "finishedReplies")
+        }
+        if event.status == "paused_cap" { capPaused[slug] = lastJobs[slug] ?? PausedRun(path: "/quick-build", extra: [:]) }
+        let before = spentThisMonth
         if let c = event.costUsd { spentThisMonth += c }
+        spendAlertIfCrossed(before: before)
         jobTick[slug, default: 0] += 1
         Task { await self.afterJob(slug) }
         saveCache()

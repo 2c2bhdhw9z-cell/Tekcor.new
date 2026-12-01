@@ -4,6 +4,9 @@ import UserNotifications
 
 /// Background check-ins (rule 29). iOS decides when these run; tekcor says so plainly in Settings.
 enum BackgroundWork {
+    /// The app, so a check-in can reach the build computer.
+    @MainActor static weak var model: AppModel?
+
     static var permitted: [String] {
         Bundle.main.object(forInfoDictionaryKey: "BGTaskSchedulerPermittedIdentifiers") as? [String] ?? []
     }
@@ -14,9 +17,13 @@ enum BackgroundWork {
     static func register() {
         guard let id = refreshId else { return }
         _ = BGTaskScheduler.shared.register(forTaskWithIdentifier: id, using: nil) { task in
-            // Step 1: nothing to poll yet. Later steps read the job file in tekcor-data here.
-            task.setTaskCompleted(success: true)
+            // A check-in: read each running job on the build computer and post done / didn't work / needs you.
             schedule()
+            let work = Task { @MainActor in
+                await model?.checkIn()
+                task.setTaskCompleted(success: true)
+            }
+            task.expirationHandler = { work.cancel(); task.setTaskCompleted(success: false) }
         }
     }
 

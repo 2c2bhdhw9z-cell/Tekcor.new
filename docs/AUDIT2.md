@@ -125,3 +125,16 @@ About 60% genuinely solid (unchanged by this pass's later fixes, which were smal
 
 ## Large titles that collapse (Fixed 81c39e3)
 - Home ("Hello, Brett"), Integrations, Settings and Skills use the standard iOS large title: it shrinks into a small centred title in the blurred top bar on scroll (soft scroll-edge effect). Home's fuel / bring in / settings buttons moved into that bar. The bottom bar stays visible; every list scrolls its last row fully above it (140 pt bottom content margin). The earlier hide-on-scroll change was reverted (a6b8303).
+
+## Batch 1: running and alerts (Fixed PENDING)
+- Home: the gap between the fuel ring and the first project is back to normal after the title move (list top padding 84 → 28). The fuel gauge is now the first thing on Home.
+- Auto-Run / Ask First: a switch at the top of the Plan tab (saved in settings.json; every job already honoured it).
+- Local notifications (Services/Notifier.swift): done with the preview's last picture and Open preview; didn't work with Go back to last working; the 80% fuel alert once a month; grouped per project (threadIdentifier = slug). Asked for the first time a build starts.
+- Lock Screen Approve / Not now: Approve needs the phone unlocked (Face ID, UNNotificationAction .authenticationRequired); deleting data only offers Open tekcor; the answer retries once and always posts "Approved, building again" or "Couldn't reach your build computer: open tekcor to approve".
+- Background check-in: the BGAppRefresh task (scheduled when tekcor leaves with a build running) reads GET /jobs/:id for each running job and posts done / didn't work / needs you; the build computer now records what a job waits on (`waiting`).
+- Live progress stopped: when iOS ends or you swipe away the Lock Screen card while the build runs, the chat says "Live progress stopped. Your build is still running." with Stop build (confirmed) and Keep going.
+- Raise cap and carry on: "Paused: monthly cap reached" in the chat with a button; a new cap is saved, then a guided run resumes from its saved step and a chat carries on.
+- Roadmap finished: the chat that turns the last card green shows "Roadmap finished" with More Ideas (worker returns roadmapFinished from next-step / Build All).
+- Certificate expiry: an inline Home banner 30, 7 and 1 day ahead, read from tekcor's own profile (no Signing section).
+- Point & Change in preview was already built (hand button on the Preview tab, PreviewTab.swift).
+- Tests: worker waiting.test.ts, features.test roadmapFinished; Core AlertsTests; screens 47-run-alerts, 48-home-certificate.

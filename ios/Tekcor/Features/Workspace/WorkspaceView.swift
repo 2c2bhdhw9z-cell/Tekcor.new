@@ -35,6 +35,13 @@ struct WorkspaceView: View {
     @Environment(\.dismiss) private var dismiss
     @Namespace private var ns
 
+    /// A notification asked for this project on a tab (Open preview, Go back to last working).
+    private func takeTabRequest() {
+        guard let t = model.openTabRequest else { return }
+        model.openTabRequest = nil
+        tab = t
+    }
+
     var body: some View {
         VStack(spacing: 0) {
             header
@@ -48,6 +55,8 @@ struct WorkspaceView: View {
         }
         .tkPage()
         .toolbar(.hidden, for: .navigationBar)
+        .onAppear { takeTabRequest() }
+        .onChange(of: model.openTabRequest) { _, _ in takeTabRequest() }
         .sheet(isPresented: $showRoadmap) {
             RoadmapBoard(project: project) { milestone in
                 openMilestoneId = milestone.id

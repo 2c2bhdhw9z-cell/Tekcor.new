@@ -35,7 +35,7 @@ struct PreviewTab: View {
                 }
                 .padding(.horizontal, 14).padding(.vertical, 6)
                 .background(.bar)
-                WebPreview(url: url, reload: reload, handle: web)
+                WebPreview(url: url, reload: reload, handle: web, slug: project.slug)
                     .clipShape(RoundedRectangle(cornerRadius: 0))
                     .overlay {
                         if pointing {
@@ -222,8 +222,10 @@ struct WebPreview: UIViewRepresentable {
     var url: URL
     var reload: Int
     var handle: WebHandle? = nil
+    /// The project, so a finished load keeps a picture for the "done" notification.
+    var slug: String? = nil
 
-    func makeCoordinator() -> Coordinator { Coordinator(home: url) }
+    func makeCoordinator() -> Coordinator { let c = Coordinator(home: url); c.slug = slug; return c }
 
     func makeUIView(context: Context) -> WKWebView {
         let config = WKWebViewConfiguration()
@@ -247,7 +249,16 @@ struct WebPreview: UIViewRepresentable {
     final class Coordinator: NSObject, WKNavigationDelegate {
         var home: URL
         var lastReload = 0
+        var slug: String?
         init(home: URL) { self.home = home }
+
+        func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
+            guard let slug else { return }
+            Task { @MainActor in
+                try? await Task.sleep(for: .seconds(1))
+                if let img = try? await webView.takeSnapshot(configuration: nil) { PreviewShots.save(img, slug) }
+            }
+        }
 
         func webView(_ webView: WKWebView, decidePolicyFor navigationAction: WKNavigationAction) async -> WKNavigationActionPolicy {
             guard let u = navigationAction.request.url else { return .cancel }

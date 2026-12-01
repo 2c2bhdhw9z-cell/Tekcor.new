@@ -101,6 +101,20 @@ extension AppModel {
                             text: "OneProvider is busy right now. Wait a minute and try again."),
             ]
         }
+        if LaunchOptions.screen == "workspace-run-alerts" {
+            threads["club-scores"]! += [
+                ChatMessage(threadId: "club-scores", parentId: nil, role: .assistant, provenance: .agent,
+                            text: "Players page added.", commitSha: "4be1c0a9d2"),
+                ChatMessage(id: "demo-failed", threadId: "club-scores", parentId: nil, role: .assistant, provenance: .agent,
+                            text: "The app stopped building after the last change."),
+                ChatMessage(id: "demo-finished", threadId: "club-scores", parentId: nil, role: .assistant, provenance: .agent,
+                            text: "Step 3 passed. Every milestone on the Roadmap is green."),
+            ]
+            failedReplies.insert("demo-failed")
+            finishedReplies.insert("demo-finished")
+            capPaused["club-scores"] = PausedRun(path: "/specs/build-all", extra: [:])
+            liveStopped["club-scores"] = "demo-job"
+        }
         if LaunchOptions.screen == "workspace-continued" {
             chatLists["club-scores"] = [
                 ChatThread(id: "club-scores", projectSlug: "club-scores", title: "First chat", continuedIn: "c2"),

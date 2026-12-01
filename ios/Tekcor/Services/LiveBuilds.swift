@@ -9,13 +9,25 @@ final class LiveBuilds {
     private var activities: [String: Activity<BuildActivityAttributes>] = [:]   // job id -> card
 
     var allowed: Bool { ActivityAuthorizationInfo().areActivitiesEnabled }
+    /// iOS ended or the owner swiped away the card while the build still runs (job, slug).
+    var onEndedEarly: ((String, String) -> Void)?
 
     func start(job: String, slug: String, project: String) {
         guard allowed, activities[job] == nil else { return }
         let state = BuildActivityAttributes.ContentState(phase: "Building", line: "Starting…", startedAt: Date(), finished: false)
         do {
-            activities[job] = try Activity.request(attributes: BuildActivityAttributes(projectName: project, slug: slug),
-                                                   content: .init(state: state, staleDate: Date().addingTimeInterval(30 * 60)))
+            let a = try Activity.request(attributes: BuildActivityAttributes(projectName: project, slug: slug),
+                                         content: .init(state: state, staleDate: Date().addingTimeInterval(30 * 60)))
+            activities[job] = a
+            // The build never stops because the banner did: tekcor only says so, with Stop build / Keep going.
+            Task { [weak self] in
+                for await st in a.activityStateUpdates where st == .ended || st == .dismissed {
+                    guard let self, self.activities[job] != nil else { return }
+                    self.activities[job] = nil
+                    self.onEndedEarly?(job, slug)
+                    return
+                }
+            }
         } catch {
             // Live Activities switched off for tekcor in Settings: the chat still shows everything.
         }

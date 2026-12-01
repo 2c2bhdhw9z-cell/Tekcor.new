@@ -125,6 +125,7 @@ describe('guided build (step 5)', () => {
     const all = await t.waitFor((await t.call('POST', '/specs/build-all', { slug: 'demo', milestoneId: id, limitUsd: 5, autoRun: true, ...money })).body.jobId)
     expect(all.status).toBe('passed')
     expect(all.milestoneDone).toBe(true)
+    expect(all.roadmapFinished).toBe(true) // the only card is green: the chat shows Roadmap finished
     const m = readData(t.dataBare, 'projects/demo/roadmap.json').milestones[0]
     expect(m.status).toBe('done')
     expect(m.done_by).toBe('system')

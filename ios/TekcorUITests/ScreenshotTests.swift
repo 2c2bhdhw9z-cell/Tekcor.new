@@ -50,6 +50,8 @@ final class ScreenshotTests: XCTestCase {
         ("44-context-window", ["-screen", "workspace-context-detail"]),
         ("45-plan-mode", ["-screen", "workspace-plan"]),
         ("46-steering", ["-screen", "workspace-steer"]),
+        ("47-run-alerts", ["-screen", "workspace-run-alerts"]),
+        ("48-home-certificate", ["-screen", "home-cert-expiring"]),
     ]
 
     override func setUp() { continueAfterFailure = true }

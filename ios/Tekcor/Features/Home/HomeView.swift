@@ -29,6 +29,8 @@ struct HomeView: View {
                     .buttonStyle(.plain)
                     .padding(.top, 10).padding(.leading, 13).padding(.trailing, 24)
                 }
+                CertificateBanner()
+                    .padding(.top, 10).padding(.horizontal, 4)
                 let list = model.projects.visible.filter(\.pinned) + model.projects.visible.filter { !$0.pinned }
                 if list.isEmpty {
                     Text("Tap New and describe an app. tekcor plans it, builds it and keeps it on your GitHub.")
@@ -39,7 +41,7 @@ struct HomeView: View {
                     VStack(alignment: .leading, spacing: 22) {
                         ForEach(list) { projectBlock($0, t) }
                     }
-                    .padding(.top, 84)
+                    .padding(.top, 28)
                 }
             }
             .padding(.horizontal, 18)
@@ -382,6 +384,30 @@ struct ImportSheet: View {
         case .github:
             let u = githubURL.lowercased()
             return u.hasPrefix("https://github.com/") && u.split(separator: "/").count >= 4
+        }
+    }
+}
+
+/// The signing certificate ends soon (read from tekcor's own profile): an inline note 30, 7 and 1 day ahead.
+/// Dismissing hides it until the next step.
+struct CertificateBanner: View {
+    @State private var days: Int? = LaunchOptions.screen == "home-cert-expiring" ? 6 : SigningProfile.load()?.daysLeft()
+    @AppStorage("certWarnDismissedStep") private var dismissedStep = 0
+
+    var body: some View {
+        if let days, let text = CertificateWarning.message(daysLeft: days), dismissedStep != CertificateWarning.step(daysLeft: days) {
+            HStack(alignment: .top, spacing: 10) {
+                Image(systemName: "checkmark.seal.fill").foregroundStyle(.orange)
+                Text(text).tkFont(13).fixedSize(horizontal: false, vertical: true)
+                Spacer(minLength: 4)
+                Button { dismissedStep = CertificateWarning.step(daysLeft: days) } label: {
+                    Image(systemName: "xmark").font(.caption2.weight(.bold)).foregroundStyle(.secondary)
+                }
+                .frame(minWidth: 32, minHeight: 32).accessibilityLabel("Hide")
+            }
+            .padding(.horizontal, 14).padding(.vertical, 10)
+            .background(Color.orange.opacity(0.1), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+            .accessibilityIdentifier("certificateBanner")
         }
     }
 }

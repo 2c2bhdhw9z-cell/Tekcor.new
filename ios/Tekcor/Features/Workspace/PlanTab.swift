@@ -40,6 +40,13 @@ struct PlanTab: View {
                 }
                 .buttonStyle(.plain)
             }
+            Section {
+                RunModePicker()
+            } footer: {
+                Text(model.settings.runMode == .askFirst
+                     ? "Ask First: tekcor asks before changing Rules or plans, deleting files or adding add-ons."
+                     : "Auto-Run: tekcor works through on its own. Deleting data and paying still always ask.")
+            }
             if let m {
                 Section {
                     VStack(alignment: .leading, spacing: 6) {

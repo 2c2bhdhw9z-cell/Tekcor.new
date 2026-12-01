@@ -98,6 +98,7 @@ extension AppModel {
             try await ensureOpen(slug)
             let r = try await buildComputer.call("POST", path, try aiBody(slug, extra))
             if let job = r["jobId"] as? String { buildComputer.runningJob[slug] = job }
+            lastJobs[slug] = PausedRun(path: path, extra: extra)
             return true
         } catch { show(error); return false }
     }

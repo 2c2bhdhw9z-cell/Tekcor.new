@@ -131,7 +131,9 @@ export interface AppDeps {
   readCanvasFile?: (owner: string, repo: string, assetRef: string) => Promise<Buffer | undefined>
 }
 
-interface RunningJob { id: string; slug: string; kind: string; status: string; contextTokens?: number; inbox?: string[]; threadId?: string; text?: string; commitSha?: string; costUsd?: number; error?: string; stop?: boolean }
+/** What a job is waiting on (the phone's background check-in reads it to post "needs you"). */
+interface Waiting { requestId: string; actionHash: string; expiresAt: number; action: string; deletesData: boolean }
+interface RunningJob { id: string; slug: string; kind: string; status: string; waiting?: Waiting; contextTokens?: number; inbox?: string[]; threadId?: string; text?: string; commitSha?: string; costUsd?: number; error?: string; stop?: boolean }
 
 interface AiRequest {
   slug: string; capUsd: number; spentUsd?: number; timeZone?: string; askFirst?: boolean
@@ -458,7 +460,10 @@ export function createApp(d: AppDeps): Handlers & { jobs: Map<string, RunningJob
     const tz = b?.timeZone ?? 'America/New_York'
     const approve: QuickBuildInput['approve'] = (call) => new Promise<boolean>((resolve) => {
       const requestId = randomUUID()
-      const req = { requestId, expiresAt: now() + 30 * 60_000, actionHash: actionHash(call), deletesData: /delete|remove|drop/i.test(call.name) || (call.name === 'write_migration' && isDestructive(String(call.input.sql))), resolve }
+      const deletesData = /delete|remove|drop/i.test(call.name) || (call.name === 'write_migration' && isDestructive(String(call.input.sql)))
+      const req = { requestId, expiresAt: now() + 30 * 60_000, actionHash: actionHash(call), deletesData,
+        resolve: (ok: boolean) => { if (job.waiting?.requestId === requestId) job.waiting = undefined; resolve(ok) } }
+      job.waiting = { requestId, actionHash: req.actionHash, expiresAt: req.expiresAt, action: String(call.name).replace(/_/g, ' '), deletesData }
       approvals.set(requestId, req)
       emit({ type: 'needs_answer', requestId, actionHash: req.actionHash, expiresAt: req.expiresAt, action: call })
     })
@@ -1186,7 +1191,10 @@ export function createApp(d: AppDeps): Handlers & { jobs: Map<string, RunningJob
           }
           const text = r.status === 'paused_cap' && p === '/specs/build-all' ? `Paused at the $${limit} limit for this Build All. Raise it to carry on.` : r.text
           await recordMessage(threadId, { role: 'assistant', provenance: 'agent', text, commitSha: r.commitShas[r.commitShas.length - 1] })
-          return { status: r.status, text, costUsd: r.costUsd, milestoneId: ms.id, milestoneDone: canMarkDone(merged, passed), remaining: r.remaining, threadId }
+          // The chat that turned the last card green shows "Roadmap finished" with More Ideas.
+          const all = canMarkDone(merged, passed) ? (await roadmapOf(b.slug)).milestones : []
+          const roadmapFinished = all.length > 0 && all.every((x) => x.status === 'done')
+          return { status: r.status, text, costUsd: r.costUsd, milestoneId: ms.id, milestoneDone: canMarkDone(merged, passed), roadmapFinished, remaining: r.remaining, threadId }
         })
         return { status: 202, body: { jobId: id } }
       }

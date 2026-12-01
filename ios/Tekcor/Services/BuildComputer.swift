@@ -18,6 +18,9 @@ struct WorkerEvent: Identifiable, Equatable {
     var contextTokens: Int?
     /// A Plan Mode reply (it gets Implement).
     var plan = false
+    /// The job's own result status (paused_cap, passed…).
+    var status: String?
+    var roadmapFinished = false
 }
 
 /// The phone's side of the build computer (build step 2): creates, wakes and talks to it.
@@ -37,6 +40,7 @@ final class BuildComputer {
         didSet {
             for (slug, job) in runningJob where oldValue[slug] != job {
                 live.start(job: job, slug: slug, project: projectName?(slug) ?? slug)
+                Notifier.shared.askOnce()
             }
         }
     }
@@ -397,6 +401,10 @@ final class BuildComputer {
             ev.text = "Wants to \((a["name"] as? String ?? "").replacingOccurrences(of: "_", with: " ")) \(input["path"] as? String ?? input["command"] as? String ?? "")"
             ev.requestId = obj["requestId"] as? String
             ev.actionHash = obj["actionHash"] as? String
+            if let r = ev.requestId, let h = ev.actionHash {
+                let name = (a["name"] as? String ?? "make a change").replacingOccurrences(of: "_", with: " ")
+                app.askIfAway(slug: slug, requestId: r, actionHash: h, action: name, deletesData: Self.deletesData(a))
+            }
         case "done":
             runningJob[slug] = nil
             ev.text = (obj["message"] as? String) ?? (obj["text"] as? String ?? "Done.")
@@ -406,7 +414,10 @@ final class BuildComputer {
             ev.replyId = obj["replyId"] as? String
             ev.contextTokens = obj["contextTokens"] as? Int
             ev.plan = obj["plan"] as? Bool ?? false
+            ev.status = obj["status"] as? String
+            ev.roadmapFinished = obj["roadmapFinished"] as? Bool ?? false
             app.finishChat(slug: slug, event: ev)
+            app.notifyIfAway(slug: slug, job: jobId, done: true, text: ev.text)
         case "step":
             let n = obj["n"] as? Int
             let task = obj["task"] as? String ?? "a step"
@@ -416,6 +427,7 @@ final class BuildComputer {
             runningJob[slug] = nil
             ev.text = obj["message"] as? String ?? "That didn't work."
             app.finishChat(slug: slug, event: ev)
+            app.notifyIfAway(slug: slug, job: jobId, done: false, text: ev.text)
         case "context":
             if let n = obj["tokens"] as? Int { app.recordContext((obj["threadId"] as? String) ?? app.chatKey(slug), slug: slug, tokens: n) }
             return
@@ -433,6 +445,14 @@ final class BuildComputer {
         default: live.update(job: jobId, line: ev.text, needsYou: type == "needs_answer")
         }
         events[slug, default: []].append(ev)
+    }
+
+    /// The build computer's own rule for "deleting data can only be approved inside the app".
+    static func deletesData(_ action: [String: Any]) -> Bool {
+        let name = action["name"] as? String ?? ""
+        let sql = (action["input"] as? [String: Any])?["sql"] as? String ?? ""
+        return name.range(of: "delete|remove|drop", options: [.regularExpression, .caseInsensitive]) != nil
+            || (name == "write_migration" && sql.range(of: "\\b(drop|truncate|delete)\\b", options: [.regularExpression, .caseInsensitive]) != nil)
     }
 
     func answer(_ ev: WorkerEvent, approve: Bool) async {

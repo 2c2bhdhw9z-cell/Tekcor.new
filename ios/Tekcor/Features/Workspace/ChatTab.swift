@@ -13,6 +13,7 @@ struct ChatTab: View {
     @State private var goBackTo: ChatMessage?
     /// Edit: the message being rewritten (sent in its place).
     @State private var editing: ChatMessage?
+    @State private var raisingCap = false
     @State private var warnDismissed: Set<String> = []
     @State private var scroll = ScrollPosition(edge: .bottom)
     @State private var nearBottom = true
@@ -127,6 +128,23 @@ struct ChatTab: View {
                 .padding(.horizontal, 12).padding(.bottom, 6)
                 .accessibilityIdentifier("contextWarning")
             }
+            if model.liveStopped[project.slug] != nil {
+                LiveStoppedBar(slug: project.slug)
+                    .padding(.horizontal, 12).padding(.bottom, 6)
+            }
+            if model.capPaused[project.slug] != nil {
+                HStack(spacing: 8) {
+                    Image(systemName: "fuelpump.fill").foregroundStyle(.orange)
+                    Text("Paused: monthly cap reached").font(.caption.weight(.semibold))
+                    Spacer(minLength: 4)
+                    Button("Raise cap and carry on") { raisingCap = true }
+                        .font(.caption.weight(.semibold)).foregroundStyle(appearance.accentText).frame(minHeight: 32)
+                        .accessibilityIdentifier("raiseCap")
+                }
+                .padding(.horizontal, 14).padding(.vertical, 2)
+                .background(Color.primary.opacity(0.05), in: Capsule())
+                .padding(.horizontal, 12).padding(.bottom, 6)
+            }
             ForEach(model.queuedChats[project.slug] ?? []) { q in
                 HStack(spacing: 6) {
                     Image(systemName: "clock").font(.caption.weight(.bold))
@@ -172,6 +190,7 @@ struct ChatTab: View {
             }
             .padding(.horizontal, 12).padding(.bottom, 8)
         }
+        .sheet(isPresented: $raisingCap) { RaiseCapSheet(slug: project.slug).presentationDetents([.medium]) }
         .confirmationDialog("tekcor is still working", isPresented: $choosingSend, titleVisibility: .visible) {
             Button("Steer: tell it now") { send { text, _, _ in await model.steer(project.slug, text: text) } }
             Button("Queue: send when it's done") { send { text, photos, files in model.queueChat(project.slug, text: text, images: photos, files: files) } }
@@ -343,6 +362,24 @@ struct MessageRow: View {
                                 .tkFont(14, weight: .semibold).foregroundStyle(appearance.accentText)
                                 .frame(minHeight: 36)
                                 .accessibilityIdentifier("retryReply")
+                        }
+                        if model.failedReplies.contains(message.id),
+                           (model.threads[model.chatKey(slug)] ?? []).contains(where: { $0.commitSha != nil }) {
+                            Button { Task { await model.goBackToLastWorking(slug) } } label: {
+                                Label("Go back to last working", systemImage: "clock.arrow.circlepath")
+                            }
+                            .tkFont(14, weight: .semibold).foregroundStyle(appearance.accentText)
+                            .frame(minHeight: 36)
+                        }
+                        if model.finishedReplies.contains(message.id) {
+                            VStack(alignment: .leading, spacing: 8) {
+                                Label("Roadmap finished", systemImage: "flag.checkered").tkFont(15, weight: .semibold).foregroundStyle(t.text)
+                                Button { Task { await model.moreIdeas(slug) } } label: { Text("More Ideas").padding(.horizontal, 18) }
+                                    .buttonStyle(AccentPillStyle(height: 38))
+                                    .fixedSize()
+                                    .accessibilityIdentifier("moreIdeas")
+                            }
+                            .padding(.top, 2)
                         }
                     }
                     .contextMenu { menu }
