@@ -226,19 +226,14 @@ struct ProjectBadge: View {
     var size: CGFloat = 42
     @Environment(Appearance.self) private var appearance
 
-    /// Each project gets its own steady colour, picked from its name.
-    private var tint: Color {
-        let colors: [Color] = [.pink, .orange, .yellow, .green, .teal, .blue, .indigo, .purple]
-        let n = name.unicodeScalars.reduce(0) { ($0 &* 31 &+ Int($1.value)) & 0xFFFF }
-        return colors[n % colors.count]
-    }
-
+    /// A plain initial: primary text on a neutral fill with a hairline, no colours.
     var body: some View {
         Text(String(name.prefix(1)).uppercased())
-            .font(.system(size: size * 0.42, weight: .bold, design: .rounded))
-            .foregroundStyle(.white)
+            .font(.system(size: size * 0.42, weight: .semibold, design: .rounded))
+            .foregroundStyle(.primary)
             .frame(width: size, height: size)
-            .background(tint.gradient, in: RoundedRectangle(cornerRadius: size * 0.26, style: .continuous))
+            .background(Circle().fill(Color.primary.opacity(0.07)))
+            .overlay(Circle().strokeBorder(Color.primary.opacity(0.1)))
     }
 }
 

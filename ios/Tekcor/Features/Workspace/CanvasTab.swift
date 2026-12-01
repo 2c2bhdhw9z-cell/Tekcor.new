@@ -48,7 +48,7 @@ struct CanvasTab: View {
                         if canvas.items.count > 6 { searchField }
                         LazyVGrid(columns: columns, spacing: 14) {
                             ForEach(items) { item in
-                                CanvasCard(item: item)
+                                CanvasCard(slug: project.slug, item: item)
                                     .onTapGesture { open = item }
                                     .contextMenu { itemMenu(item) }
                             }
@@ -183,43 +183,74 @@ struct CanvasTab: View {
 }
 
 struct CanvasCard: View {
+    let slug: String
     let item: CanvasItem
+    @Environment(AppModel.self) private var model
     @Environment(Appearance.self) private var appearance
+    @State private var thumb: UIImage?
 
-    private var tint: Color {
-        switch item.kind {
-        case .picture, .video: return .purple
-        case .pdf: return .red
-        case .link: return .blue
-        case .note, .projectNotes: return .orange
-        case .ipa, .apk, .zip: return .teal
-        case .file: return .gray
-        }
-    }
+    /// Pictures, PDFs and videos show the file itself; everything else a small plain type label.
+    private var previewable: Bool { item.assetRef != nil && [.picture, .pdf, .video].contains(item.kind) }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            HStack {
-                IconTile(systemName: item.kind.symbol, size: 34, tint: tint)
-                Spacer()
+        VStack(alignment: .leading, spacing: 8) {
+            if previewable {
+                ZStack {
+                    RoundedRectangle(cornerRadius: 12, style: .continuous).fill(Color.primary.opacity(0.05))
+                    if let thumb {
+                        Image(uiImage: thumb).resizable().scaledToFill()
+                            .frame(minWidth: 0, maxWidth: .infinity, minHeight: 0, maxHeight: .infinity).clipped()
+                    } else {
+                        Image(systemName: item.kind.symbol).font(.system(size: 18, weight: .light)).foregroundStyle(.tertiary)
+                    }
+                }
+                .frame(maxWidth: .infinity).frame(height: 78)
+                .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+            }
+            HStack(spacing: 5) {
+                if !previewable { Image(systemName: item.kind.symbol).font(.system(size: 11, weight: .medium)) }
+                Text(typeLabel).font(.caption2.weight(.semibold)).textCase(.uppercase).kerning(0.4)
+                Spacer(minLength: 0)
                 if item.remember {
-                    Image(systemName: "brain").font(.caption.weight(.bold)).foregroundStyle(appearance.accentText)
-                        .padding(6).background(appearance.accentColor.opacity(0.15), in: Circle())
+                    Image(systemName: "brain").font(.caption2.weight(.bold)).foregroundStyle(appearance.accentText)
                         .accessibilityLabel("Remembered")
                 }
             }
+            .foregroundStyle(.secondary)
             Text(item.title).font(.subheadline.weight(.semibold)).lineLimit(2)
-            Text(item.summary ?? item.text ?? item.url ?? sizeText).font(.caption).foregroundStyle(.secondary).lineLimit(3)
+            if !previewable {
+                Text(item.summary ?? item.text ?? item.url ?? sizeText).font(.caption).foregroundStyle(.secondary).lineLimit(3)
+            }
             Spacer(minLength: 0)
             HStack(spacing: 4) {
-                Image(systemName: item.addedBy == .agent ? "sparkles" : "person.fill").font(.caption2)
                 Text(item.addedBy == .agent ? "Added by tekcor" : "Added by you").font(.caption2)
                 if !item.versions.isEmpty { Text("· v\(item.versions.count + 1)").font(.caption2) }
             }
             .foregroundStyle(.tertiary)
         }
         .frame(maxWidth: .infinity, minHeight: 150, alignment: .topLeading)
-        .card(padding: 14, radius: 20)
+        .card(padding: 12, radius: 20)
+        .task(id: item.assetRef) {
+            guard previewable else { return }
+            thumb = await model.canvasThumbnail(slug, item)
+        }
+    }
+
+    private var typeLabel: String {
+        switch item.kind {
+        case .note: return "Note"
+        case .projectNotes: return "Project notes"
+        case .link: return URL(string: item.url ?? "")?.host() ?? "Link"
+        case .pdf: return "PDF"
+        case .picture: return "Picture"
+        case .video: return "Video"
+        case .ipa: return "iOS app"
+        case .apk: return "Android app"
+        case .zip: return "Zip"
+        case .file:
+            let ext = (item.title as NSString).pathExtension
+            return ext.isEmpty ? "File" : ext
+        }
     }
 
     private var sizeText: String {

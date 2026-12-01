@@ -1,3 +1,5 @@
+import QuickLookThumbnailing
+import UIKit
 import Foundation
 import Security
 import TekcorCore
@@ -284,6 +286,21 @@ extension AppModel {
             let asset = try await api.uploadAsset(release: rel, name: "\(UUID().uuidString.prefix(8))-\(safe)", data: data, contentType: "application/octet-stream")
             updateCanvas(slug, "tekcor: canvas file \(name)") { _ = $0.addFile(title: name, assetRef: String(asset.id), size: data.count) }
         } catch { show(error) }
+    }
+
+    /// A small picture of a Canvas file (the picture itself, a PDF's first page, a video frame), cached.
+    func canvasThumbnail(_ slug: String, _ item: CanvasItem) async -> UIImage? {
+        guard let ref = item.assetRef else { return nil }
+        if let hit = CanvasThumbs.cache.object(forKey: ref as NSString) { return hit }
+        let img: UIImage?
+        if demo { img = DemoData.canvasThumbnail(item) }
+        else {
+            guard let url = try? await canvasFileURL(slug, item) else { return nil }
+            let req = QLThumbnailGenerator.Request(fileAt: url, size: CGSize(width: 480, height: 320), scale: 2, representationTypes: .thumbnail)
+            img = try? await QLThumbnailGenerator.shared.generateBestRepresentation(for: req).uiImage
+        }
+        if let img { CanvasThumbs.cache.setObject(img, forKey: ref as NSString) }
+        return img
     }
 
     /// A Canvas file's bytes from the project's "canvas" release, saved to a temporary file to show or open.
@@ -616,3 +633,5 @@ extension AppModel {
         }
     }
 }
+
+enum CanvasThumbs { static let cache = NSCache<NSString, UIImage>() }

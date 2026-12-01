@@ -64,3 +64,7 @@ About 60% genuinely solid (unchanged by this pass's later fixes, which were smal
 
 ## Chat: + › Files
 - Only pictures could be picked (PNGs on Brett's phone); everything else was greyed out. **Fixed df4b0dd**: every file type, several at once (folders as .zip). Pictures still go as photos the AI can see; other files (txt, zip, ipa…) go to the build computer as they are, up to 10 files and 40 MB a message, saved in the project's `.tekcor/files` folder, which git never commits, and the AI is told where they are. Tests added.
+
+## Canvas cards and the workspace top bar
+- Coloured rounded-square icon tiles on every Canvas card (pink, orange, blue, red…) and a coloured letter tile for the project. **Fixed (this commit)**: pictures, PDFs and videos show the file itself (a real thumbnail, fetched once and cached); everything else has a small plain type label (Note, PDF, a link's site, the file extension) in secondary text. The project tile is a plain initial on a neutral circle (also on Home).
+- Sweep: every other coloured tile in the app (keys screens, sign-in) is now drawn plain; tiles in your accent stay.

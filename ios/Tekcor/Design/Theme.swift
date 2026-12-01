@@ -177,7 +177,8 @@ struct CardModifier: ViewModifier {
     }
 }
 
-/// A rounded-square tile holding an SF Symbol, filled with the accent gradient (or a tint).
+/// A rounded-square tile holding an SF Symbol: the accent gradient by default; any other "tint"
+/// is drawn plain (a neutral fill and a monochrome glyph), so there are no rainbow tiles.
 struct IconTile: View {
     var systemName: String
     var size: CGFloat = 40
@@ -186,11 +187,11 @@ struct IconTile: View {
 
     var body: some View {
         Image(systemName: systemName)
-            .font(.system(size: size * 0.46, weight: .semibold))
-            .foregroundStyle(tint == nil ? appearance.onAccent : .white)
+            .font(.system(size: size * 0.46, weight: tint == nil ? .semibold : .regular))
+            .foregroundStyle(tint == nil ? AnyShapeStyle(appearance.onAccent) : AnyShapeStyle(.primary))
             .frame(width: size, height: size)
             .background(RoundedRectangle(cornerRadius: size * 0.28, style: .continuous)
-                .fill(tint.map { AnyShapeStyle($0.gradient) } ?? AnyShapeStyle(appearance.accentGradient)))
+                .fill(tint == nil ? AnyShapeStyle(appearance.accentGradient) : AnyShapeStyle(Color.primary.opacity(0.07))))
     }
 }
 
