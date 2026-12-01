@@ -123,5 +123,5 @@ About 60% genuinely solid (unchanged by this pass's later fixes, which were smal
 - Now: the delete is saved on the phone until it succeeds (runs at next launch if needed), a tombstone goes to tekcor-data/deleted.json first, then the folders and index line; the phone's reads and the build computer's saves both leave tombstoned projects/chats out; failures show an error and retry.
 - Tests: DeleteSticksTests (delete → refresh → stale write → relaunch; pending delete survives relaunch; failure kept and reported), worker data.test "a stale copy never brings back…".
 
-## Large titles that collapse (Fixed PENDING)
+## Large titles that collapse (Fixed 81c39e3)
 - Home ("Hello, Brett"), Integrations, Settings and Skills use the standard iOS large title: it shrinks into a small centred title in the blurred top bar on scroll (soft scroll-edge effect). Home's fuel / bring in / settings buttons moved into that bar. The bottom bar stays visible; every list scrolls its last row fully above it (140 pt bottom content margin). The earlier hide-on-scroll change was reverted (a6b8303).
