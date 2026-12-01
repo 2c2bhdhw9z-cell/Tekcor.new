@@ -156,7 +156,7 @@ About 60% genuinely solid (unchanged by this pass's later fixes, which were smal
 - Add from the clipboard was already built (Canvas › + › Paste: pictures, links or text).
 - Tests: worker canvas-summary.test.ts, publish.test.ts (unpublish); screen 51-skill-from-chat.
 
-## Delete all my data (Fixed PENDING)
+## Delete all my data (Fixed f59ffce)
 - Settings › Delete all my data lists exactly what goes (tekcor-data, each project repo, the github.io site only if tekcor made it, the tekcor-apps database, tekcor's locked keys and computers on E2B, then this iPhone), needs DELETE typed, and reports anything left with why and a link. Only tekcor's own things: other repos, sites and keys are never touched.
 - APIs (checked live): GitHub DELETE /repos/{owner}/{repo} (needs admin on the repo; a 403 is reported, not hidden), Supabase DELETE /v1/projects/{ref}, E2B DELETE /secrets/{name} and DELETE /sandboxes/{id}.
 - Tests: Core WipeTests; screen 52-delete-all.
