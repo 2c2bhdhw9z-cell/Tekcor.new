@@ -84,6 +84,7 @@ extension AppModel {
                                    "askFirst": settings.runMode == .askFirst, "phoneTools": PhoneGroup.on.map(\.rawValue)]
         addBuilder(slug, to: &body)
         if let c = modelPayload(settings.cheapModel) { body["cheap"] = c }
+        addModelChoices(slug, to: &body)
         for (k, v) in extra { body[k] = v }
         return body
     }
@@ -122,8 +123,9 @@ extension AppModel {
         guard !demo, let cap = settings.monthlyCapUsd, await buildComputer.ensureReady(self) else { return }
         do {
             try await ensureOpen(slug)
-            _ = try await buildComputer.call("POST", "/milestones/redraw", ["slug": slug, "id": m.id, "capUsd": cap,
-                                                                           "spentUsd": spentThisMonth, "timeZone": settings.timeZone])
+            var body: [String: Any] = ["slug": slug, "id": m.id, "capUsd": cap, "spentUsd": spentThisMonth, "timeZone": settings.timeZone]
+            if let pic = pictureChoice { body["pictureModel"] = pic }
+            _ = try await buildComputer.call("POST", "/milestones/redraw", body)
             await loadRoadmap(slug)
         } catch { show(error) }
     }

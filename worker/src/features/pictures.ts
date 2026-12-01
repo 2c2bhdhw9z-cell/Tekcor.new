@@ -2,7 +2,9 @@ import type { Milestone } from './roadmap.js'
 import type { Budget } from '../ai/spending.js'
 
 /** Draws one card picture. usd is the real price when the service reports usage. */
-export type DrawPicture = (prompt: string) => Promise<{ bytes: Buffer; ext: 'png' | 'jpg' | 'webp'; usd: number; approximate: boolean; model: string }>
+/** `pick` is the owner's picture model (Settings › Picture model) and its per-million prices, when chosen. */
+export type PicturePick = { id: string; price?: { input: number; output: number } }
+export type DrawPicture = (prompt: string, pick?: PicturePick) => Promise<{ bytes: Buffer; ext: 'png' | 'jpg' | 'webp'; usd: number; approximate: boolean; model: string }>
 
 /** One fixed picture model and quality (plan: card pictures); each picture reserves this much against the cap first. */
 export const PICTURE_MODEL = 'gpt-image-2'
@@ -34,11 +36,12 @@ export function sniffExt(b: Buffer): 'png' | 'jpg' | 'webp' | null {
 
 /** OneProvider's OpenAI-style Images API; the key is added by the build computer's egress proxy. */
 export function oneProviderDrawer(fetchImpl: typeof fetch = fetch): DrawPicture {
-  return async (prompt) => {
+  return async (prompt, pick) => {
+    const model = pick?.id || PICTURE_MODEL
     const r = await fetchImpl('https://api.oneprovider.dev/v1/images/generations', {
       method: 'POST',
       headers: { authorization: 'Bearer injected-by-e2b-egress-proxy', 'content-type': 'application/json' },
-      body: JSON.stringify({ model: PICTURE_MODEL, prompt, size: '1024x1536', quality: 'low', response_format: 'b64_json', n: 1 }),
+      body: JSON.stringify({ model, prompt, size: '1024x1536', quality: 'low', response_format: 'b64_json', n: 1 }),
     })
     const j: any = await r.json().catch(() => ({}))
     if (!r.ok) throw new Error(`The picture service said ${r.status}: ${String(j?.error?.message ?? j?.error ?? '').slice(0, 200)}`)
@@ -52,14 +55,15 @@ export function oneProviderDrawer(fetchImpl: typeof fetch = fetch): DrawPicture 
     const ext = bytes ? sniffExt(bytes) : null
     if (!bytes || !ext) throw new Error('The picture service sent no picture.')
     const u = j?.usage
-    const usd = u ? (Number(u.input_tokens) || 0) * 8 / 1e6 + (Number(u.output_tokens) || 0) * 30 / 1e6 : PICTURE_MAX_USD / 2
-    return { bytes, ext, usd: Math.min(usd, PICTURE_MAX_USD), approximate: !u, model: PICTURE_MODEL }
+    const price = pick?.price ?? { input: 8, output: 30 }
+    const usd = u ? (Number(u.input_tokens) || 0) * price.input / 1e6 + (Number(u.output_tokens) || 0) * price.output / 1e6 : PICTURE_MAX_USD / 2
+    return { bytes, ext, usd: Math.min(usd, PICTURE_MAX_USD), approximate: !u, model }
   }
 }
 
 /** Draws pictures for the given cards inside the cap. Returns what was drawn; stops at the cap. */
 export async function drawPictures(o: {
-  slug: string; cards: Milestone[]; budget: Budget; draw: DrawPicture
+  slug: string; cards: Milestone[]; budget: Budget; draw: DrawPicture; pick?: PicturePick
   save: (id: string, file: string, b64: string) => Promise<void>
   onLedger: (e: { model: string; usd: number; usage: unknown; approximate: boolean }) => Promise<void> | void
   onText?: (t: string) => void
@@ -69,7 +73,7 @@ export async function drawPictures(o: {
   for (const m of o.cards) {
     if (!o.budget.reserve(PICTURE_MAX_USD)) return { drawn, failed, capped: true }
     try {
-      const pic = await o.draw(picturePrompt(m))
+      const pic = await o.draw(picturePrompt(m), o.pick)
       o.budget.settle(PICTURE_MAX_USD, pic.usd)
       await o.onLedger({ model: pic.model, usd: pic.usd, usage: { pictures: 1 }, approximate: pic.approximate })
       const file = `projects/${o.slug}/pictures/${m.id}-${Date.now()}.${pic.ext}`

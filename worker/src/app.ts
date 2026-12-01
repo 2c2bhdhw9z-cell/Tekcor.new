@@ -29,6 +29,7 @@ import { estimateTokens } from './ai/compaction.js'
 import { setLinks, pending, writeNotes, WATCH_DIR, type WatchLink, type PageChange, type Notes } from './features/intelligence.js'
 import { newMilestone } from './features/roadmap.js'
 import { parseHelpers, readHelpers, helpersFor, runHelpers, helperLine, type HelperRun } from './features/helpers.js'
+import { withBackup } from './ai/backup.js'
 import { drawPictures, needsPicture, PICTURE_ESTIMATE_USD, type DrawPicture } from './features/pictures.js'
 
 const SLUG = /^[a-z0-9][a-z0-9-]{0,60}$/
@@ -141,6 +142,12 @@ interface AiRequest {
   planOnly?: boolean
   /** effort: OpenAI `reasoning_effort` or Claude `output_config.effort`; the phone only sends a level the model takes. */
   model?: { id: string; price?: Price; context?: number; effort?: string }; cheap?: { id: string; price?: Price; context?: number }
+  /** The planning model (plans, roadmaps, Guided documents); the builder when not set. */
+  planner?: { id: string; price?: Price; context?: number; connection?: Connection }
+  /** The backup AI connection and its model, used when the main one has a service problem. */
+  backup?: { connection: Connection; model: { id: string; price?: Price; context?: number } }
+  /** The picture model for card pictures (gpt-image-2 when not set). */
+  pictureModel?: { id: string; price?: { input: number; output: number } }
   connection?: Connection; threadId?: string; messageId?: string; parentId?: string; skill?: string
   /** Which On this iPhone groups the owner switched on (calendar, reminders, photos). */
   phoneTools?: string[]
@@ -426,10 +433,14 @@ export function createApp(d: AppDeps): Handlers & { jobs: Map<string, RunningJob
     }
   }
 
-  function models(b: AiRequest) {
+  function models(b: AiRequest, role: 'build' | 'plan' = 'build', onSwitch?: (why: string) => void) {
     const conn: Connection = b.connection ?? ONEPROVIDER_ANTHROPIC
     // No price from the phone: reserve as if it were the dearest text model, so the cap holds.
-    const model = makeModel(conn, b.model?.id ?? 'claude-sonnet-5', b.model?.price ?? UNKNOWN_PRICE, b.model?.context, effortFor(conn, b.model?.effort))
+    const main = role === 'plan' && b.planner
+      ? makeModel(b.planner.connection ?? conn, b.planner.id, b.planner.price ?? UNKNOWN_PRICE, b.planner.context)
+      : makeModel(conn, b.model?.id ?? 'claude-sonnet-5', b.model?.price ?? UNKNOWN_PRICE, b.model?.context, effortFor(conn, b.model?.effort))
+    const backup = b.backup ? makeModel(b.backup.connection, b.backup.model.id, b.backup.model.price ?? UNKNOWN_PRICE, b.backup.model.context) : undefined
+    const model = withBackup(main, backup, onSwitch)
     const cheap = b.cheap ? makeModel(conn, b.cheap.id, b.cheap.price ?? UNKNOWN_PRICE, b.cheap.context) : undefined
     return { model, cheap }
   }
@@ -596,7 +607,7 @@ export function createApp(d: AppDeps): Handlers & { jobs: Map<string, RunningJob
     const rules = await fs.readFile(path.join(dir, '.tekcor', 'rules.md'), 'utf8').catch(() => '')
     const ctx = await turnContext(b.slug, b.message, b, c.emit)
     for (const n of ctx.notices) c.emit({ type: 'progress', event: { type: 'text', text: n } })
-    const { model, cheap } = models(b)
+    const { model, cheap } = models(b, 'build', (w) => c.emit({ type: 'progress', event: { type: 'text', text: `The main AI connection had a problem, so tekcor switched to your backup. (${w})` } }))
     const before = await git(dir, ['rev-parse', 'HEAD'], opt).catch(() => undefined)
     const r = await quickBuild({
       projectDir: dir, message: b.message, history: cleanHistory(b.history), images: (b as any).images, rules, projectNotes: b.projectNotes ?? '',
@@ -1002,7 +1013,7 @@ export function createApp(d: AppDeps): Handlers & { jobs: Map<string, RunningJob
           const box = new MilestoneToolbox(await roadmapOf(b.slug), now)
           const files = new FileTools(projectDir(b.slug))
           const ctx = await turnContext(b.slug, message, b, c.emit)
-          const { model, cheap } = models(b)
+          const { model, cheap } = models(b, 'plan', (w) => c.emit({ type: 'progress', event: { type: 'text', text: `The main AI connection had a problem, so tekcor switched to your backup. (${w})` } }))
           const rules = await fs.readFile(path.join(projectDir(b.slug), '.tekcor', 'rules.md'), 'utf8').catch(() => '')
           const r = await runTurn({
             system: PLAN_SYSTEM, protectedParts: [rules ? `Owner's Rules:\n${rules}` : '', ...ctx.extraProtected].filter(Boolean),
@@ -1023,7 +1034,7 @@ export function createApp(d: AppDeps): Handlers & { jobs: Map<string, RunningJob
           if (cards.length) {
             c.emit({ type: 'progress', event: { type: 'text', text: `Drawing pictures for ${cards.length} card${cards.length > 1 ? 's' : ''} (about $${(cards.length * PICTURE_ESTIMATE_USD).toFixed(2)})…` } })
             const budget = await budgetFor(b)
-            const pics = await drawPictures({ slug: b.slug, cards, budget, draw: d.drawPicture!, onLedger: c.onLedger,
+            const pics = await drawPictures({ slug: b.slug, cards, budget, draw: d.drawPicture!, pick: b.pictureModel, onLedger: c.onLedger,
               onText: (t) => c.emit({ type: 'progress', event: { type: 'text', text: t } }),
               save: async (id, file, b64) => {
                 await data!.apply({ kind: 'write_bytes', file, b64 })
@@ -1058,7 +1069,7 @@ export function createApp(d: AppDeps): Handlers & { jobs: Map<string, RunningJob
         const brief = ms.mockup_brief || `${ms.title}. ${ms.description}`
         const budget = await budgetFor(b)
         let saved: string | undefined
-        const r = await drawPictures({ slug: b.slug, cards: [{ ...ms, mockup_brief: brief }], budget, draw: d.drawPicture,
+        const r = await drawPictures({ slug: b.slug, cards: [{ ...ms, mockup_brief: brief }], budget, draw: d.drawPicture, pick: b.pictureModel,
           onLedger: async (e) => { await data!.apply({ kind: 'usage', month: monthKey(new Date(now()), b.timeZone ?? 'America/New_York'), entry: { at: isoNow(now()), job: 'redraw', ...e } }) },
           save: async (id, file, b64) => {
             await data!.apply({ kind: 'write_bytes', file, b64 })
@@ -1089,7 +1100,7 @@ export function createApp(d: AppDeps): Handlers & { jobs: Map<string, RunningJob
         const id = startJob(b.slug, guided ? 'spec' : 'quick', b, async (c) => {
           if (guided) {
             await startSpec(projectDir(b.slug), slugForSpec!, b.bugfix ? 'bugfix' : 'feature')
-            const { model, cheap } = models(b)
+            const { model, cheap } = models(b, 'plan', (w) => c.emit({ type: 'progress', event: { type: 'text', text: `The main AI connection had a problem, so tekcor switched to your backup. (${w})` } }))
             const r = await writeSpecPart({ projectDir: projectDir(b.slug), milestone: { ...ms, thread_id: threadId }, slug: slugForSpec!, model, cheap, budget: await budgetFor(b), onEvent: c.onEvent, onLedger: c.onLedger, allowFileProtocol: d.allowFileProtocol })
             if (r.commitSha) { await pushProject(b.slug); await saveRoadmap(b.slug, [{ op: 'commit', id: ms.id, sha: r.commitSha }], 'tekcor: spec commit') }
             await recordMessage(threadId, { role: 'assistant', provenance: 'agent', text: r.text || `I wrote ${r.part}.md. Read it in the Plan tab and approve it, or tell me what to change.` })
@@ -1153,7 +1164,7 @@ export function createApp(d: AppDeps): Handlers & { jobs: Map<string, RunningJob
         const threadId = ms.thread_id ?? b.slug
         if (p === '/specs/write') {
           const id = startJob(b.slug, 'spec', b, async (c) => {
-            const { model, cheap } = models(b)
+            const { model, cheap } = models(b, 'plan', (w) => c.emit({ type: 'progress', event: { type: 'text', text: `The main AI connection had a problem, so tekcor switched to your backup. (${w})` } }))
             const r = await writeSpecPart({ projectDir: dir, milestone: ms, slug: ms.spec_slug!, feedback: b.feedback, model, cheap, budget: await budgetFor(b), onEvent: c.onEvent, onLedger: c.onLedger, allowFileProtocol: d.allowFileProtocol })
             if (r.commitSha) { await pushProject(b.slug); await saveRoadmap(b.slug, [{ op: 'commit', id: ms.id, sha: r.commitSha }], 'tekcor: spec commit') }
             await recordMessage(threadId, { role: 'assistant', provenance: 'agent', text: r.text || `Updated ${r.part}.md.` })
@@ -1165,7 +1176,7 @@ export function createApp(d: AppDeps): Handlers & { jobs: Map<string, RunningJob
         if (p === '/specs/build-all' && !(limit > 0)) return { status: 400, body: { error: 'Set a spending limit for this Build All first.' } }
         const id = startJob(b.slug, p === '/specs/build-all' ? 'build_all' : 'next_step', b, async (c) => {
           const ctx = await turnContext(b.slug, ms.title, b, c.emit)
-          const { model, cheap } = models(b)
+          const { model, cheap } = models(b, 'build', (w) => c.emit({ type: 'progress', event: { type: 'text', text: `The main AI connection had a problem, so tekcor switched to your backup. (${w})` } }))
           const before = await git(dir, ['rev-parse', 'HEAD'], opt)
           const input = {
             projectDir: dir, rules: await fs.readFile(path.join(dir, '.tekcor', 'rules.md'), 'utf8').catch(() => ''), projectNotes: '',
@@ -1281,7 +1292,7 @@ export function createApp(d: AppDeps): Handlers & { jobs: Map<string, RunningJob
       if (method === 'POST' && p === '/skills/draft') {
         if (!SLUG.test(b.slug ?? '') || typeof b.capUsd !== 'number' || b.capUsd <= 0) return { status: 400, body: { error: 'bad request' } }
         const id = startJob(b.slug, 'skill_draft', b, async (c) => {
-          const { model, cheap } = models(b)
+          const { model, cheap } = models(b, 'build', (w) => c.emit({ type: 'progress', event: { type: 'text', text: `The main AI connection had a problem, so tekcor switched to your backup. (${w})` } }))
           const transcript = cleanHistory(b.history).map((x) => `${x.role}: ${(x as any).text}`).join('\n').slice(-40_000)
           const r = await runTurn({ system: DRAFT_SKILL_SYSTEM, protectedParts: [], history: [{ role: 'user', provenance: 'owner', text: transcript || 'Draft a skill.' }], tools: [], model, cheap, budget: await budgetFor(b), execute: async () => '', onEvent: c.onEvent, onLedger: c.onLedger })
           const text = r.text.replace(/^```(?:markdown|md)?\n|\n```$/g, '')

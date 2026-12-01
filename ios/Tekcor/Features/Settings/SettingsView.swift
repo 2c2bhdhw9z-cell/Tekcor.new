@@ -12,6 +12,7 @@ struct SettingsSheet: View {
     @State private var capText = ""
     @State private var confirmSignOut = false
     @State private var showPerms = false
+    @State private var showConnections = LaunchOptions.screen == "settings-connections"
 
     var body: some View {
         let t = TK(scheme: scheme, appearance: appearance)
@@ -68,6 +69,8 @@ struct SettingsSheet: View {
                 }
                 foot("tekcor warns at 80% and stops all AI at 100%. Month runs in \(model.settings.timeZone).")
 
+                E2BCreditCard()
+
                 TKCaps("AI")
                 BuildComputerCard(alwaysShow: true)
                 card {
@@ -79,6 +82,26 @@ struct SettingsSheet: View {
                         Task { await model.updateSettings("tekcor: cheap model") { $0.cheapModel = v } }
                     }
                     divider
+                    menuRow("Planning model", model.settings.planningModel, none: "Same as builder") { v in
+                        Task { await model.updateSettings("tekcor: planning model") { $0.planningModel = v } }
+                    }
+                    divider
+                    menuRow("Picture model", model.settings.pictureModel, none: "gpt-image-2", choices: model.pictureModels) { v in
+                        Task { await model.updateSettings("tekcor: picture model") { $0.pictureModel = v } }
+                    }
+                    divider
+                    NavigationLink { ConnectionsView() } label: {
+                        HStack {
+                            Text("Backup AI").tkFont(15)
+                            Spacer()
+                            Text(model.backupTitle).tkFont(14).foregroundStyle(t.secondary).lineLimit(1)
+                            chevron
+                        }
+                        .frame(minHeight: 36)
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityIdentifier("connectionsRow")
+                    divider
                     HStack {
                         Button("Refresh models") { Task { await model.buildComputer.loadModels(model) } }
                         Spacer()
@@ -89,7 +112,7 @@ struct SettingsSheet: View {
                     .tkFont(15, weight: .medium).foregroundStyle(appearance.accentText)
                     .frame(minHeight: 36)
                 }
-                foot("tekcor starts on a mid-priced model. It pauses itself when you're not building.")
+                foot("tekcor starts on a mid-priced model. Plans and roadmaps use the planning model. It pauses itself when you're not building.")
 
                 SupabaseSection()
 
@@ -130,6 +153,7 @@ struct SettingsSheet: View {
         }
         .scrollIndicators(.hidden)
         .scrollEdgeEffectStyle(.soft, for: .top)
+        .navigationDestination(isPresented: $showConnections) { ConnectionsView() }
         .navigationTitle("Settings")
         .navigationBarTitleDisplayMode(.large)
         .toolbar {
@@ -186,16 +210,17 @@ struct SettingsSheet: View {
         HStack { Text(k); Spacer(); Text(v).foregroundStyle(.secondary).lineLimit(1) }.tkFont(15).frame(minHeight: 32)
     }
 
-    private func menuRow(_ title: String, _ current: String?, set: @escaping (String?) -> Void) -> some View {
+    private func menuRow(_ title: String, _ current: String?, none: String = "Pick for me", choices: [String]? = nil,
+                         set: @escaping (String?) -> Void) -> some View {
         HStack {
             Text(title).tkFont(15)
             Spacer()
             Menu {
-                Button("Pick for me") { set(nil) }
-                ForEach(modelChoices(current), id: \.self) { id in Button(id) { set(id) } }
+                Button(none) { set(nil) }
+                ForEach(withCurrent(choices, current), id: \.self) { id in Button(id) { set(id) } }
             } label: {
                 HStack(spacing: 4) {
-                    Text(current ?? "Pick for me").lineLimit(1)
+                    Text(current ?? none).lineLimit(1)
                     Image(systemName: "chevron.up.chevron.down").tkFont(11, weight: .semibold)
                 }
                 .tkFont(14).foregroundStyle(appearance.accentText)
@@ -220,6 +245,12 @@ struct SettingsSheet: View {
             }
         }
         .frame(minHeight: 32)
+    }
+
+    private func withCurrent(_ choices: [String]?, _ current: String?) -> [String] {
+        guard var ids = choices else { return modelChoices(current) }
+        if let current, !ids.contains(current) { ids.insert(current, at: 0) }
+        return ids
     }
 
     private func modelChoices(_ current: String?) -> [String] {

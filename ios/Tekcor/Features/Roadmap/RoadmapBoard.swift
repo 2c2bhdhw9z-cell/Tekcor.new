@@ -278,6 +278,9 @@ struct RoadmapBoard: View {
                 .foregroundStyle(.white)
                 .padding(14)
                 .background(Color.white.opacity(0.08), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+            Text(model.pictureCostLine)
+                .font(.footnote).foregroundStyle(.white.opacity(0.65))
+                .accessibilityIdentifier("pictureCost")
             Button {
                 let t = planText
                 planText = ""

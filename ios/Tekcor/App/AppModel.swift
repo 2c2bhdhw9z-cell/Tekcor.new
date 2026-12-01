@@ -57,6 +57,17 @@ final class AppModel {
     var lastJobs: [String: PausedRun] = [:]
     /// Chat replies that turned the last card green ("Roadmap finished" + More Ideas).
     var finishedReplies: Set<String> = Set(UserDefaults.standard.stringArray(forKey: "finishedReplies") ?? [])
+    /// Models each extra AI connection listed when its key was checked (connection id -> model ids).
+    var connectionModels: [String: [String]] = UserDefaults.standard.dictionary(forKey: "connectionModels") as? [String: [String]] ?? [:] {
+        didSet { UserDefaults.standard.set(connectionModels, forKey: "connectionModels") }
+    }
+    /// The E2B credit estimate (E2B has no balance API) and the daily OneProvider check.
+    var e2bCredit: E2BCreditLedger = UserDefaults.standard.data(forKey: "e2bCredit").flatMap { try? JSONDecoder().decode(E2BCreditLedger.self, from: $0) }
+        ?? (LaunchOptions.screen == "home-e2b-low" ? { var l = E2BCreditLedger(); l.usedUsd = 86; return l }() : E2BCreditLedger()) {
+        didSet { UserDefaults.standard.set(try? JSONEncoder().encode(e2bCredit), forKey: "e2bCredit") }
+    }
+    var spendGap: String? = LaunchOptions.screen == "home-e2b-low"
+        ? "Your OneProvider balance dropped $6.40 since yesterday but tekcor recorded $2.10. Something else may be using the key." : nil
     /// Things already notified (one notification each).
     var notified: Set<String> = []
     var busy = false

@@ -209,6 +209,19 @@ public struct E2BAPI: Sendable {
         return names
     }
 
+    /// DELETE /secrets/{name}: 204 deleted, 404 already gone. It doesn't revoke the key at its provider.
+    public func deleteSecret(_ name: String) async throws {
+        let r = try await call("DELETE", "/secrets/\(name)")
+        guard r.ok || r.status == 404 else { throw FriendlyError("E2B couldn't remove a locked key.", detail: "HTTP \(r.status)") }
+    }
+
+    /// The computers running right now, with their size and start time (for the credit estimate).
+    public func runningForCredit() async throws -> [E2BCreditLedger.Running] {
+        let r = try await call("GET", "/v2/sandboxes?state=running&limit=100")
+        guard r.ok else { return [] }
+        return E2BCreditLedger.parseRunning(r.body)
+    }
+
     /// Create the secret, or append a new version if it exists (Secret.update).
     public func putSecret(_ name: String, value: String) async throws {
         if try await secretExists(name) {

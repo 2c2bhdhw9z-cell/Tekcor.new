@@ -52,6 +52,8 @@ final class ScreenshotTests: XCTestCase {
         ("46-steering", ["-screen", "workspace-steer"]),
         ("47-run-alerts", ["-screen", "workspace-run-alerts"]),
         ("48-home-certificate", ["-screen", "home-cert-expiring"]),
+        ("49-home-credit-low", ["-screen", "home-e2b-low"]),
+        ("50-backup-ai", ["-screen", "settings-connections"]),
     ]
 
     override func setUp() { continueAfterFailure = true }

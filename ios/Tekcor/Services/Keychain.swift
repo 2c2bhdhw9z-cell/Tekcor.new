@@ -25,11 +25,14 @@ enum Keychain {
         }
     }
 
-    static func set(_ value: String?, for item: Item) {
+    static func set(_ value: String?, for item: Item) { set(value, account: item.rawValue) }
+
+    /// Keys for extra AI connections ("ai.<id>"): the same lock, one entry each.
+    static func set(_ value: String?, account: String) {
         let base: [String: Any] = [
             kSecClass as String: kSecClassGenericPassword,
             kSecAttrService as String: service,
-            kSecAttrAccount as String: item.rawValue,
+            kSecAttrAccount as String: account,
         ]
         SecItemDelete(base as CFDictionary)
         guard let value, !value.isEmpty else { return }
@@ -39,11 +42,13 @@ enum Keychain {
         SecItemAdd(add as CFDictionary, nil)
     }
 
-    static func get(_ item: Item) -> String? {
+    static func get(_ item: Item) -> String? { get(account: item.rawValue) }
+
+    static func get(account: String) -> String? {
         let q: [String: Any] = [
             kSecClass as String: kSecClassGenericPassword,
             kSecAttrService as String: service,
-            kSecAttrAccount as String: item.rawValue,
+            kSecAttrAccount as String: account,
             kSecReturnData as String: true,
             kSecMatchLimit as String: kSecMatchLimitOne,
         ]

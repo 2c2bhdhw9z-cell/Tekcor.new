@@ -23,6 +23,11 @@ extension AppModel {
         s.monthlyCapUsd = 50
         s.builderModel = "claude-sonnet-5"
         s.sourceLimitsConfirmed = true
+        if LaunchOptions.screen == "settings-connections" {
+            s.connections = [AIConnection.make(.openrouter)]
+            s.backupConnection = "openrouter"; s.backupModel = "anthropic/claude-sonnet-5"
+            connectionModels = ["openrouter": ["anthropic/claude-sonnet-5", "openai/gpt-5.5"]]
+        }
         settings = s
         spentThisMonth = 12.40
         buildComputer.models = [

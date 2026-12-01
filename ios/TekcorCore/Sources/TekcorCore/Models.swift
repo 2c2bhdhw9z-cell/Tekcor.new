@@ -41,6 +41,14 @@ public struct Settings: Codable, Equatable, Sendable {
     /// Role routing (rule 13). nil = tekcor picks a mid-priced model from the list.
     public var builderModel: String?
     public var cheapModel: String?
+    /// Plans, roadmaps and Guided documents (nil = the builder). Card pictures (nil = gpt-image-2).
+    public var planningModel: String?
+    public var pictureModel: String?
+    /// Other AI connections (OpenRouter, Anthropic, Custom). Keys are locked away; only names and addresses live here.
+    public var connections: [AIConnection] = []
+    /// The backup connection and its model, used when OneProvider has a problem.
+    public var backupConnection: String?
+    public var backupModel: String?
     public var createdAt: Date = Date()
 
     public init() {}
@@ -48,6 +56,7 @@ public struct Settings: Codable, Equatable, Sendable {
     enum CodingKeys: String, CodingKey {
         case schemaVersion, monthlyCapUsd, timeZone, theme, accentHex, compactionCeiling, buildAllLimitUsd
         case runMode, sourceLimitsConfirmed, builderModel, cheapModel, createdAt
+        case planningModel, pictureModel, connections, backupConnection, backupModel
     }
 
     /// Every field is optional when reading, so an older or newer settings.json never resets the cap.
@@ -66,6 +75,11 @@ public struct Settings: Codable, Equatable, Sendable {
         builderModel = try? c.decodeIfPresent(String.self, forKey: .builderModel)
         cheapModel = try? c.decodeIfPresent(String.self, forKey: .cheapModel)
         createdAt = (try? c.decodeIfPresent(Date.self, forKey: .createdAt)) ?? d.createdAt
+        planningModel = try? c.decodeIfPresent(String.self, forKey: .planningModel)
+        pictureModel = try? c.decodeIfPresent(String.self, forKey: .pictureModel)
+        connections = (try? c.decodeIfPresent([AIConnection].self, forKey: .connections)) ?? []
+        backupConnection = try? c.decodeIfPresent(String.self, forKey: .backupConnection)
+        backupModel = try? c.decodeIfPresent(String.self, forKey: .backupModel)
     }
 }
 

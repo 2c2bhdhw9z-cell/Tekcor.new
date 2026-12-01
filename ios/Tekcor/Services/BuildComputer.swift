@@ -275,9 +275,22 @@ final class BuildComputer {
         set { UserDefaults.standard.set(try? JSONCoding.encoder.encode(newValue), forKey: "bc.integrations") }
     }
 
+    /// Extra AI connections (names and addresses only); each key rides as an E2B Secret for its own host.
+    var aiConnections: [AIConnection] {
+        get { UserDefaults.standard.data(forKey: "bc.aiConnections").flatMap { try? JSONCoding.decoder.decode([AIConnection].self, from: $0) } ?? [] }
+        set { UserDefaults.standard.set(try? JSONCoding.encoder.encode(newValue), forKey: "bc.aiConnections") }
+    }
+
     var network: BuildComputerNetwork {
         let i = integrations
-        return BuildComputerNetwork(integrationHosts: i.liveOpenHosts, integrationSecrets: i.liveSecrets, previewHosts: previewHosts)
+        return BuildComputerNetwork(integrationHosts: i.liveOpenHosts, integrationSecrets: i.liveSecrets + aiConnections.compactMap(\.egress),
+                                    previewHosts: previewHosts)
+    }
+
+    /// Re-sends the internet rules (after an AI connection is added or removed).
+    func applyNetwork() async throws {
+        guard let key = Keychain.get(.e2bKeysProjectKey), let id = sandboxId else { return }
+        try await E2BAPI(apiKey: key).updateNetwork(id, network)
     }
 
     /// New integration hosts take effect on the running build computer straight away.

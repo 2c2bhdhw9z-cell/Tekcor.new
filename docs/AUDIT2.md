@@ -138,3 +138,13 @@ About 60% genuinely solid (unchanged by this pass's later fixes, which were smal
 - Certificate expiry: an inline Home banner 30, 7 and 1 day ahead, read from tekcor's own profile (no Signing section).
 - Point & Change in preview was already built (hand button on the Preview tab, PreviewTab.swift).
 - Tests: worker waiting.test.ts, features.test roadmapFinished; Core AlertsTests; screens 47-run-alerts, 48-home-certificate.
+
+## Batch 2: money and AI connections (Fixed PENDING)
+- Several AI connections: Settings › Backup AI adds OpenRouter, Anthropic or a Custom https service. The key is checked by listing the service's models straight from the phone (GET {base}/models), then kept in the Keychain and as an E2B Secret added only for that host (removed with DELETE /secrets/{name}). Local and numeric addresses are refused.
+- Backup connection: when OneProvider fails with a service problem (5xx, 429, 401/403, network) the turn carries on with the backup model and the chat says so once; a bad request (400) is a real error and doesn't switch (worker src/ai/backup.ts).
+- Planning model: plans, roadmaps and Guided documents use it (planner); builds keep the builder.
+- Picture model: card pictures use the chosen model and its catalog prices (gpt-image-2 when not set); the redraw button too.
+- Picture cost before the Roadmap: the Plan with AI card says what each card picture costs.
+- E2B credit gauge: E2B has no balance API, so Settings shows an estimate (running computers from GET /v2/sandboxes × E2B's per-second CPU and memory prices, at most an hour per look) against the credit you started with; Home warns below $20.
+- Daily spend check: once a day the OneProvider balance drop is compared with tekcor's own record; Home shows a gap over $1 and 10%.
+- Tests: worker backup.test.ts (switching, planner, picture pick); Core ConnectionsTests, PictureCostTests; screens 49-home-credit-low, 50-backup-ai.

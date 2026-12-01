@@ -29,6 +29,15 @@ struct HomeView: View {
                     .buttonStyle(.plain)
                     .padding(.top, 10).padding(.leading, 13).padding(.trailing, 24)
                 }
+                ForEach([model.e2bCredit.warning, model.spendGap].compactMap { $0 }, id: \.self) { w in
+                    Button { settings = true } label: {
+                        Label(w, systemImage: "exclamationmark.circle")
+                            .tkFont(13).foregroundStyle(.orange)
+                            .multilineTextAlignment(.leading).fixedSize(horizontal: false, vertical: true)
+                    }
+                    .buttonStyle(.plain)
+                    .padding(.top, 10).padding(.leading, 13).padding(.trailing, 24)
+                }
                 CertificateBanner()
                     .padding(.top, 10).padding(.horizontal, 4)
                 let list = model.projects.visible.filter(\.pinned) + model.projects.visible.filter { !$0.pinned }
@@ -72,7 +81,11 @@ struct HomeView: View {
             Text("Its chats, roadmap and Canvas are removed from tekcor. The app's own GitHub repository is archived, not deleted, so the code is never lost.")
         }
         .onAppear(perform: openDemoScreen)
-        .task { await model.loadKeyBalance() }
+        .task {
+            await model.loadKeyBalance()
+            await model.dailySpendCheck()
+            await model.refreshE2BCredit()
+        }
         .onChange(of: model.openRequest) { _, slug in
             guard let slug, let p = model.projects.projects.first(where: { $0.slug == slug }) else { return }
             model.openRequest = nil
