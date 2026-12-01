@@ -228,19 +228,17 @@ struct SettingsSheet: View {
     }
 }
 
-/// A Settings-app style row: a small coloured tile with an SF Symbol, then the title.
+/// A row: a plain monochrome SF Symbol, then the title (no coloured tiles; the tint argument is ignored).
 struct SettingsRow: View {
     var title: String
     var icon: String
-    var tint: Color
-    init(_ title: String, _ icon: String, _ tint: Color) { self.title = title; self.icon = icon; self.tint = tint }
+    init(_ title: String, _ icon: String, _ tint: Color = .primary) { self.title = title; self.icon = icon }
 
     var body: some View {
         HStack(spacing: 12) {
-            Image(systemName: icon)
-                .font(.system(size: 14, weight: .semibold)).foregroundStyle(.white)
+            Image(systemName: icon.replacingOccurrences(of: ".fill", with: ""))
+                .font(.system(size: 17, weight: .regular)).foregroundStyle(.secondary)
                 .frame(width: 30, height: 30)
-                .background(tint.gradient, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
             Text(title)
         }
     }

@@ -39,8 +39,8 @@ struct FuelGauge: View {
             .accessibilityLabel(label)
         } else {
             HStack(spacing: 12) {
-                Image(systemName: "fuelpump.fill").font(.system(size: 15, weight: .semibold)).foregroundStyle(.white)
-                    .frame(width: 32, height: 32).background(tint, in: RoundedRectangle(cornerRadius: 9, style: .continuous))
+                Image(systemName: "fuelpump").font(.system(size: 17, weight: .regular)).foregroundStyle(.secondary)
+                    .frame(width: 32, height: 32)
                 VStack(alignment: .leading, spacing: 4) {
                     GeometryReader { geo in
                         ZStack(alignment: .leading) {
