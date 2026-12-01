@@ -126,7 +126,7 @@ About 60% genuinely solid (unchanged by this pass's later fixes, which were smal
 ## Large titles that collapse (Fixed 81c39e3)
 - Home ("Hello, Brett"), Integrations, Settings and Skills use the standard iOS large title: it shrinks into a small centred title in the blurred top bar on scroll (soft scroll-edge effect). Home's fuel / bring in / settings buttons moved into that bar. The bottom bar stays visible; every list scrolls its last row fully above it (140 pt bottom content margin). The earlier hide-on-scroll change was reverted (a6b8303).
 
-## Batch 1: running and alerts (Fixed PENDING)
+## Batch 1: running and alerts (Fixed 8fd375d)
 - Home: the gap between the fuel ring and the first project is back to normal after the title move (list top padding 84 → 28). The fuel gauge is now the first thing on Home.
 - Auto-Run / Ask First: a switch at the top of the Plan tab (saved in settings.json; every job already honoured it).
 - Local notifications (Services/Notifier.swift): done with the preview's last picture and Open preview; didn't work with Go back to last working; the 80% fuel alert once a month; grouped per project (threadIdentifier = slug). Asked for the first time a build starts.
