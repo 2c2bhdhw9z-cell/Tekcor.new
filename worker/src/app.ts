@@ -5,7 +5,7 @@ import { git, githubRemote, cloneWithRetry } from './git.js'
 import { DataRepo } from './store/dataRepo.js'
 import { quickBuild, history, restoreTo, QUICK_SYSTEM, type QuickBuildInput } from './runner.js'
 import { runTurn, BASE_RULES, type HarnessEvent, type HMessage, type ModelClient } from './ai/harness.js'
-import { Budget, monthKey, type Price } from './ai/spending.js'
+import { Budget, monthKey, type Price, type Usage } from './ai/spending.js'
 import { aiSdkClient, ONEPROVIDER_ANTHROPIC, type Connection, type Effort, effortFor, classifyProviderError, PLAIN_PROBLEM } from './ai/providers.js'
 import { FileTools, toolsFor, type ToolSpec } from './ai/tools.js'
 import { actionHash, checkApproval, type ApprovalRequest } from './auth.js'
@@ -131,7 +131,7 @@ export interface AppDeps {
   readCanvasFile?: (owner: string, repo: string, assetRef: string) => Promise<Buffer | undefined>
 }
 
-interface RunningJob { id: string; slug: string; kind: string; status: string; text?: string; commitSha?: string; costUsd?: number; error?: string; stop?: boolean }
+interface RunningJob { id: string; slug: string; kind: string; status: string; contextTokens?: number; text?: string; commitSha?: string; costUsd?: number; error?: string; stop?: boolean }
 
 interface AiRequest {
   slug: string; capUsd: number; spentUsd?: number; timeZone?: string; askFirst?: boolean
@@ -449,6 +449,10 @@ export function createApp(d: AppDeps): Handlers & { jobs: Map<string, RunningJob
     })
     const onEvent = (e: HarnessEvent) => { if (job.stop) throw new Error('stopped by owner'); emit({ type: 'progress', event: e }) }
     const onLedger: QuickBuildInput['onLedger'] = async (e) => {
+      // The API's own count of what the model read plus what it wrote: what the next turn carries (the context meter).
+      const u = (e as { usage?: Usage }).usage ?? { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 }
+      job.contextTokens = u.input + u.cacheRead + u.cacheWrite + u.output
+      emit({ type: 'context', tokens: job.contextTokens, threadId: b?.threadId })
       if (data) await data.apply({ kind: 'usage', month: monthKey(new Date(now()), tz), entry: { at: isoNow(now()), job: id, ...e } })
     }
     const prev = queues.get(slug) ?? Promise.resolve()
@@ -459,7 +463,7 @@ export function createApp(d: AppDeps): Handlers & { jobs: Map<string, RunningJob
         const out = await work({ job, emit, approve, onEvent, onLedger })
         if (data) await data.save(`tekcor: ${kind} ${slug}`, { force: true }).catch(() => undefined)
         Object.assign(job, { status: 'done', ...out })
-        emit({ type: 'done', ...out })
+        emit({ type: 'done', ...out, ...(job.contextTokens ? { contextTokens: job.contextTokens } : {}) })
       } catch (e: any) {
         const status = e?.statusCode ?? e?.status
         const problem = status ? classifyProviderError(status, e?.data ?? e?.responseBody, e?.responseHeaders) : 'other'
@@ -890,6 +894,40 @@ export function createApp(d: AppDeps): Handlers & { jobs: Map<string, RunningJob
         if (entry.milestone_id) await saveRoadmap(slug, [{ op: 'thread', id: entry.milestone_id, thread_id: id }], `tekcor: milestone chat ${slug}`)
         if (data) await data.save(`tekcor: continue chat ${slug}`, { force: true }).catch(() => undefined)
         return { status: 200, body: { threadId: id, title, summary, chat: entry } }
+      }
+
+      // Compact: sum up the older part of a chat in place (the phone sends that part; the recent turns stay as they are).
+      if (method === 'POST' && p === '/chats/compact') {
+        if (!SLUG.test(b.slug ?? '') || typeof b.capUsd !== 'number' || b.capUsd <= 0 || !ID.test(b.throughId ?? '')) return { status: 400, body: { error: 'bad request' } }
+        const slug = b.slug
+        const thread = ID.test(b.threadId ?? '') ? b.threadId : slug
+        const hist = cleanHistory(b.history)
+        if (!hist.length) return { status: 400, body: { error: 'Nothing to sum up yet.' } }
+        const { model, cheap } = models(b)
+        const budget = await budgetFor(b)
+        const c = await compact([...hist, { role: 'user', provenance: 'owner', text: '(the chat goes on from here)' }], cheap ?? model, model, budget, 1)
+        if (!c.summary) return { status: 502, body: { error: "tekcor couldn't sum up this chat. Try again.", detail: budget.cap !== null && budget.spent >= budget.cap ? 'The monthly cap is reached.' : 'The summing-up model gave no answer.' } }
+        if (data) await data.apply({ kind: 'usage', month: monthKey(new Date(now()), b.timeZone ?? 'America/New_York'), entry: { at: isoNow(now()), job: 'compact-chat', model: (cheap ?? model).id, usd: c.usd, approximate: false } })
+        const f = await chatsOf(slug)
+        const has = f.chats.some((x) => x.id === thread)
+        const base: ChatEntry = { id: thread, project_slug: slug, title: thread === slug ? 'First chat' : 'Chat', branch: 'main', created_at: isoNow(now()) }
+        const chats = (has ? f.chats : [...f.chats, base]).map((x) => x.id === thread ? { ...x, compact_summary: c.summary, compacted_through: b.throughId } : x)
+        await saveChats(slug, { chats })
+        return { status: 200, body: { summary: c.summary, throughId: b.throughId, costUsd: c.usd } }
+      }
+
+      // Edit or Regenerate: these messages leave the chat (still in the log).
+      if (method === 'POST' && p === '/chats/hide') {
+        const ids = Array.isArray(b.ids) ? b.ids.filter((x: unknown) => typeof x === 'string' && ID.test(x)) : []
+        if (!SLUG.test(b.slug ?? '') || !ids.length || ids.length > 500) return { status: 400, body: { error: 'bad request' } }
+        const slug = b.slug
+        const thread = ID.test(b.threadId ?? '') ? b.threadId : slug
+        const f = await chatsOf(slug)
+        const has = f.chats.some((x) => x.id === thread)
+        const base: ChatEntry = { id: thread, project_slug: slug, title: thread === slug ? 'First chat' : 'Chat', branch: 'main', created_at: isoNow(now()) }
+        const chats = (has ? f.chats : [...f.chats, base]).map((x) => x.id === thread ? { ...x, hidden: [...new Set([...(x.hidden ?? []), ...ids])] } : x)
+        await saveChats(slug, { chats })
+        return { status: 200, body: { hidden: chats.find((x) => x.id === thread)?.hidden ?? [] } }
       }
 
       if (method === 'POST' && p === '/chats/fork') {

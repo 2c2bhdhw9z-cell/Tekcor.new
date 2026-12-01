@@ -219,6 +219,11 @@ public struct ChatThread: Codable, Equatable, Identifiable, Hashable, Sendable {
     public var forkedFrom: String?
     /// The carried-over summary of the chat this one continues.
     public var summary: String?
+    /// Compact: the older part of this chat summed up in place, and the last message it covers.
+    public var compactSummary: String?
+    public var compactedThrough: String?
+    /// Messages taken back by Edit or Regenerate: still in the log, left out of the chat.
+    public var hidden: [String]?
 
     public init(id: String = UUID().uuidString.lowercased(), projectSlug: String, title: String,
                 milestoneId: String? = nil, continuedFrom: String? = nil, continuedIn: String? = nil,

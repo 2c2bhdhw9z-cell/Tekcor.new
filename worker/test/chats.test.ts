@@ -36,4 +36,32 @@ describe('chats', () => {
     expect(head).toBe('main')
     t.close()
   })
+
+  it('compact sums up the older part in place and remembers where it stops', async () => {
+    const t = await startApp({ model: () => scripted([() => ({ text: 'Goals: a score app. Decided: green.' })]) })
+    const r = await t.call('POST', '/chats/compact', { slug: 'demo', threadId: 'demo', throughId: 'a1b2c3d4-0000-4000-8000-000000000001', history: [{ role: 'user', content: 'Make a score app' }, { role: 'assistant', content: 'Built it.' }], ...money })
+    expect(r.status).toBe(200)
+    expect(r.body.summary).toMatch(/green/)
+    const first = (await t.call('GET', '/projects/demo/chats')).body.chats.find((c: any) => c.id === 'demo')
+    expect(first.compact_summary).toMatch(/score app/)
+    expect(first.compacted_through).toBe('a1b2c3d4-0000-4000-8000-000000000001')
+    t.close()
+  })
+
+  it('hide keeps taken-back messages out of the chat', async () => {
+    const t = await startApp({ model: () => scripted([]) })
+    const r = await t.call('POST', '/chats/hide', { slug: 'demo', threadId: 'demo', ids: ['a1b2c3d4-0000-4000-8000-000000000002'] })
+    expect(r.status).toBe(200)
+    const first = (await t.call('GET', '/projects/demo/chats')).body.chats.find((c: any) => c.id === 'demo')
+    expect(first.hidden).toEqual(['a1b2c3d4-0000-4000-8000-000000000002'])
+    t.close()
+  })
+
+  it('a chat reply reports the real token count for the context meter', async () => {
+    const t = await startApp({ model: () => scripted([() => ({ text: 'Hi.' })]) })
+    const q = await t.call('POST', '/quick-build', { slug: 'demo', threadId: 'demo', message: 'hello', ...money })
+    const done = await t.waitFor(q.body.jobId)
+    expect(done.contextTokens).toBe(120)
+    t.close()
+  })
 })

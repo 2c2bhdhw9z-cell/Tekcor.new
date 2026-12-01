@@ -192,7 +192,7 @@ struct FuelBar: View {
     }
 }
 
-/// The 22 pt context meter: how full the AI's memory is for this chat, up to the summing-up point.
+/// The context meter ring: how much of the selected model's context window this chat uses.
 struct ContextRing: View {
     var fraction: Double
     var size: CGFloat = 22
@@ -206,5 +206,26 @@ struct ContextRing: View {
                 .rotationEffect(.degrees(-90))
         }
         .frame(width: size, height: size)
+    }
+}
+
+/// A model company's monochrome mark, tinted with the text colour; a monogram for one with no mark.
+struct ProviderLogo: View {
+    var maker: String
+    var size: CGFloat = 16
+
+    var body: some View {
+        Group {
+            if let name = ModelName.logos[maker] {
+                Image(name).renderingMode(.template).resizable().scaledToFit()
+            } else {
+                Text(String(maker.prefix(1)).uppercased())
+                    .font(.system(size: size * 0.6, weight: .bold, design: .rounded))
+                    .frame(width: size, height: size)
+                    .background(Circle().strokeBorder(Color.primary.opacity(0.35), lineWidth: 1))
+            }
+        }
+        .frame(width: size, height: size)
+        .accessibilityHidden(true)
     }
 }

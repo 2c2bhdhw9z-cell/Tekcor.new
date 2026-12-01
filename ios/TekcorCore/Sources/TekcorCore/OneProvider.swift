@@ -51,6 +51,8 @@ public struct ProviderModel: Codable, Equatable, Identifiable, Sendable {
     public var supportsTools: Bool?
     public var supportsVision: Bool?
     public var supportsImages: Bool?
+    /// The company behind it, when the model list says (OpenAI-style `owned_by`).
+    public var ownedBy: String?
 
     public init(id: String, contextLength: Int? = nil, price: ModelPrice? = nil, supportsTools: Bool? = nil,
                 supportsVision: Bool? = nil, supportsImages: Bool? = nil) {
@@ -131,11 +133,13 @@ public struct ModelCatalog: Sendable {
             }
             // OneProvider's /v1/models lists ids only: fill prices and context from its published catalog.
             let known = OneProviderCatalog.models[id]
-            if price == nil, let k = known { price = ModelPrice(input: k.input, output: k.output) }
+            if price == nil, let i = known?.input, let o = known?.output { price = ModelPrice(input: i, output: o) }
             let caps = (m["capabilities"] as? [String: Any]) ?? [:]
-            return ProviderModel(id: id, contextLength: ctx ?? known?.context, price: price,
+            var pm = ProviderModel(id: id, contextLength: ctx ?? known?.context, price: price,
                                  supportsTools: caps["tools"] as? Bool, supportsVision: caps["vision"] as? Bool,
                                  supportsImages: caps["image_generation"] as? Bool)
+            pm.ownedBy = (m["owned_by"] as? String) ?? (m["provider"] as? String) ?? (m["owner"] as? String)
+            return pm
         }
     }
 }

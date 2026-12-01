@@ -1,5 +1,6 @@
 import SwiftUI
 import PhotosUI
+import QuickLook
 import UniformTypeIdentifiers
 import TekcorCore
 
@@ -23,7 +24,7 @@ struct Composer: View {
     @Binding var attachments: [Attachment]
     var placeholder: String
     var canSend: Bool
-    /// 0...1, shown only once the chat is getting long.
+    /// 0...1 of the selected model's context window used by this chat (the context meter).
     var memory: Double? = nil
     var onMemory: () -> Void = {}
     /// The project this chat is in, so its thinking level is remembered with it (nil on New chat).
@@ -39,6 +40,8 @@ struct Composer: View {
     @State private var photoItems: [PhotosPickerItem] = []
     @State private var choosingModel = ["workspace-models", "workspace-effort"].contains(LaunchOptions.screen ?? "")
     @State private var marking: Attachment?
+    /// Tapping a file before sending opens it (Quick Look).
+    @State private var previewing: URL?
 
     var body: some View {
         let t = TK(scheme: scheme, appearance: appearance)
@@ -48,12 +51,16 @@ struct Composer: View {
                     HStack(spacing: 8) {
                         ForEach(attachments) { a in
                             if let f = a.file {
-                                VStack(spacing: 4) {
-                                    Image(systemName: "doc").font(.system(size: 18, weight: .regular)).foregroundStyle(t.secondary)
-                                    Text(f.name).tkFont(10).foregroundStyle(t.text).lineLimit(2).multilineTextAlignment(.center)
+                                Button { previewing = Self.previewFile(f) } label: {
+                                    VStack(spacing: 4) {
+                                        Image(systemName: "doc").font(.system(size: 18, weight: .regular)).foregroundStyle(t.secondary)
+                                        Text(f.name).tkFont(10).foregroundStyle(t.text).lineLimit(2).multilineTextAlignment(.center)
+                                    }
+                                    .padding(6).frame(width: 84, height: 60)
+                                    .background(RoundedRectangle(cornerRadius: 14, style: .continuous).fill(t.raised))
                                 }
-                                .padding(6).frame(width: 84, height: 60)
-                                .background(RoundedRectangle(cornerRadius: 14, style: .continuous).fill(t.raised))
+                                .buttonStyle(.plain)
+                                .accessibilityLabel("Preview \(f.name)")
                                 .overlay(alignment: .topTrailing) {
                                     Button { withAnimation(.snappy) { attachments.removeAll { $0.id == a.id } } } label: {
                                         Image(systemName: "xmark").font(.system(size: 10, weight: .bold)).foregroundStyle(.white)
@@ -107,7 +114,10 @@ struct Composer: View {
                 }
                 .accessibilityLabel("Add photos or files")
                 Button { choosingModel = true } label: {
-                    HStack(spacing: 4) {
+                    HStack(spacing: 5) {
+                        if let id = model.settings.builderModel {
+                            ProviderLogo(maker: ModelName.maker(id, ownedBy: model.buildComputer.models.first { $0.id == id }?.ownedBy), size: 14)
+                        }
                         Text(modelTitle).lineLimit(1)
                         Image(systemName: "chevron.down").tkFont(10, weight: .bold)
                     }
@@ -118,20 +128,20 @@ struct Composer: View {
                 .buttonStyle(.plain)
                 .accessibilityLabel("AI model: \(modelTitle)")
                 .accessibilityIdentifier("modelPill")
-                Spacer(minLength: 4)
-                if let memory, memory >= 0.5 {
+                if let memory {
                     Button(action: onMemory) {
-                        HStack(spacing: 5) {
+                        HStack(spacing: 4) {
                             ContextRing(fraction: memory, size: 14)
-                            Text("Memory \(Int((memory * 100).rounded()))%").tkFont(12, weight: .medium)
+                            Text("\(Int((memory * 100).rounded()))%").tkFont(12, weight: .medium).monospacedDigit()
                         }
-                        .foregroundStyle(t.secondary)
-                        .padding(.horizontal, 10).frame(height: 34)
-                        .background(Capsule().fill(t.text.opacity(0.06)))
+                        .foregroundStyle(memory >= ChatContext.warnAt ? Color.orange : t.secondary)
+                        .padding(.horizontal, 8).frame(height: 34)
                     }
                     .buttonStyle(.plain)
-                    .accessibilityLabel("Chat memory \(Int(memory * 100)) percent full")
+                    .accessibilityLabel("Context \(Int((memory * 100).rounded())) percent full")
+                    .accessibilityIdentifier("contextMeter")
                 }
+                Spacer(minLength: 4)
                 Button(action: send) {
                     Image(systemName: "arrow.up").font(.system(size: 16, weight: .bold))
                         .foregroundStyle(sendEnabled ? appearance.onAccent : t.text.opacity(0.35))
@@ -169,6 +179,7 @@ struct Composer: View {
             CameraPicker { img in if let d = img.jpegData(compressionQuality: 0.85) { add(d) } }.ignoresSafeArea()
         }
         .sheet(isPresented: $choosingModel) { ModelPickerSheet(slug: slug) }
+        .quickLookPreview($previewing)
         .alert("That's too much to send at once", isPresented: $tooBig) { Button("OK", role: .cancel) {} } message: {
             Text("Send up to 10 files, 40 MB in all, in one message.")
         }
@@ -184,6 +195,14 @@ struct Composer: View {
             marking = attachments.first
         }
         .task { if model.buildComputer.models.isEmpty, !model.demo { await model.buildComputer.loadModels(model) } }
+    }
+
+    /// A picked file written to a temporary folder so Quick Look can show it.
+    static func previewFile(_ f: PickedFile) -> URL? {
+        let dir = FileManager.default.temporaryDirectory.appendingPathComponent("preview-\(UUID().uuidString)", isDirectory: true)
+        try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        let url = dir.appendingPathComponent(f.name.isEmpty ? "file" : (f.name as NSString).lastPathComponent)
+        return (try? f.data.write(to: url)) != nil ? url : nil
     }
 
     private var modelTitle: String {
@@ -238,9 +257,7 @@ struct ModelPickerSheet: View {
         let current = model.settings.builderModel.map(Thinking.base)
         let thinking = model.settings.builderModel.map { Thinking.choices(for: $0, catalog: model.buildComputer.models.map(\.id)) } ?? []
         let shown = all.filter { search.isEmpty || ModelName.pretty($0.id).localizedCaseInsensitiveContains(search) || $0.id.localizedCaseInsensitiveContains(search) }
-        let groups = Dictionary(grouping: shown) { ModelName.maker($0.id) }
-        let order = ["Anthropic", "OpenAI", "Google", "xAI", "DeepSeek"]
-        let makers = groups.keys.sorted { (order.firstIndex(of: $0) ?? 99, $0) < (order.firstIndex(of: $1) ?? 99, $1) }
+        let sections = ModelName.grouped(shown)
         NavigationStack {
             List {
                 if all.isEmpty {
@@ -272,11 +289,12 @@ struct ModelPickerSheet: View {
                              : "Thinking takes longer before answering and costs more.")
                     }
                 }
-                ForEach(makers, id: \.self) { maker in
-                    Section(maker) {
-                        ForEach(groups[maker] ?? []) { m in
+                ForEach(sections, id: \.maker) { section in
+                    Section {
+                        ForEach(section.models) { m in
                             Button { choose(m.id) } label: {
-                                HStack {
+                                HStack(spacing: 12) {
+                                    ProviderLogo(maker: section.maker, size: 20).foregroundStyle(t.text)
                                     VStack(alignment: .leading, spacing: 2) {
                                         Text(ModelName.pretty(m.id)).tkFont(16).foregroundStyle(t.text)
                                         if let p = m.price { Text(priceLine(p)).tkFont(12).foregroundStyle(t.secondary) }
@@ -291,6 +309,12 @@ struct ModelPickerSheet: View {
                             }
                             .buttonStyle(.plain)
                         }
+                    } header: {
+                        HStack(spacing: 6) {
+                            ProviderLogo(maker: section.maker, size: 13)
+                            Text(section.maker)
+                        }
+                        .accessibilityElement(children: .combine)
                     }
                 }
             }

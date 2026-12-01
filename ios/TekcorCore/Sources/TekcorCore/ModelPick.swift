@@ -27,6 +27,7 @@ public enum ModelName {
     static let upper: Set<String> = ["gpt", "glm", "ai", "r1", "v3", "v4", "o1", "o3", "o4"]
 
     public static func pretty(_ id: String) -> String {
+        if let name = OneProviderCatalog.models[id]?.name { return name.replacingOccurrences(of: #" \d{8}(?= |$)"#, with: "", options: .regularExpression) }
         let last = id.split(separator: "/").last.map(String.init) ?? id
         let words = last.replacingOccurrences(of: "_", with: "-").split(separator: "-").map(String.init)
         var out: [String] = []
@@ -50,19 +51,82 @@ public enum ModelName {
         return out.isEmpty ? id : out.joined(separator: " ")
     }
 
-    /// Who makes it, from the id prefix or the name.
-    public static func maker(_ id: String) -> String {
+    /// The company behind each id prefix: every model lands under one properly named company.
+    static let makers: [(prefix: String, name: String)] = [
+        ("claude", "Anthropic"), ("anthropic", "Anthropic"),
+        ("gpt", "OpenAI"), ("openai", "OpenAI"), ("o1", "OpenAI"), ("o3", "OpenAI"), ("o4", "OpenAI"), ("chatgpt", "OpenAI"), ("dall-e", "OpenAI"), ("whisper", "OpenAI"),
+        ("gemini", "Google"), ("gemma", "Google"), ("google", "Google"), ("imagen", "Google"), ("veo", "Google"),
+        ("grok", "xAI"), ("xai", "xAI"), ("x-ai", "xAI"),
+        ("deepseek", "DeepSeek"),
+        ("qwen", "Qwen"), ("qwq", "Qwen"), ("alibaba", "Qwen"),
+        ("glm", "Zhipu GLM"), ("zhipu", "Zhipu GLM"), ("z-ai", "Zhipu GLM"), ("zai", "Zhipu GLM"),
+        ("kimi", "Moonshot (Kimi)"), ("moonshot", "Moonshot (Kimi)"),
+        ("minimax", "MiniMax"), ("abab", "MiniMax"),
+        ("mimo", "Xiaomi MiMo"), ("xiaomi", "Xiaomi MiMo"),
+        ("kling", "Kling"), ("kuaishou", "Kling"),
+        ("llama", "Meta"), ("meta", "Meta"),
+        ("mistral", "Mistral"), ("codestral", "Mistral"), ("magistral", "Mistral"), ("devstral", "Mistral"), ("pixtral", "Mistral"),
+        ("command", "Cohere"), ("cohere", "Cohere"),
+        ("ernie", "Baidu"), ("doubao", "ByteDance"), ("seed", "ByteDance"), ("hunyuan", "Tencent"),
+        ("nova", "Amazon"), ("phi", "Microsoft"), ("sonar", "Perplexity"),
+    ]
+
+    /// Who makes it: the id's prefix, else the model list's owner field when it names a known company.
+    /// Never the model's own name; an unknown one goes under "Other".
+    public static func maker(_ id: String, ownedBy: String? = nil) -> String {
+        func lookup(_ s: String) -> String? {
+            let l = s.lowercased()
+            let parts = l.split(separator: "/").map(String.init)
+            for p in parts.reversed() + [l] {
+                if let hit = makers.first(where: { p == $0.prefix || p.hasPrefix($0.prefix + "-") || p.hasPrefix($0.prefix + ".") || (p.hasPrefix($0.prefix) && p.dropFirst($0.prefix.count).first.map { $0.isNumber } == true) }) { return hit.name }
+            }
+            return nil
+        }
+        // The id first: a proxy's list often says "openai" or "system" as the owner of every model.
+        if let n = lookup(id) { return n }
+        // Owner names run on ("moonshotai", "mistralai", "deepseek-ai"): a plain prefix is enough there.
+        if let o = ownedBy?.lowercased(), let n = lookup(o) ?? makers.first(where: { $0.prefix.count >= 3 && o.hasPrefix($0.prefix) })?.name { return n }
         let l = id.lowercased()
-        if l.contains("claude") { return "Anthropic" }
-        if l.contains("gpt") || l.hasPrefix("openai/") || l.contains("/o3") || l.contains("/o4") { return "OpenAI" }
-        if l.contains("gemini") || l.contains("gemma") { return "Google" }
-        if l.contains("deepseek") { return "DeepSeek" }
-        if l.contains("grok") { return "xAI" }
-        if l.contains("llama") { return "Meta" }
-        if l.contains("qwen") { return "Qwen" }
-        if l.contains("mistral") || l.contains("codestral") { return "Mistral" }
-        if l.contains("kimi") || l.contains("moonshot") { return "Moonshot" }
-        if l.contains("glm") { return "Zhipu" }
-        return id.split(separator: "/").first.map { String($0).capitalized } ?? "Other"
+        if let hit = makers.first(where: { l.contains($0.prefix) && $0.prefix.count >= 4 }) { return hit.name }
+        return "Other"
     }
+
+    /// The version numbers in an id ("gpt-6.2-sol" → [6, 2]), dates and build numbers left out: newest sorts first.
+    public static func version(_ id: String) -> [Int] {
+        let last = id.split(separator: "/").last.map(String.init) ?? id
+        var out: [Int] = [], cur = ""
+        for ch in last + " " {
+            if ch.isNumber { cur.append(ch) } else {
+                if !cur.isEmpty, cur.count <= 3, let n = Int(cur) { out.append(n) }
+                cur = ""
+            }
+        }
+        return out
+    }
+
+    /// Newest first: higher version, then the name.
+    public static func newestFirst(_ a: String, _ b: String) -> Bool {
+        let va = version(a), vb = version(b)
+        if va != vb { return va.lexicographicallyPrecedes(vb) == false }
+        return pretty(a) < pretty(b)
+    }
+
+    /// The order company sections appear in.
+    public static let makerOrder = ["Anthropic", "OpenAI", "Google", "xAI", "DeepSeek", "Qwen", "Moonshot (Kimi)", "Zhipu GLM", "MiniMax", "Xiaomi MiMo", "Kling", "Meta", "Mistral"]
+
+    /// The picker's sections: company → models, newest first.
+    public static func grouped(_ models: [ProviderModel]) -> [(maker: String, models: [ProviderModel])] {
+        let g = Dictionary(grouping: models) { maker($0.id, ownedBy: $0.ownedBy) }
+        let keys = g.keys.sorted { (makerOrder.firstIndex(of: $0) ?? (($0 == "Other") ? 999 : 99), $0) < (makerOrder.firstIndex(of: $1) ?? (($1 == "Other") ? 999 : 99), $1) }
+        return keys.map { k in (k, (g[k] ?? []).sorted { newestFirst($0.id, $1.id) }) }
+    }
+
+    /// The company's monochrome mark in the app's assets (lobehub/lobe-icons, MIT); nil means a monogram.
+    public static let logos: [String: String] = [
+        "Anthropic": "logo-anthropic", "OpenAI": "logo-openai", "Google": "logo-gemini", "xAI": "logo-xai",
+        "DeepSeek": "logo-deepseek", "Qwen": "logo-qwen", "Moonshot (Kimi)": "logo-kimi", "Zhipu GLM": "logo-zai",
+        "MiniMax": "logo-minimax", "Xiaomi MiMo": "logo-xiaomimimo", "Kling": "logo-kling", "Meta": "logo-meta",
+        "Mistral": "logo-mistral", "Cohere": "logo-cohere", "Baidu": "logo-baidu", "ByteDance": "logo-bytedance",
+        "Tencent": "logo-hunyuan", "Amazon": "logo-nova", "Microsoft": "logo-microsoft", "Perplexity": "logo-perplexity",
+    ]
 }

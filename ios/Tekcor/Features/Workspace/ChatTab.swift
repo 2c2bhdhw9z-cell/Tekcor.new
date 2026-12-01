@@ -12,6 +12,11 @@ struct ChatTab: View {
     @State private var skill: String?
     @State private var showContext = LaunchOptions.screen == "workspace-context"
     @State private var goBackTo: ChatMessage?
+    /// Edit: the message being rewritten (sent in its place).
+    @State private var editing: ChatMessage?
+    @State private var warnDismissed: Set<String> = []
+    @State private var scroll = ScrollPosition(edge: .bottom)
+    @State private var nearBottom = true
 
     var body: some View {
         let milestone = model.roadmap(for: project.slug).milestones.first { $0.id == openMilestoneId }
@@ -30,7 +35,8 @@ struct ChatTab: View {
             if model.chats(project.slug).count > 1 { ChatSwitcher(slug: project.slug).padding(.top, 2) }
             ScrollView {
                 LazyVStack(alignment: .leading, spacing: 18) {
-                    let msgs = model.threads[model.chatKey(project.slug)] ?? []
+                    let msgs = model.visibleThread(project.slug)
+                    let lastReply = msgs.last { $0.role == .assistant }?.id
                     if msgs.isEmpty {
                         Text("Describe what you want, and tekcor plans and builds it here.")
                             .font(.subheadline).foregroundStyle(.secondary).padding(.top, 40).frame(maxWidth: .infinity)
@@ -38,7 +44,9 @@ struct ChatTab: View {
                     ForEach(msgs) { m in
                         MessageRow(message: m, slug: project.slug, canGoBack: model.currentChat(project.slug)?.isFork != true,
                                    fork: { Task { await model.forkChat(project.slug, from: m) } },
-                                   goBack: { goBackTo = m })
+                                   goBack: { goBackTo = m },
+                                   edit: idle ? { editing = m; draft = AppModel.asked(m.text) } : nil,
+                                   regenerate: idle && m.id == lastReply ? { Task { await model.regenerate(project.slug, reply: m) } } : nil)
                     }
                     let count = model.roadmap(for: project.slug).milestones.count
                     if count > 0 {
@@ -52,6 +60,25 @@ struct ChatTab: View {
                 .padding(16)
             }
             .defaultScrollAnchor(.bottom)
+            .scrollPosition($scroll)
+            .onScrollGeometryChange(for: Bool.self) { g in
+                g.contentSize.height - (g.contentOffset.y + g.containerSize.height) < 120
+            } action: { _, near in nearBottom = near }
+            .overlay(alignment: .bottom) {
+                if !nearBottom {
+                    Button { withAnimation(.snappy) { scroll.scrollTo(edge: .bottom) } } label: {
+                        Image(systemName: "arrow.down").font(.system(size: 14, weight: .semibold)).foregroundStyle(.primary)
+                            .frame(width: 36, height: 36)
+                            .background(Circle().fill(.regularMaterial))
+                            .overlay(Circle().strokeBorder(Color.primary.opacity(0.08)))
+                    }
+                    .buttonStyle(.plain)
+                    .padding(.bottom, 8)
+                    .transition(.opacity.combined(with: .scale(scale: 0.8)))
+                    .accessibilityLabel("Scroll to the latest message")
+                }
+            }
+            .animation(.snappy, value: nearBottom)
             if let milestone {
                 Text(milestone.description)
                     .font(.footnote).lineLimit(2)
@@ -81,10 +108,45 @@ struct ChatTab: View {
                 .background(appearance.accentColor.opacity(0.14), in: Capsule())
                 .padding(.bottom, 4)
             }
+            if fraction >= ChatContext.warnAt, !warnDismissed.contains(model.chatKey(project.slug)) {
+                HStack(spacing: 8) {
+                    ContextRing(fraction: fraction, size: 16)
+                    Text("This chat is \(Int((fraction * 100).rounded()))% full. Compact it to keep going.").font(.caption).foregroundStyle(.secondary)
+                    Spacer(minLength: 4)
+                    if model.canCompact(project.slug) {
+                        Button("Compact") { Task { await model.compactChat(project.slug) } }
+                            .font(.caption.weight(.semibold)).foregroundStyle(appearance.accentText).frame(minHeight: 32)
+                    }
+                    Button { warnDismissed.insert(model.chatKey(project.slug)) } label: { Image(systemName: "xmark").font(.caption2.weight(.bold)).foregroundStyle(.secondary) }
+                        .frame(minWidth: 32, minHeight: 32).accessibilityLabel("Hide")
+                }
+                .padding(.horizontal, 14).padding(.vertical, 2)
+                .background(Color.primary.opacity(0.05), in: Capsule())
+                .padding(.horizontal, 12).padding(.bottom, 6)
+                .accessibilityIdentifier("contextWarning")
+            }
+            if let editing {
+                HStack(spacing: 6) {
+                    Image(systemName: "pencil").font(.caption.weight(.bold))
+                    Text("Editing your message").font(.caption.weight(.semibold))
+                    Button { self.editing = nil; draft = "" } label: { Image(systemName: "xmark.circle.fill") }
+                        .frame(minWidth: 32, minHeight: 32).accessibilityLabel("Stop editing")
+                }
+                .foregroundStyle(.secondary)
+                .padding(.horizontal, 12).padding(.vertical, 4)
+                .background(Color.primary.opacity(0.06), in: Capsule())
+                .padding(.bottom, 4)
+                .id(editing.id)
+            }
             Composer(draft: $draft, attachments: $attachments, placeholder: "Ask for a change…",
                      canSend: model.buildComputer.runningJob[project.slug] == nil && !draft.hasPrefix("/"),
-                     memory: contextUsed, onMemory: { showContext = true }, slug: project.slug) {
+                     memory: fraction, onMemory: { showContext = true }, slug: project.slug) {
                 let text = draft
+                if let edited = editing {
+                    editing = nil; draft = ""
+                    Task { await model.editAndResend(project.slug, message: edited, text: text) }
+                    return
+                }
                 let use = skill
                 let photos = attachments.photos, files = attachments.files
                 draft = ""
@@ -93,15 +155,15 @@ struct ChatTab: View {
                 Task { await model.sendChat(text, slug: project.slug, milestoneId: openMilestoneId, skill: use, images: photos, files: files) }
             }
             .padding(.horizontal, 12).padding(.bottom, 8)
-            .popover(isPresented: $showContext, arrowEdge: .bottom) {
-                ContextPopover(fraction: contextUsed, parts: contextBreakdown, sumUp: {
+            .sheet(isPresented: $showContext) {
+                ContextSheet(slug: project.slug, parts: contextBreakdown, compact: {
                     showContext = false
-                    Task { await model.sendChat("Sum up this chat so far in a short note we can keep building from.", slug: project.slug, milestoneId: openMilestoneId) }
+                    Task { await model.compactChat(project.slug) }
                 }, continueChat: {
                     showContext = false
                     Task { await model.continueInNewChat(project.slug) }
                 })
-                .presentationCompactAdaptation(.popover)
+                .presentationDetents([.medium, .large])
             }
         }
         .confirmationDialog("Go back to this point?", isPresented: Binding(get: { goBackTo != nil }, set: { if !$0 { goBackTo = nil } }), titleVisibility: .visible) {
@@ -146,72 +208,126 @@ struct ChatTab: View {
 
     private var buildComputerReady: Bool { model.buildComputer.isReady }
 
-    /// How close this chat is to its summing-up point (rule 46), estimated from the text so far.
-    private var contextUsed: Double {
-        if model.demo, LaunchOptions.screen == "workspace-context" { return 0.72 }
-        let text = (model.threads[model.chatKey(project.slug)] ?? []).map(\.text).joined(separator: "\n")
-        let used = Compaction.estimateTokens(text) + (model.contextParts[project.slug].map { $0.reduce(0) { $0 + $1.tokens } } ?? 6_000)
-        return Compaction.meterFill(used: used, point: Compaction.point(context: nil, replyBudget: 16_000))
-    }
+    private var idle: Bool { model.buildComputer.runningJob[project.slug] == nil }
 
-    /// The chat itself plus each part the build computer reported, biggest first.
+    /// How much of the selected model's context window this chat uses (the API's count when there is one).
+    private var fraction: Double { model.contextFraction(project.slug) }
+
+    /// The chat itself plus each part the build computer measured.
     private var contextBreakdown: [ContextPart] {
-        let text = (model.threads[model.chatKey(project.slug)] ?? []).map(\.text).joined(separator: "\n")
-        let chat = model.demo && LaunchOptions.screen == "workspace-context" ? 54_000 : Compaction.estimateTokens(text)
-        let parts = [ContextPart(id: "messages", tokens: chat)] + (model.contextParts[project.slug] ?? [])
-        return parts.filter { $0.tokens > 0 }.sorted { $0.tokens > $1.tokens }
+        let fixed = model.contextParts[project.slug] ?? []
+        let used = model.contextUsed(project.slug).tokens
+        let chat = max(0, used - fixed.reduce(0) { $0 + $1.tokens })
+        return ([ContextPart(id: "messages", tokens: chat)] + fixed).filter { $0.tokens > 0 }
     }
 }
 
-/// Tapping the context ring: how full the AI's memory is, and a way to make room.
-struct ContextPopover: View {
-    var fraction: Double
+/// Tapping the context meter: tokens used of the model's window, what they're made of, and Compact.
+struct ContextSheet: View {
+    let slug: String
     var parts: [ContextPart] = []
-    var sumUp: () -> Void
-    var continueChat: (() -> Void)? = nil
+    var compact: () -> Void
+    var continueChat: () -> Void
+    @Environment(AppModel.self) private var model
     @Environment(Appearance.self) private var appearance
+    @Environment(\.dismiss) private var dismiss
+
+    /// System, Messages, Files, Tools: the parts the build computer measures, grouped.
+    private var groups: [(name: String, tokens: Int)] {
+        func sum(_ ids: [String]) -> Int { parts.filter { ids.contains($0.id) }.reduce(0) { $0 + $1.tokens } }
+        return [("System", sum(["instructions", "rules", "notes", "remember", "database"])),
+                ("Messages", sum(["messages"])),
+                ("Files", sum(["canvas"])),
+                ("Tools", sum(["tools", "skills"]))].filter { $0.1 > 0 }
+    }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            HStack(spacing: 10) {
-                ContextRing(fraction: fraction, size: 28)
-                VStack(alignment: .leading, spacing: 2) {
-                    Text("Chat memory").tkFont(15, weight: .semibold)
-                    Text("\(Int((fraction * 100).rounded()))% of this chat's memory used").tkFont(12).foregroundStyle(.secondary)
-                }
-            }
-            if parts.count > 1 {
-                let total = max(1, parts.reduce(0) { $0 + $1.tokens })
-                VStack(alignment: .leading, spacing: 7) {
-                    ForEach(parts) { p in
+        let used = model.contextUsed(slug)
+        let window = model.contextWindow
+        let fraction = ChatContext.fraction(used: used.tokens, window: window)
+        NavigationStack {
+            List {
+                Section {
+                    HStack(spacing: 14) {
+                        ContextRing(fraction: fraction, size: 44)
                         VStack(alignment: .leading, spacing: 3) {
-                            HStack {
-                                Text(p.label).tkFont(12)
-                                Spacer()
-                                Text("\(Int((Double(p.tokens) / Double(total) * 100).rounded()))%").tkFont(12).foregroundStyle(.secondary).monospacedDigit()
-                            }
-                            FuelBar(fraction: Double(p.tokens) / Double(total), tint: appearance.accentColor, height: 4)
+                            Text("\(Int((fraction * 100).rounded()))% used").tkFont(17, weight: .semibold)
+                            Text("\(ChatContext.short(used.tokens)) of \(ChatContext.short(window)) tokens").tkFont(13).foregroundStyle(.secondary).monospacedDigit()
                         }
-                        .accessibilityElement(children: .combine)
+                    }
+                    .padding(.vertical, 4)
+                    .accessibilityElement(children: .combine)
+                } footer: {
+                    Text(used.measured ? "Counted by OneProvider on the last reply, plus an estimate for anything since." : "Estimated (about 4 characters a token) until the first reply comes back with a real count.")
+                }
+                if !groups.isEmpty {
+                    let total = max(1, groups.reduce(0) { $0 + $1.tokens })
+                    Section("What it's made of") {
+                        ForEach(groups, id: \.name) { g in
+                            VStack(alignment: .leading, spacing: 5) {
+                                HStack {
+                                    Text(g.name).tkFont(15)
+                                    Spacer()
+                                    Text(ChatContext.short(g.tokens)).tkFont(13).foregroundStyle(.secondary).monospacedDigit()
+                                }
+                                FuelBar(fraction: Double(g.tokens) / Double(total), tint: appearance.accentColor, height: 4)
+                            }
+                            .accessibilityElement(children: .combine)
+                        }
                     }
                 }
-                Text("Shares of what's sent with each message. Everything but the chat comes along every time.")
-                    .tkFont(11).foregroundStyle(.tertiary).fixedSize(horizontal: false, vertical: true)
-            }
-            Text("Long chats fill up. Summing up keeps what matters and makes room.")
-                .tkFont(12).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
-            Button(action: sumUp) { Text("Sum up now").frame(maxWidth: .infinity) }
-                .buttonStyle(AccentPillStyle(height: 40))
-            if let continueChat {
-                Button(action: continueChat) {
-                    Text("Continue in a new chat").tkFont(15, weight: .semibold).frame(maxWidth: .infinity, minHeight: 40)
+                Section {
+                    Button(action: compact) { Text("Compact").frame(maxWidth: .infinity) }
+                        .buttonStyle(AccentPillStyle(height: 44))
+                        .disabled(!model.canCompact(slug))
+                        .listRowBackground(Color.clear)
+                        .listRowInsets(EdgeInsets())
+                        .accessibilityIdentifier("compactButton")
+                } footer: {
+                    Text(model.canCompact(slug) ? "Sums up the older messages and keeps the latest \(ChatContext.keepRecent) as they are. The full chat stays in your history." : "Compact needs more than \(ChatContext.keepRecent) messages.")
                 }
-                .buttonStyle(.plain)
-                .background(Capsule().fill(Color.primary.opacity(0.08)))
+                Section {
+                    Button("Continue in a new chat", action: continueChat)
+                }
             }
+            .navigationTitle("Context")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } } }
         }
-        .padding(18)
-        .frame(width: 290)
+    }
+}
+
+/// A fenced code block in a reply: monospaced, scrolls sideways, its own Copy button.
+struct CodeBlock: View {
+    var language: String
+    var code: String
+    @State private var copied = false
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            HStack {
+                Text(language.isEmpty ? "Code" : language).tkFont(12, weight: .medium).foregroundStyle(.secondary)
+                Spacer()
+                Button {
+                    UIPasteboard.general.string = code
+                    copied = true
+                    Task { try? await Task.sleep(for: .seconds(1.5)); copied = false }
+                } label: {
+                    Label(copied ? "Copied" : "Copy", systemImage: copied ? "checkmark" : "doc.on.doc").tkFont(12, weight: .semibold)
+                }
+                .buttonStyle(.plain).foregroundStyle(.secondary)
+                .frame(minHeight: 32)
+                .accessibilityLabel(copied ? "Copied" : "Copy code")
+            }
+            .padding(.horizontal, 12).padding(.top, 4)
+            ScrollView(.horizontal) {
+                Text(code).font(.system(size: 13, design: .monospaced)).textSelection(.enabled)
+                    .padding(.horizontal, 12).padding(.bottom, 12).padding(.top, 2)
+            }
+            .scrollIndicators(.hidden)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(RoundedRectangle(cornerRadius: 14, style: .continuous).fill(Color.primary.opacity(0.06)))
     }
 }
 
@@ -221,6 +337,9 @@ struct MessageRow: View {
     var canGoBack = true
     var fork: (() -> Void)? = nil
     var goBack: (() -> Void)? = nil
+    /// Owner messages: rewrite and send again. Latest reply: ask again.
+    var edit: (() -> Void)? = nil
+    var regenerate: (() -> Void)? = nil
     @Environment(AppModel.self) private var model
     @Environment(Appearance.self) private var appearance
     @Environment(\.colorScheme) private var scheme
@@ -242,10 +361,23 @@ struct MessageRow: View {
                         .background(RoundedRectangle(cornerRadius: 22, style: .continuous).fill(t.raised))
                         .contextMenu { menu }
                 } else {
-                    Text(Self.rich(message.text))
-                        .tkFont(16).lineSpacing(3)
-                        .foregroundStyle(t.text)
-                        .contextMenu { menu }
+                    VStack(alignment: .leading, spacing: 10) {
+                        ForEach(Array(MessageSegment.split(message.text).enumerated()), id: \.offset) { _, seg in
+                            switch seg {
+                            case .text(let s):
+                                Text(Self.rich(s)).tkFont(16).lineSpacing(3).foregroundStyle(t.text)
+                            case .code(let lang, let code):
+                                CodeBlock(language: lang, code: code)
+                            }
+                        }
+                        if model.failedReplies.contains(message.id), let regenerate {
+                            Button(action: regenerate) { Label("Try again", systemImage: "arrow.clockwise") }
+                                .tkFont(14, weight: .semibold).foregroundStyle(appearance.accentText)
+                                .frame(minHeight: 36)
+                                .accessibilityIdentifier("retryReply")
+                        }
+                    }
+                    .contextMenu { menu }
                     Spacer(minLength: 24)
                 }
             }
@@ -273,6 +405,8 @@ struct MessageRow: View {
     @ViewBuilder private var menu: some View {
         Button { UIPasteboard.general.string = message.text } label: { Label("Copy", systemImage: "doc.on.doc") }
         ShareLink(item: message.text) { Label("Share", systemImage: "square.and.arrow.up") }
+        if message.role == .owner, let edit { Button(action: edit) { Label("Edit", systemImage: "pencil") } }
+        if message.role == .assistant, let regenerate { Button(action: regenerate) { Label("Regenerate", systemImage: "arrow.clockwise") } }
         if let fork, !model.demo { Button(action: fork) { Label("Fork from here", systemImage: "arrow.triangle.branch") } }
         if message.commitSha != nil, canGoBack, let goBack, !model.demo {
             Button(action: goBack) { Label("Go back to this point", systemImage: "clock.arrow.circlepath") }
@@ -300,11 +434,11 @@ struct MessageRow: View {
         let parts = message.text.components(separatedBy: "\n\n")
         let head = parts.first ?? ""
         let body = parts.dropFirst().joined(separator: "\n\n")
-        let from = model.currentChat(slug)?.continuedFrom
+        let from = message.id.hasPrefix("compact-") ? nil : model.currentChat(slug)?.continuedFrom
         return VStack(alignment: .leading, spacing: 8) {
             Button { if let from { Task { await model.openChat(slug, from) } } } label: {
                 HStack(spacing: 6) {
-                    Image(systemName: "arrow.left.circle")
+                    Image(systemName: message.id.hasPrefix("compact-") ? "rectangle.compress.vertical" : "arrow.left.circle")
                     Text(head)
                     Spacer(minLength: 0)
                 }

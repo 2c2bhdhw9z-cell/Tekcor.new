@@ -46,6 +46,7 @@ final class ScreenshotTests: XCTestCase {
         ("40-watch-sites", ["-screen", "workspace-watch"]),
         ("41-thinking-effort", ["-screen", "workspace-effort"]),
         ("42-chat-error", ["-screen", "workspace-bc-failed"]),
+        ("43-chat-tools", ["-screen", "workspace-chat-tools"]),
     ]
 
     override func setUp() { continueAfterFailure = true }

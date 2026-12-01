@@ -12,6 +12,12 @@ export interface ChatEntry {
   /** 'main' for the app itself; a fork works on its own git branch. */
   branch: string
   summary?: string | null
+  /** Compact: the older part of this chat, summed up in place (the phone shows it as one row and sends it instead). */
+  compact_summary?: string | null
+  /** The last message id that compact_summary covers. */
+  compacted_through?: string | null
+  /** Messages taken back by Edit or Regenerate: kept in the log, left out of the chat. */
+  hidden?: string[]
   created_at: string
 }
 export interface ChatsFile { chats: ChatEntry[] }

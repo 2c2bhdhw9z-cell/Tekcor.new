@@ -14,6 +14,8 @@ struct WorkerEvent: Identifiable, Equatable {
     var costUsd: Double?
     var threadId: String?
     var replyId: String?
+    /// The API's token count for this chat after the reply (context meter).
+    var contextTokens: Int?
 }
 
 /// The phone's side of the build computer (build step 2): creates, wakes and talks to it.
@@ -399,6 +401,7 @@ final class BuildComputer {
             ev.costUsd = obj["costUsd"] as? Double
             ev.threadId = obj["threadId"] as? String
             ev.replyId = obj["replyId"] as? String
+            ev.contextTokens = obj["contextTokens"] as? Int
             app.finishChat(slug: slug, event: ev)
         case "step":
             let n = obj["n"] as? Int
@@ -409,6 +412,9 @@ final class BuildComputer {
             runningJob[slug] = nil
             ev.text = obj["message"] as? String ?? "That didn't work."
             app.finishChat(slug: slug, event: ev)
+        case "context":
+            if let n = obj["tokens"] as? Int { app.recordContext((obj["threadId"] as? String) ?? app.chatKey(slug), slug: slug, tokens: n) }
+            return
         case "phone_request":
             guard let r = PhoneRequest(obj) else { return }
             ev.text = r.tool == "canvas_file_get" ? "Reading a Canvas file" : r.tool == "canvas_file_put" ? "Adding a file to the Canvas"

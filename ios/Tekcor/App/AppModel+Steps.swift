@@ -425,7 +425,8 @@ extension AppModel {
         let key = chatKey(slug)
         if let lines = try? await repo.thread(key), !lines.isEmpty {
             let local = threads[key] ?? []
-            let known = Set(lines.map(\.text))
+            let hidden = Set(chats(slug).first { $0.id == key }?.hidden ?? [])
+            let known = Set(lines.filter { !hidden.contains($0.id) }.map(\.text))
             // Keep messages typed on this phone that haven't reached tekcor-data yet.
             threads[key] = lines + local.filter { !known.contains($0.text) && $0.createdAt > (lines.last?.createdAt ?? .distantPast) }
         }

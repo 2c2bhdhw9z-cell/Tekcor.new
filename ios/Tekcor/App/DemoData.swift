@@ -28,8 +28,9 @@ extension AppModel {
         buildComputer.models = [
             ("claude-sonnet-5", 2, 10), ("claude-sonnet-5-thinking", 2, 10), ("claude-opus-5", 5, 25), ("claude-opus-5-thinking", 5, 25),
             ("claude-haiku-4-5", 1, 5), ("gpt-6-sol", 2, 10), ("gpt-5.6-terra", 2, 12), ("gemini-4-neon", 3, 15),
-            ("deepseek-v4-pro", 1.32, 3.96),
-        ].map { ProviderModel(id: $0.0, contextLength: 200_000, price: ModelPrice(input: $0.1, output: $0.2), supportsTools: true) }
+            ("deepseek-v4-pro", 1.32, 3.96), ("grok-4.7", 3, 15), ("qwen3.8-max", 1.2, 6), ("kimi-k3", 0.6, 2.5), ("glm-5.4", 0.6, 2.2),
+            ("minimax-m3.1-flash", 0.15, 0.6), ("minimax-m3", 0.3, 1.2), ("mimo-v2.6-pro", 0.435, 0.87), ("mimo-v2.6-flash", 0.14, 0.28),
+        ].map { ProviderModel(id: $0.0, contextLength: OneProviderCatalog.models[$0.0]?.context ?? 200_000, price: ModelPrice(input: $0.1, output: $0.2), supportsTools: true) }
         let now = Date()
         projects = ProjectsIndex(projects: [
             Project(slug: "club-scores", name: "Club Scores", repo: "tekcor-p-club-scores", pinned: true,
@@ -77,6 +78,16 @@ extension AppModel {
             ChatMessage(threadId: "club-scores", parentId: nil, role: .assistant, provenance: .agent,
                         text: "Got it. I've looked around and written a plan in five pieces, starting with the scoreboard."),
         ]
+        if LaunchOptions.screen == "workspace-chat-tools" {
+            threads["club-scores"]! += [
+                ChatMessage(threadId: "club-scores", parentId: nil, role: .owner, provenance: .owner, text: "How is the score worked out?"),
+                ChatMessage(threadId: "club-scores", parentId: nil, role: .assistant, provenance: .agent,
+                            text: "Three points for a win, one for a draw:\n```ts\nexport const points = (us: number, them: number) =>\n  us > them ? 3 : us === them ? 1 : 0\n```\nThe table sorts by points, then goal difference."),
+                ChatMessage(threadId: "club-scores", parentId: nil, role: .owner, provenance: .owner, text: "Publish it"),
+                ChatMessage(id: "demo-failed", threadId: "club-scores", parentId: nil, role: .assistant, provenance: .agent,
+                            text: "OneProvider is busy right now. Wait a minute and try again."),
+            ]
+        }
         if LaunchOptions.screen == "workspace-continued" {
             chatLists["club-scores"] = [
                 ChatThread(id: "club-scores", projectSlug: "club-scores", title: "First chat", continuedIn: "c2"),

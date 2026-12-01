@@ -61,6 +61,10 @@ final class AppModel {
     var intelligence = Intelligence.Snapshot()
     /// What rides along with each chat message, per project (context meter breakdown).
     var contextParts: [String: [ContextPart]] = [:]
+    /// Per chat: the API's own token count from the last reply, and how many messages were on screen then.
+    var contextMeasured: [String: [Int]] = UserDefaults.standard.dictionary(forKey: "contextMeasured") as? [String: [Int]] ?? [:]
+    /// Replies that are a failure line (they get Try again).
+    var failedReplies: Set<String> = LaunchOptions.screen == "workspace-chat-tools" ? ["demo-failed"] : []
     /// A file shared to tekcor from another app ("Copy to tekcor"), waiting for a project.
     var incomingFile: IncomingFile? = LaunchOptions.screen == "copy-to-tekcor" ? IncomingFile(name: "match-sheet.pdf", data: Data(count: 182_000)) : nil
     /// A phone read waiting for the owner (On this iPhone).
@@ -451,7 +455,7 @@ final class AppModel {
         guard await bc.ensureReady(self) else { pendingSends[slug] = send; return }
         pendingSends[slug] = nil
         let key = send.threadId ?? chatKey(slug)
-        var prior = threads[key] ?? []
+        var prior = ChatContext.visible(threads[key] ?? [], chat: chats(slug).first { $0.id == key })
         if prior.last?.role == .owner, prior.last?.text.hasPrefix(SecretScrubber.scrub(send.text)) == true { prior.removeLast() }
         // The whole chat goes; the build computer sums up older turns itself when they near the
         // model's window. Only a byte budget (under its 5 MB request limit, leaving room for
@@ -466,7 +470,7 @@ final class AppModel {
             switch m.role {
             case .owner: return ["role": "user", "content": m.text]
             case .assistant: return ["role": "assistant", "content": m.text]
-            case .summary: return ["role": "user", "content": "Summary of the chat this one continues (drafted by the assistant):\n\(m.text)"]
+            case .summary: return ["role": "user", "content": (m.id.hasPrefix("compact-") ? "Summary of the earlier part of this chat (drafted by the assistant):\n" : "Summary of the chat this one continues (drafted by the assistant):\n") + m.text]
             default: return nil
             }
         }
@@ -517,9 +521,12 @@ final class AppModel {
         var list = threads[key] ?? []
         var text = event.text
         if let sha = event.commitSha { text += "\n\nSaved as a checkpoint (\(sha.prefix(7)))." }
-        list.append(ChatMessage(id: event.replyId ?? UUID().uuidString.lowercased(), threadId: key, parentId: list.last?.id, role: .assistant, provenance: .agent,
-                                text: SecretScrubber.scrub(text), commitSha: event.commitSha))
+        let reply = ChatMessage(id: event.replyId ?? UUID().uuidString.lowercased(), threadId: key, parentId: list.last?.id, role: .assistant, provenance: .agent,
+                                text: SecretScrubber.scrub(text), commitSha: event.commitSha)
+        list.append(reply)
         threads[key] = list
+        if event.type == "failed" { failedReplies.insert(reply.id) }
+        if let n = event.contextTokens { recordContext(key, slug: slug, tokens: n) }
         if let c = event.costUsd { spentThisMonth += c }
         jobTick[slug, default: 0] += 1
         Task { await self.afterJob(slug) }

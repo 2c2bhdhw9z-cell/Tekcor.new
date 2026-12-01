@@ -9,16 +9,22 @@ const rows = []
 for (const line of text.split('\n')) {
   const c = line.split('|').map((x) => x.trim())
   if (c.length < 9 || !/^`[a-z0-9.\-]+`$/.test(c[1])) continue
-  const id = c[1].slice(1, -1), ctx = size(c[4]), input = money(c[6]), output = money(c[7])
-  if (input == null || output == null) continue
-  rows.push(`        "${id}": .init(context: ${ctx ?? 'nil'}, input: ${input}, output: ${output}),`)
+  const id = c[1].slice(1, -1), name = c[2].replace(/"/g, ''), ctx = size(c[4]), input = money(c[6]), output = money(c[7])
+  rows.push(`        "${id}": .init(name: "${name}", kind: "${c[3]}", context: ${ctx ?? 'nil'}, input: ${input ?? 'nil'}, output: ${output ?? 'nil'}),`)
 }
-if (rows.length < 20) throw new Error(`only ${rows.length} rows; the catalog format changed`)
+if (rows.length < 50) throw new Error(`only ${rows.length} rows; the catalog format changed`)
 writeFileSync('../ios/TekcorCore/Sources/TekcorCore/OneProviderCatalog.swift', `// Generated ${new Date().toISOString().slice(0, 10)} from https://oneprovider.dev/docs/llms.txt (the model catalog).
-// GET /v1/models gives ids only, so prices (USD per 1M tokens) and context windows come from here.
+// GET /v1/models gives ids only, so names, prices (USD per 1M tokens) and context windows come from here.
 // Regenerate with worker/scripts/oneprovider-catalog.mjs.
 public enum OneProviderCatalog {
-    public struct Entry: Sendable { public let context: Int?; public let input: Double; public let output: Double }
+    public struct Entry: Sendable {
+        public let name: String
+        /// frontier, flagship, balanced, speed, efficient, image, video, audio
+        public let kind: String
+        public let context: Int?
+        public let input: Double?
+        public let output: Double?
+    }
     public static let models: [String: Entry] = [
 ${rows.join('\n')}
     ]

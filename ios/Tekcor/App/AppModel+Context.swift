@@ -1,0 +1,111 @@
+import SwiftUI
+import TekcorCore
+
+/// The context meter, Compact, and taking messages back (Edit, Regenerate, Try again).
+extension AppModel {
+    /// What's on screen in a project's chat (and what goes with the next message).
+    func visibleThread(_ slug: String) -> [ChatMessage] {
+        let key = chatKey(slug)
+        return ChatContext.visible(threads[key] ?? [], chat: chats(slug).first { $0.id == key })
+    }
+
+    func recordContext(_ key: String, slug: String, tokens: Int) {
+        let count = ChatContext.visible(threads[key] ?? [], chat: chats(slug).first { $0.id == key }).count
+        contextMeasured[key] = [tokens, count]
+        UserDefaults.standard.set(contextMeasured, forKey: "contextMeasured")
+    }
+
+    /// The selected model's whole context window (OneProvider's list, else its catalog).
+    var contextWindow: Int { ChatContext.window(model: settings.builderModel, listed: buildComputer.models) }
+
+    /// Tokens the next message carries and whether that's the API's count (true) or an estimate.
+    func contextUsed(_ slug: String) -> (tokens: Int, measured: Bool) {
+        if demo, ["workspace-context", "workspace-chat-tools"].contains(LaunchOptions.screen ?? "") { return (Int(Double(contextWindow) * 0.87), true) }
+        let m = contextMeasured[chatKey(slug)]
+        let fixed = contextParts[slug].map { $0.reduce(0) { $0 + $1.tokens } } ?? 6_000
+        return ChatContext.used(measured: m?.first, measuredCount: m?.last ?? 0, visible: visibleThread(slug), fixedParts: fixed)
+    }
+
+    func contextFraction(_ slug: String) -> Double {
+        ChatContext.fraction(used: contextUsed(slug).tokens, window: contextWindow)
+    }
+
+    func canCompact(_ slug: String) -> Bool { ChatContext.compactable(visibleThread(slug)) != nil }
+
+    /// Sums up everything but the latest messages in place; the chat goes on with the summary instead.
+    func compactChat(_ slug: String) async {
+        let key = chatKey(slug)
+        guard let part = ChatContext.compactable(visibleThread(slug)) else { return }
+        if demo {
+            setChat(slug, key) { $0.compactSummary = "Goals: a five-a-side score app. Decided: green buttons, a scoreboard first."; $0.compactedThrough = part.throughId }
+            return
+        }
+        guard let cap = settings.monthlyCapUsd else { problem = FriendlyError("Set your monthly cap first.", action: "OK"); return }
+        guard await buildComputer.ensureReady(self) else { return }
+        busy = true; defer { busy = false }
+        do {
+            try await ensureOpen(slug)
+            let history: [[String: String]] = part.older.map { m in
+                m.role == .owner ? ["role": "user", "content": m.text] : ["role": "assistant", "content": m.text]
+            }
+            var body: [String: Any] = ["slug": slug, "threadId": key, "throughId": part.throughId, "history": history,
+                                       "capUsd": cap, "spentUsd": spentThisMonth, "timeZone": settings.timeZone]
+            if let c = modelPayload(settings.cheapModel) { body["cheap"] = c }
+            addBuilder(slug, to: &body)
+            let r = try await buildComputer.call("POST", "/chats/compact", body)
+            guard let summary = r["summary"] as? String else { return }
+            setChat(slug, key) { $0.compactSummary = summary; $0.compactedThrough = part.throughId }
+            if let c = r["costUsd"] as? Double { spentThisMonth += c }
+            contextMeasured[key] = nil
+            UserDefaults.standard.set(contextMeasured, forKey: "contextMeasured")
+        } catch { show(error) }
+    }
+
+    /// Takes messages out of the chat (kept in tekcor-data's log, listed as hidden for this chat).
+    func hideMessages(_ slug: String, _ ids: [String]) async {
+        let key = chatKey(slug)
+        setChat(slug, key) { $0.hidden = Array(Set(($0.hidden ?? []) + ids)) }
+        contextMeasured[key] = nil
+        guard !demo, buildComputer.isReady else { return }
+        let real = ids.filter { !$0.hasPrefix("compact-") && !$0.hasPrefix("demo") }
+        guard !real.isEmpty else { return }
+        _ = try? await buildComputer.call("POST", "/chats/hide", ["slug": slug, "threadId": key, "ids": real])
+    }
+
+    /// The owner message a reply answers.
+    func question(before reply: ChatMessage, in slug: String) -> ChatMessage? {
+        let v = visibleThread(slug)
+        guard let i = v.firstIndex(where: { $0.id == reply.id }) else { return nil }
+        return v[..<i].last { $0.role == .owner }
+    }
+
+    /// Regenerate / Try again: the reply (and the question it answered) go, the question is asked again.
+    func regenerate(_ slug: String, reply: ChatMessage) async {
+        guard let q = question(before: reply, in: slug) else { return }
+        let v = visibleThread(slug)
+        guard let qi = v.firstIndex(where: { $0.id == q.id }) else { return }
+        await hideMessages(slug, v[qi...].map(\.id))
+        failedReplies.remove(reply.id)
+        await sendChat(Self.asked(q.text), slug: slug, milestoneId: currentChat(slug)?.milestoneId)
+    }
+
+    /// Edit: this message and everything after it go; the edited text is sent in its place.
+    func editAndResend(_ slug: String, message: ChatMessage, text: String) async {
+        let v = visibleThread(slug)
+        guard let i = v.firstIndex(where: { $0.id == message.id }) else { return }
+        await hideMessages(slug, v[i...].map(\.id))
+        await sendChat(text, slug: slug, milestoneId: currentChat(slug)?.milestoneId)
+    }
+
+    /// The text the owner typed, without the "📎 file" lines the chat adds.
+    static func asked(_ shown: String) -> String {
+        shown.components(separatedBy: "\n").filter { !$0.hasPrefix("📎 ") }.joined(separator: "\n")
+    }
+
+    private func setChat(_ slug: String, _ key: String, _ change: (inout ChatThread) -> Void) {
+        var list = chats(slug)
+        if let i = list.firstIndex(where: { $0.id == key }) { change(&list[i]) }
+        else { var c = ChatThread(id: key, projectSlug: slug, title: key == slug ? "First chat" : "Chat"); change(&c); list.append(c) }
+        chatLists[slug] = list
+    }
+}
