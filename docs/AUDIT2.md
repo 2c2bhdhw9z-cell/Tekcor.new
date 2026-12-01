@@ -68,3 +68,6 @@ About 60% genuinely solid (unchanged by this pass's later fixes, which were smal
 ## Canvas cards and the workspace top bar
 - Coloured rounded-square icon tiles on every Canvas card (pink, orange, blue, red…) and a coloured letter tile for the project. **Fixed b1270b1**: pictures, PDFs and videos show the file itself (a real thumbnail, fetched once and cached); everything else has a small plain type label (Note, PDF, a link's site, the file extension) in secondary text. The project tile is a plain initial on a neutral circle (also on Home).
 - Sweep: every other coloured tile in the app (keys screens, sign-in) is now drawn plain; tiles in your accent stay.
+
+## Integrations
+- Coloured icon tiles on every row, dashed empty boxes for Connected tools and Web services, a long list of On this iPhone switches. **Fixed INTEG_SHA**: plain monochrome icons; Connected tools, Web services and Skills are grouped lists with their add row inside ("Connect a tool…", "Add a web service…", "Add a skill…"); a Skills row with the count (built in · yours) opens the full list; On this iPhone shows two rows, the rest behind More (with how many are on) / Less. Every switch, sheet and action is still there.
