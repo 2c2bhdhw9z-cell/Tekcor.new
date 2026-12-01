@@ -149,7 +149,7 @@ About 60% genuinely solid (unchanged by this pass's later fixes, which were smal
 - Daily spend check: once a day the OneProvider balance drop is compared with tekcor's own record; Home shows a gap over $1 and 10%.
 - Tests: worker backup.test.ts (switching, planner, picture pick); Core ConnectionsTests, PictureCostTests; screens 49-home-credit-low, 50-backup-ai.
 
-## Batch 3: skills, publishing, Canvas (Fixed PENDING)
+## Batch 3: skills, publishing, Canvas (Fixed 6e80fa3)
 - Make a skill from this chat: in the project menu; the AI drafts a SKILL.md from the open chat (/skills/draft), you see it, and it goes through the same review and approval as any skill before it's added.
 - Unpublish: in the project menu once published, with a confirmation; the app's folder comes off <you>.github.io and the address is cleared (worker POST /projects/:slug/unpublish).
 - Canvas summaries: when you add a note or a file, the cheap helper writes a one-or-two-sentence summary on the card (worker POST /canvas/summarize; files go through the same reader as the AI's canvas tools). Saved as a Canvas change re-applied to the newest canvas.json, never a stale copy.
