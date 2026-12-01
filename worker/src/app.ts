@@ -102,6 +102,8 @@ const LIST_REPOS_TOOL: ToolSpec = {
   description: "List the owner's GitHub repositories that tekcor can reach (their own, ones they collaborate on, and their organisations'), optionally only those matching query (any case, close spellings). Use it whenever a repository name is unclear or a clone fails, before asking the owner.",
   input: { type: 'object', properties: { query: { type: 'string' } }, additionalProperties: false },
 }
+/** OneProvider's dearest text model today (Claude Fable: $10 in / $50 out per 1M). */
+const UNKNOWN_PRICE = { input: 10, output: 50 }
 const REPO = /^[A-Za-z0-9._-]{1,100}$/
 /** Projects that live on their own branch of tekcor-data (when GitHub won't let tekcor make repos). */
 const BRANCH = /^project\/[a-z0-9][a-z0-9-]{0,60}$/
@@ -409,8 +411,9 @@ export function createApp(d: AppDeps): Handlers & { jobs: Map<string, RunningJob
 
   function models(b: AiRequest) {
     const conn: Connection = b.connection ?? ONEPROVIDER_ANTHROPIC
-    const model = makeModel(conn, b.model?.id ?? 'claude-sonnet-4-5', b.model?.price ?? { input: 3, output: 15 }, b.model?.context, effortFor(conn, b.model?.effort))
-    const cheap = b.cheap ? makeModel(conn, b.cheap.id, b.cheap.price ?? { input: 1, output: 5 }, b.cheap.context) : undefined
+    // No price from the phone: reserve as if it were the dearest text model, so the cap holds.
+    const model = makeModel(conn, b.model?.id ?? 'claude-sonnet-5', b.model?.price ?? UNKNOWN_PRICE, b.model?.context, effortFor(conn, b.model?.effort))
+    const cheap = b.cheap ? makeModel(conn, b.cheap.id, b.cheap.price ?? UNKNOWN_PRICE, b.cheap.context) : undefined
     return { model, cheap }
   }
 

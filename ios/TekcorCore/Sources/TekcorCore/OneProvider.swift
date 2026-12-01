@@ -129,8 +129,11 @@ public struct ModelCatalog: Sendable {
                                    cacheWrite: num(p["input_cache_write"] ?? p["cache_write"]).map { $0 * scale },
                                    cacheRead: num(p["input_cache_read"] ?? p["cache_read"]).map { $0 * scale })
             }
+            // OneProvider's /v1/models lists ids only: fill prices and context from its published catalog.
+            let known = OneProviderCatalog.models[id]
+            if price == nil, let k = known { price = ModelPrice(input: k.input, output: k.output) }
             let caps = (m["capabilities"] as? [String: Any]) ?? [:]
-            return ProviderModel(id: id, contextLength: ctx, price: price,
+            return ProviderModel(id: id, contextLength: ctx ?? known?.context, price: price,
                                  supportsTools: caps["tools"] as? Bool, supportsVision: caps["vision"] as? Bool,
                                  supportsImages: caps["image_generation"] as? Bool)
         }
