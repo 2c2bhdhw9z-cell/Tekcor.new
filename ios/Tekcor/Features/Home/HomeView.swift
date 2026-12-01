@@ -53,7 +53,6 @@ struct HomeView: View {
             .padding(.horizontal, 18)
         }
         .scrollIndicators(.hidden)
-        .hidesBottomBarOnScroll()
         .sheet(isPresented: $importing) {
             ImportSheet { p in importing = false; path.append(p) }
         }

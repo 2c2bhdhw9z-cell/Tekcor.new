@@ -92,7 +92,6 @@ struct IntegrationsView: View {
             .padding(.horizontal, 18)
         }
         .scrollIndicators(.hidden)
-        .hidesBottomBarOnScroll()
         .sheet(isPresented: $showSkills) { SkillsListSheet() }
         .sheet(item: $adding) { k in AddServiceSheet(kind: k, demoChecked: model.demo && LaunchOptions.screen == "integrations-add-tool") }
         .sheet(isPresented: $addingSkill) { AddSkillSheet(demoReview: model.demo && LaunchOptions.screen == "integrations-add-skill", demoSearch: model.demo && LaunchOptions.screen == "integrations-skill-search") }

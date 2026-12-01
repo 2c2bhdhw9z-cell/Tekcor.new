@@ -230,29 +230,3 @@ struct ProviderLogo: View {
         .accessibilityHidden(true)
     }
 }
-
-/// The floating bottom bar (Projects / Integrations and New) slides away while scrolling down and comes back on
-/// the way up. A custom bar, so this is driven by the scroll offset (tabBarMinimizeBehavior is TabView-only).
-@Observable final class BottomBarState {
-    var hidden = false
-}
-
-struct HidesBottomBarOnScroll: ViewModifier {
-    @Environment(BottomBarState.self) private var bar: BottomBarState?
-
-    func body(content: Content) -> some View {
-        content.onScrollGeometryChange(for: CGFloat.self, of: { $0.contentOffset.y + $0.contentInsets.top }) { old, new in
-            guard let bar else { return }
-            let next = BottomBarState.next(hidden: bar.hidden, old: old, new: new)
-            if next != bar.hidden { withAnimation(.snappy(duration: 0.3)) { bar.hidden = next } }
-        }
-    }
-}
-
-extension BottomBarState {
-    static func next(hidden: Bool, old: CGFloat, new: CGFloat) -> Bool { ScrollHide.next(hidden: hidden, old: Double(old), new: Double(new)) }
-}
-
-extension View {
-    func hidesBottomBarOnScroll() -> some View { modifier(HidesBottomBarOnScroll()) }
-}
