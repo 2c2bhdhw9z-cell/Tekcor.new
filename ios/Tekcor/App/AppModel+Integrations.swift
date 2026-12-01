@@ -150,11 +150,24 @@ extension AppModel {
 
     func phoneRequested(_ r: PhoneRequest) {
         if r.tool == "canvas_file_get" || r.tool == "canvas_file_put" { Task { await canvasFileForBuildComputer(r) }; return }
+        if r.tool == "github_repos" { Task { await reposForBuildComputer(r) }; return }
         guard let group = r.group, PhoneGroup.on.contains(group) else {
             answerPhone(r, ok: false, result: nil, error: "That's switched off under On this iPhone.", files: nil); return
         }
         if r.needsSheet { phoneRequest = r; return }
         Task { let out = await PhoneTools.run(r); answerPhone(r, ok: out.ok, result: out.result, error: out.error, files: nil) }
+    }
+
+    /// The build computer has git only, so the phone lists the repositories your sign-in reaches (names only).
+    private func reposForBuildComputer(_ r: PhoneRequest) async {
+        guard let api else { answerPhone(r, ok: false, result: nil, error: "Not signed in to GitHub on the phone.", files: nil); return }
+        do {
+            let names = try await api.reachableRepos()
+            let json = (try? JSONSerialization.data(withJSONObject: names)).flatMap { String(data: $0, encoding: .utf8) } ?? "[]"
+            answerPhone(r, ok: true, result: json, error: nil, files: nil)
+        } catch {
+            answerPhone(r, ok: false, result: nil, error: (error as? FriendlyError)?.message ?? error.localizedDescription, files: nil)
+        }
     }
 
     /// The build computer has git only (rule 50), so the phone reads and uploads Canvas release files for it,

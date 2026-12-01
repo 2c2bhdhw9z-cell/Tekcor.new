@@ -214,6 +214,36 @@ public struct GitHubAPI: Sendable {
         return names
     }
 
+    /// Every repository this sign-in reaches, as "owner/name": your own, ones you collaborate on, your
+    /// organisations', and every repository tekcor's GitHub App installations were given. Private ones included.
+    public func reachableRepos() async throws -> [String] {
+        struct R: Decodable { var fullName: String }
+        var out: [String] = []
+        var page = 1
+        while page <= 30 {
+            let r = try await request("GET", "/user/repos?per_page=100&page=\(page)&affiliation=owner,collaborator,organization_member&sort=updated")
+            let repos = try Self.decode([R].self, r, "list your repositories")
+            out += repos.map(\.fullName)
+            if repos.count < 100 { break }
+            page += 1
+        }
+        let ir = try await request("GET", "/user/installations?per_page=100")
+        struct I: Decodable { struct Inst: Decodable { var id: Int }; var installations: [Inst] }
+        struct L: Decodable { var repositories: [R] }
+        for inst in (try? JSONCoding.decoder.decode(I.self, from: ir.body))?.installations ?? [] {
+            var p = 1
+            while p <= 30 {
+                let r = try await request("GET", "/user/installations/\(inst.id)/repositories?per_page=100&page=\(p)")
+                guard let l = try? JSONCoding.decoder.decode(L.self, from: r.body) else { break }
+                out += l.repositories.map(\.fullName)
+                if l.repositories.count < 100 { break }
+                p += 1
+            }
+        }
+        var seen = Set<String>()
+        return out.filter { seen.insert($0.lowercased()).inserted }
+    }
+
     // MARK: Files (the Contents API, used by the phone only when no build computer holds the lease)
 
     public func getFile(owner: String, repo: String, path: String, ref: String? = nil) async throws -> GitHubFile? {

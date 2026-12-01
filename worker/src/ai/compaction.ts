@@ -9,7 +9,8 @@ export function compactionPoint(context: number | undefined, replyBudget: number
 
 export const canBuild = (context?: number) => (context ?? DEFAULT_CONTEXT) >= MIN_CONTEXT_TO_BUILD
 export const protectedBudget = (point: number) => Math.floor(point * 0.35)
-export const estimateTokens = (text: string) => Math.max(1, Math.ceil(Buffer.byteLength(text, 'utf8') / 4))
+/** Never throws: a missing text counts as empty (a chat from the phone once arrived as {role, content}). */
+export const estimateTokens = (text: string | undefined | null) => Math.max(1, Math.ceil(Buffer.byteLength(String(text ?? ''), 'utf8') / 4))
 
 export interface Turn {
   role: 'owner' | 'assistant' | 'tool' | 'summary'

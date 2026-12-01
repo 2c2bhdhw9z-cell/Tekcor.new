@@ -20,6 +20,7 @@ import { SKILL_TOOLS, skillsPrompt, openSkill, parseSkill, scanSkill, worksCheck
 import { PHONE_TIMEOUT_MS, checkPhoneInput, phoneResult, phoneToolsFor, photoFolder, type PhoneAnswer } from './features/phone.js'
 import { enabledFor, webApiTool, callWebApi, webApiIsWrite, McpClient, mcpToolSpecs, isAllowed, labelOf, pinOf, relevantTools, type IntegrationsFile, type McpServer, type WebApi } from './features/integrations.js'
 import { MIGRATION_TOOL, writeMigration, isDestructive, dataLayout, migrationPrompt } from './features/migrations.js'
+import { matchRepos, parseRepoList } from './features/repos.js'
 import { exportZip, unpackZip, cloneForImport, commitImport, neutralise, type Unpacked } from './features/zip.js'
 import { scrub } from './security/scrub.js'
 import { withMain, titleFor, cleanHistory, forkBranch, FORK_BRANCH, type ChatsFile, type ChatEntry } from './features/chats.js'
@@ -95,6 +96,12 @@ const CLONE_REPO_TOOL: ToolSpec = {
   write: true,
   input: { type: 'object', properties: { repo: { type: 'string' }, folder: { type: 'string' } }, required: ['repo'], additionalProperties: false },
 }
+const LIST_REPOS_TOOL: ToolSpec = {
+  name: 'list_repos',
+  write: false,
+  description: "List the owner's GitHub repositories that tekcor can reach (their own, ones they collaborate on, and their organisations'), optionally only those matching query (any case, close spellings). Use it whenever a repository name is unclear or a clone fails, before asking the owner.",
+  input: { type: 'object', properties: { query: { type: 'string' } }, additionalProperties: false },
+}
 const REPO = /^[A-Za-z0-9._-]{1,100}$/
 /** Projects that live on their own branch of tekcor-data (when GitHub won't let tekcor make repos). */
 const BRANCH = /^project\/[a-z0-9][a-z0-9-]{0,60}$/
@@ -104,6 +111,10 @@ export interface AppDeps {
   root: string
   broadcast: (e: unknown) => void
   remote?: (owner: string, repo: string) => string
+  /** Tests: the repositories the phone would list. */
+  listRepos?: () => Promise<string[]>
+  /** How long clone_repo waits for the phone's repository list before trying the name as given. */
+  repoListWaitMs?: number
   makeModel?: (c: Connection, id: string, price: Price, context?: number, effort?: Effort) => ModelClient
   allowFileProtocol?: boolean
   now?: () => number
@@ -140,12 +151,12 @@ export function createApp(d: AppDeps): Handlers & { jobs: Map<string, RunningJob
   const approvals = new Map<string, ApprovalRequest & { resolve: (ok: boolean) => void }>()
   const phoneCalls = new Map<string, (a: PhoneAnswer) => void>()
   /** Hands a tool call to the phone and waits for its answer (rule 73). */
-  const askPhone = (tool: string, input: Record<string, any>, emit: (e: object) => void) => new Promise<PhoneAnswer>((resolve) => {
+  const askPhone = (tool: string, input: Record<string, any>, emit: (e: object) => void, waitMs = PHONE_TIMEOUT_MS) => new Promise<PhoneAnswer>((resolve) => {
     const requestId = randomUUID()
     const timer = setTimeout(() => {
       phoneCalls.delete(requestId)
       resolve({ ok: false, error: "tekcor wasn't open on the owner's phone, so this phone step couldn't run. Tell the owner to keep tekcor open and ask again." })
-    }, PHONE_TIMEOUT_MS)
+    }, waitMs)
     phoneCalls.set(requestId, (a) => { clearTimeout(timer); phoneCalls.delete(requestId); resolve(a) })
     emit({ type: 'phone_request', requestId, tool, input, expiresAt: now() + PHONE_TIMEOUT_MS })
   })
@@ -286,9 +297,35 @@ export function createApp(d: AppDeps): Handlers & { jobs: Map<string, RunningJob
     }
     // Bring in one of the owner's own GitHub repositories (their sign-in reaches it through the
     // egress proxy). The files are copied into a folder of this project; nothing of theirs is changed.
+    // The phone holds the GitHub sign-in, so it lists the repositories; the build computer only has git.
+    const reposFromPhone = async (): Promise<string[] | undefined> => {
+      if (d.listRepos) return d.listRepos()
+      if (!emit) return undefined
+      const a = await askPhone('github_repos', {}, emit, d.repoListWaitMs ?? 20_000)
+      return a.ok ? parseRepoList(a.result) : undefined
+    }
+    tools.push(LIST_REPOS_TOOL)
+    handlers.set('list_repos', async (input) => {
+      const all = await reposFromPhone()
+      if (!all) return "tekcor couldn't get the repository list from the owner's phone just now."
+      const q = String(input.query ?? '').trim()
+      const shown = q ? matchRepos(q, all) : all
+      if (!shown.length) return q ? `None of the ${all.length} repositories tekcor can reach is called anything like "${q}". They are: ${all.slice(0, 80).join(', ')}` : 'tekcor can reach no repositories yet.'
+      return `${shown.length} repositor${shown.length === 1 ? 'y' : 'ies'}${q ? ` matching "${q}"` : ''}: ${shown.slice(0, 80).join(', ')}`
+    })
     tools.push(CLONE_REPO_TOOL)
     handlers.set('clone_repo', async (input) => { tainted = true
-      const raw = String(input.repo ?? '').trim().replace(/^https:\/\/github\.com\//, '').replace(/\.git$/, '')
+      const given = String(input.repo ?? '').trim().replace(/^https:\/\/github\.com\//, '').replace(/\.git$/, '')
+      // Find the real repository from the name the owner used (any case, close spellings).
+      const all = await reposFromPhone()
+      let raw = given
+      if (all?.length) {
+        const hits = matchRepos(given, all)
+        if (hits.length > 1 && !hits.some((h) => h.toLowerCase() === given.toLowerCase())) {
+          return `Several of the owner's repositories match "${given}": ${hits.slice(0, 8).join(', ')}. Ask the owner which one (list them by name), then clone that one.`
+        }
+        if (hits.length) raw = hits.find((h) => h.toLowerCase() === given.toLowerCase()) ?? hits[0]
+      }
       const [o, r] = raw.includes('/') ? raw.split('/') : [ownerLogin || owners.get(slug)?.owner || '', raw]
       if (!OWNER.test(o ?? '') || !/^[A-Za-z0-9._-]{1,100}$/.test(r ?? '')) return 'Give the repository as name or owner/name.'
       const folder = String(input.folder ?? r).replace(/[^A-Za-z0-9._-]/g, '-').replace(/^\.+/, '') || r
@@ -303,6 +340,11 @@ export function createApp(d: AppDeps): Handlers & { jobs: Map<string, RunningJob
         const count = (await fs.readdir(target, { recursive: true })).length
         return `Copied ${o}/${r} into ${folder}/ (${count} files and folders). Its GitHub workflows are switched off inside this project.`
       } catch (e) {
+        const near = all ? matchRepos(r, all).filter((h) => h.toLowerCase() !== `${o}/${r}`.toLowerCase()).slice(0, 8) : []
+        if ((e as any)?.httpStatus === 404 || /didn't let tekcor open/.test(String((e as any)?.friendly ?? ''))) {
+          return `GitHub wouldn't give tekcor ${o}/${r}${all && !all.some((h) => h.toLowerCase() === `${o}/${r}`.toLowerCase()) ? ' (it is not among the repositories tekcor can reach)' : ''}.` +
+            (near.length ? ` Close matches tekcor can reach: ${near.join(', ')}. Clone the right one yourself, or ask the owner which one if several fit.` : ' Call list_repos to see every repository tekcor can reach and pick the right one.')
+        }
         return (e as any)?.friendly ? `${(e as any).friendly}` : `Couldn't copy ${o}/${r}: ${scrub((e as Error).message).slice(0, 300)}`
       } finally { await fs.rm(tmp, { recursive: true, force: true }) }
     })
@@ -530,7 +572,7 @@ export function createApp(d: AppDeps): Handlers & { jobs: Map<string, RunningJob
     const { model, cheap } = models(b)
     const before = await git(dir, ['rev-parse', 'HEAD'], opt).catch(() => undefined)
     const r = await quickBuild({
-      projectDir: dir, message: b.message, history: b.history ?? [], images: (b as any).images, rules, projectNotes: b.projectNotes ?? '',
+      projectDir: dir, message: b.message, history: cleanHistory(b.history), images: (b as any).images, rules, projectNotes: b.projectNotes ?? '',
       milestoneId: b.milestoneId, model, cheap, budget: await budgetFor(b), askFirst: !!b.askFirst, allowFileProtocol: d.allowFileProtocol,
       approve: c.approve, runCommand: runCommandFor(b.slug), onEvent: c.onEvent, onLedger: c.onLedger,
       extraProtected: [...(extraBrief ? [extraBrief] : []), ...ctx.extraProtected], extraTools: ctx.extraTools, extraExecute: ctx.extraExecute, mustAsk: ctx.mustAsk,
@@ -806,7 +848,7 @@ export function createApp(d: AppDeps): Handlers & { jobs: Map<string, RunningJob
           if (files.length) b.message = `${b.message}\n\n${await saveChatFiles(projectDir(b.slug), files)}`
           const ms = b.milestoneId ? (await roadmapOf(b.slug)).milestones.find((x) => x.id === b.milestoneId) : undefined
           const fork = await forkOf(b.slug, threadId)
-          const r = await buildTurn({ ...b, fork, history: (b.history ?? []) as HMessage[] }, c, ms && !fork ? milestoneBrief(ms) : undefined)
+          const r = await buildTurn({ ...b, fork, history: cleanHistory(b.history) }, c, ms && !fork ? milestoneBrief(ms) : undefined)
           const text = r.status === 'paused_cap' ? 'Paused: monthly cap reached. Raise the cap to carry on.' : r.text
           const replyId = await recordMessage(threadId, { parentId: ownerId, role: 'assistant', provenance: 'agent', text: text || 'Done.', commitSha: r.commitSha })
           return { status: r.status, text: r.text, message: r.status === 'paused_cap' ? text : undefined, commitSha: r.commitSha, costUsd: r.costUsd, threadId, replyId }
@@ -902,7 +944,7 @@ export function createApp(d: AppDeps): Handlers & { jobs: Map<string, RunningJob
           const rules = await fs.readFile(path.join(projectDir(b.slug), '.tekcor', 'rules.md'), 'utf8').catch(() => '')
           const r = await runTurn({
             system: PLAN_SYSTEM, protectedParts: [rules ? `Owner's Rules:\n${rules}` : '', ...ctx.extraProtected].filter(Boolean),
-            history: [...((b.history ?? []) as HMessage[]), { role: 'user', provenance: 'owner', text: message }],
+            history: [...(cleanHistory(b.history)), { role: 'user', provenance: 'owner', text: message }],
             tools: [...toolsFor('plan'), ...ctx.extraTools.filter((t) => t.name.startsWith('canvas_') || t.name === 'skill_open')],
             model, cheap, budget: await budgetFor(b), onEvent: c.onEvent, onLedger: c.onLedger, ask: c.approve, mustAsk: ctx.mustAsk,
             execute: async ({ name, input }) => {
@@ -1175,7 +1217,7 @@ export function createApp(d: AppDeps): Handlers & { jobs: Map<string, RunningJob
         if (!SLUG.test(b.slug ?? '') || typeof b.capUsd !== 'number' || b.capUsd <= 0) return { status: 400, body: { error: 'bad request' } }
         const id = startJob(b.slug, 'skill_draft', b, async (c) => {
           const { model, cheap } = models(b)
-          const transcript = ((b.history ?? []) as { role: string; text: string }[]).map((x) => `${x.role}: ${x.text}`).join('\n').slice(-40_000)
+          const transcript = cleanHistory(b.history).map((x) => `${x.role}: ${(x as any).text}`).join('\n').slice(-40_000)
           const r = await runTurn({ system: DRAFT_SKILL_SYSTEM, protectedParts: [], history: [{ role: 'user', provenance: 'owner', text: transcript || 'Draft a skill.' }], tools: [], model, cheap, budget: await budgetFor(b), execute: async () => '', onEvent: c.onEvent, onLedger: c.onLedger })
           const text = r.text.replace(/^```(?:markdown|md)?\n|\n```$/g, '')
           let valid: string | null = null

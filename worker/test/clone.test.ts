@@ -2,6 +2,7 @@ import { describe, it, expect } from 'vitest'
 import { startApp, scripted, bareRepo, money, show } from './helpers.js'
 import { explainGitFailure, cloneWithRetry } from '../src/git.js'
 import os from 'node:os'
+import { matchRepos, parseRepoList } from '../src/features/repos.js'
 
 describe('getting repos from GitHub', () => {
   it('opening a missing project says why instead of a bare 500, with the real error as detail', async () => {
@@ -26,7 +27,7 @@ describe('getting repos from GitHub', () => {
   })
 
   it("the AI can copy one of the owner's repos into the project with clone_repo", async () => {
-    const t = await startApp({ model: () => scripted([
+    const t = await startApp({ repoListWaitMs: 50, model: () => scripted([
       () => ({ calls: [{ name: 'clone_repo', input: { repo: 'vellum' } }] }),
       () => ({ text: 'Copied vellum in.' }),
     ]) })
@@ -56,6 +57,60 @@ describe('photos in a message', () => {
     expect(JSON.stringify(last)).toContain('.tekcor/attachments/')
     const bad = await t.call('POST', '/quick-build', { slug: 'demo', message: 'x', images: [{ mime: 'text/html', b64: 'aGk=' }], ...money })
     expect(bad.status).toBe(400)
+    t.close()
+  })
+})
+
+describe('finding the repo the owner means', () => {
+  it('matches any case and close names, exact name first', () => {
+    const all = ['me/vellum', 'me/vellum-app', 'me/tekcor-data', 'acme/Vellum-Docs', 'me/velum2']
+    expect(matchRepos('Vellum', all)).toEqual(['me/vellum'])
+    expect(matchRepos('vellum app', all)).toEqual(['me/vellum-app'])
+    expect(matchRepos('velum', ['me/vellum-app', 'me/tekcor-data'])).toEqual(['me/vellum-app'])
+    expect(matchRepos('Vellum', ['me/vellum-app', 'acme/Vellum-Docs'])).toEqual(['me/vellum-app', 'acme/Vellum-Docs'])
+    expect(matchRepos('acme/vellum docs', all)).toEqual(['acme/Vellum-Docs'])
+    expect(matchRepos('https://github.com/me/VELLUM.git', all)).toEqual(['me/vellum'])
+    expect(matchRepos('zzz', all)).toEqual([])
+    expect(parseRepoList('["me/a","bad name","x/y/z",3]')).toEqual(['me/a'])
+    expect(parseRepoList(undefined)).toEqual([])
+  })
+
+  it('"Clone my Vellum repo" clones me/vellum even though the owner typed it with a capital', async () => {
+    const t = await startApp({ listRepos: async () => ['me/vellum', 'me/tekcor-data'], model: () => scripted([
+      () => ({ calls: [{ name: 'clone_repo', input: { repo: 'Vellum' } }] }),
+      () => ({ text: 'Copied it.' }),
+    ]) })
+    bareRepo(t.root, 'me', 'vellum', { 'README.md': '# Vellum\n' })
+    const r = await t.call('POST', '/quick-build', { slug: 'demo', message: 'Clone my Vellum repo', ...money })
+    expect((await t.waitFor(r.body.jobId)).type).toBe('done')
+    expect(show(t.projBare, 'HEAD:vellum/README.md')).toContain('# Vellum')
+    t.close()
+  })
+
+  it('several matches: the AI is told to ask which one, nothing is cloned', async () => {
+    let told = ''
+    const t = await startApp({ listRepos: async () => ['me/vellum-app', 'me/vellum-site'], model: () => scripted([
+      () => ({ calls: [{ name: 'clone_repo', input: { repo: 'vellum' } }] }),
+      (i) => { told = JSON.stringify(i.messages.at(-1)); return { text: 'Which one?' } },
+    ]) })
+    const r = await t.call('POST', '/quick-build', { slug: 'demo', message: 'Clone vellum', ...money })
+    await t.waitFor(r.body.jobId)
+    expect(told).toMatch(/me\/vellum-app, me\/vellum-site/)
+    expect(told).toMatch(/Ask the owner which one/)
+    t.close()
+  })
+
+  it('a follow-up turn with the phone\'s chat history ({role, content}) works, and "look for it" can list repos', async () => {
+    let listed = ''
+    const t = await startApp({ listRepos: async () => ['me/vellum', 'me/tekcor-data'], model: () => scripted([
+      () => ({ calls: [{ name: 'list_repos', input: { query: 'vellum' } }] }),
+      (i) => { listed = JSON.stringify(i.messages.at(-1)); return { text: 'Found me/vellum.' } },
+    ]) })
+    const history = [{ role: 'user', content: 'Clone my Vellum Repo.' }, { role: 'assistant', content: "I couldn't clone Vellum." }]
+    const r = await t.call('POST', '/quick-build', { slug: 'demo', message: 'Then LOOK FOR IT', history, ...money })
+    const done = await t.waitFor(r.body.jobId)
+    expect(done.type).toBe('done')
+    expect(listed).toMatch(/me\/vellum/)
     t.close()
   })
 })

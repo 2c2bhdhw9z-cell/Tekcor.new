@@ -39,7 +39,7 @@ export function explainGitFailure(stderr: string, what: string): GitReachError {
     return new GitReachError('tekcor couldn\'t reach GitHub. Try again in a moment.', 502, stderr)
   if (/certificate|ssl/.test(s)) return new GitReachError('tekcor couldn\'t make a secure connection to GitHub. Try again.', 502, stderr)
   if (/not found|does not appear to be a git repository|authentication failed|could not read username|403|401|permission/.test(s))
-    return new GitReachError(`GitHub didn't let tekcor open ${what}. Check it exists and that tekcor's GitHub App can see it.`, 404, stderr)
+    return new GitReachError(`GitHub didn't let tekcor open ${what}: tekcor's GitHub App can't reach it.`, 404, stderr)
   return new GitReachError(`tekcor couldn't get ${what} from GitHub.`, 502, stderr)
 }
 

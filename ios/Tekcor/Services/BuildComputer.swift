@@ -412,6 +412,7 @@ final class BuildComputer {
         case "phone_request":
             guard let r = PhoneRequest(obj) else { return }
             ev.text = r.tool == "canvas_file_get" ? "Reading a Canvas file" : r.tool == "canvas_file_put" ? "Adding a file to the Canvas"
+                : r.tool == "github_repos" ? "Looking through your GitHub repositories"
                 : "Asking your iPhone (\(r.tool.replacingOccurrences(of: "phone_", with: "").replacingOccurrences(of: "_", with: " ")))"
             app.phoneRequested(r)
         default: return
