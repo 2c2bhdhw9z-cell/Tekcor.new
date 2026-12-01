@@ -19,14 +19,7 @@ struct HomeView: View {
         let t = TK(scheme: scheme, appearance: appearance)
         ScrollView {
             VStack(alignment: .leading, spacing: 0) {
-                topBar.padding(.top, 8)
-                FuelHeader().padding(.top, 72)
-                Text(greeting)
-                    .tkFont(32, weight: .semibold)
-                    .foregroundStyle(t.text.opacity(0.88))
-                    .lineLimit(2).minimumScaleFactor(0.8)
-                    .padding(.top, 22).padding(.leading, 13)
-                    .accessibilityAddTraits(.isHeader)
+                FuelHeader().padding(.top, 8)
                 if let warning = model.keyBalance?.warning() {
                     Button { settings = true } label: {
                         Label(warning, systemImage: "key.fill")
@@ -48,11 +41,14 @@ struct HomeView: View {
                     }
                     .padding(.top, 84)
                 }
-                Spacer(minLength: 120)
             }
             .padding(.horizontal, 18)
         }
         .scrollIndicators(.hidden)
+        .scrollEdgeEffectStyle(.soft, for: .top)
+        .navigationTitle(greeting)
+        .navigationBarTitleDisplayMode(.large)
+        .toolbar { ToolbarItemGroup(placement: .topBarTrailing) { topBar } }
         .sheet(isPresented: $importing) {
             ImportSheet { p in importing = false; path.append(p) }
         }
@@ -84,17 +80,19 @@ struct HomeView: View {
     }
 
     private var topBar: some View {
-        HStack(spacing: 8) {
-            Spacer()
-            GlassPill(action: { settings = true }) {
+        Group {
+            Button { settings = true } label: {
                 HStack(spacing: 6) {
                     Image(systemName: "fuelpump.fill").foregroundStyle(appearance.accentColor)
                     Text(fuelLeft).monospacedDigit()
                 }
+                .tkFont(15, weight: .semibold)
             }
             .accessibilityLabel("Fuel left this month: \(fuelLeft)")
-            GlassCircle(systemName: "tray.and.arrow.down", label: "Bring in a project") { importing = true }
-            GlassCircle(systemName: "ellipsis", label: "Settings") { settings = true }
+            Button { importing = true } label: { Image(systemName: "tray.and.arrow.down") }
+                .accessibilityLabel("Bring in a project")
+            Button { settings = true } label: { Image(systemName: "ellipsis") }
+                .accessibilityLabel("Settings")
                 .accessibilityIdentifier("settingsButton")
         }
     }

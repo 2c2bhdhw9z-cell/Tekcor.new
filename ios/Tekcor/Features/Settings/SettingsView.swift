@@ -15,17 +15,9 @@ struct SettingsSheet: View {
 
     var body: some View {
         let t = TK(scheme: scheme, appearance: appearance)
+        NavigationStack {
         ScrollView {
             VStack(alignment: .leading, spacing: 10) {
-                HStack {
-                    Button("Sign out") { confirmSignOut = true }
-                        .tkFont(15, weight: .semibold).foregroundStyle(.red)
-                        .padding(.horizontal, 16).frame(minHeight: 40)
-                        .glassEffect(.regular.interactive(), in: Capsule())
-                        .disabled(model.user == nil)
-                    Spacer()
-                    GlassCircle(systemName: "xmark", label: "Close") { dismiss() }
-                }
                 VStack(spacing: 6) {
                     Text(String((model.user?.name ?? model.user?.login ?? "?").prefix(1)).uppercased())
                         .font(.system(size: 30, weight: .bold, design: .rounded))
@@ -134,9 +126,23 @@ struct SettingsSheet: View {
                     .tkFont(12).foregroundStyle(t.tertiary)
                     .frame(maxWidth: .infinity).padding(.vertical, 18)
             }
-            .padding(.horizontal, 16).padding(.top, 16)
+            .padding(.horizontal, 16).padding(.top, 4)
         }
         .scrollIndicators(.hidden)
+        .scrollEdgeEffectStyle(.soft, for: .top)
+        .navigationTitle("Settings")
+        .navigationBarTitleDisplayMode(.large)
+        .toolbar {
+            ToolbarItem(placement: .topBarLeading) {
+                Button("Sign out") { confirmSignOut = true }
+                    .tkFont(15, weight: .semibold).foregroundStyle(.red)
+                    .disabled(model.user == nil)
+            }
+            ToolbarItem(placement: .topBarTrailing) {
+                Button { dismiss() } label: { Image(systemName: "xmark") }.accessibilityLabel("Close")
+            }
+        }
+        }
         .presentationDetents([.large])
         .presentationCornerRadius(40)
         .presentationBackground(t.sheet)

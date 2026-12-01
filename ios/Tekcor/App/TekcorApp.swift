@@ -106,6 +106,8 @@ struct MainTabs: View {
                     }
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
+                // The last row scrolls fully above the floating bar.
+                .contentMargins(.bottom, 140, for: .scrollContent)
                 WithTK { t in
                     LinearGradient(colors: [t.page.opacity(0), t.page.opacity(0.92), t.page], startPoint: .top, endPoint: .bottom)
                         .frame(height: 120).ignoresSafeArea().allowsHitTesting(false)
@@ -114,7 +116,6 @@ struct MainTabs: View {
             }
             .tkPage()
             .navigationDestination(for: Project.self) { WorkspaceView(project: $0) }
-            .toolbar(.hidden, for: .navigationBar)
         }
         .fullScreenCover(isPresented: $newChat) {
             NewChatView { p in

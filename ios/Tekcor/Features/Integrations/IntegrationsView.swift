@@ -20,11 +20,6 @@ struct IntegrationsView: View {
         let t = TK(scheme: scheme, appearance: appearance)
         ScrollView {
             VStack(alignment: .leading, spacing: 10) {
-                HStack {
-                    Text("Integrations").tkFont(32, weight: .semibold).foregroundStyle(t.text.opacity(0.9))
-                    Spacer()
-                }
-                .padding(.top, 8)
                 Text("What your build computer can use. Keys are locked away and only go to the services they belong to.")
                     .tkFont(14).foregroundStyle(t.secondary).fixedSize(horizontal: false, vertical: true)
                     .padding(.bottom, 6)
@@ -87,11 +82,13 @@ struct IntegrationsView: View {
                     Text(phoneProblem).tkFont(12).foregroundStyle(.orange).padding(.horizontal, 4)
                 }
                 footnote(t, "tekcor's AI can use these only while tekcor is open on this iPhone. Reads show you what's shared first; adding anything asks first.")
-                Spacer(minLength: 120)
             }
             .padding(.horizontal, 18)
         }
         .scrollIndicators(.hidden)
+        .scrollEdgeEffectStyle(.soft, for: .top)
+        .navigationTitle("Integrations")
+        .navigationBarTitleDisplayMode(.large)
         .sheet(isPresented: $showSkills) { SkillsListSheet() }
         .sheet(item: $adding) { k in AddServiceSheet(kind: k, demoChecked: model.demo && LaunchOptions.screen == "integrations-add-tool") }
         .sheet(isPresented: $addingSkill) { AddSkillSheet(demoReview: model.demo && LaunchOptions.screen == "integrations-add-skill", demoSearch: model.demo && LaunchOptions.screen == "integrations-skill-search") }
@@ -262,7 +259,7 @@ struct SkillsListSheet: View {
             }
             .navigationTitle("Skills")
             .tkOpaqueSheet()
-            .navigationBarTitleDisplayMode(.inline)
+            .navigationBarTitleDisplayMode(.large)
             .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } } }
         }
     }
