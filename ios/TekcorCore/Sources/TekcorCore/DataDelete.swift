@@ -61,12 +61,13 @@ extension TekcorDataRepo {
         return try await updateProjects("tekcor: delete \(slug)") { idx in idx.projects.removeAll { $0.slug == slug } }
     }
 
-    /// One chat goes: its messages, and its line in the project's chat list (the first chat stays listed, empty).
+    /// One chat goes, whole: its messages, its line in the project's chat list, and a tombstone in
+    /// deleted.json so nothing (a stale save, a relaunch, the build computer) brings it back.
+    /// The first chat (id == slug) is deleted the same way as any other chat.
     public func removeChat(_ slug: String, id: String) async throws {
-        // The first chat (id == slug) is only emptied, so it isn't tombstoned.
-        if id != slug { try await markDeleted(chats: [id]) }
+        try await markDeleted(chats: [id])
         try await api.deleteFolders(owner: owner, repo: Self.name, folders: ["threads/\(id)"], message: "tekcor: delete chat \(id)")
-        if id != slug { try await updateChats(slug, "tekcor: delete chat \(id)") { $0.chats.removeAll { $0.id == id } } }
+        try await updateChats(slug, "tekcor: delete chat \(id)") { $0.chats.removeAll { $0.id == id } }
     }
 }
 

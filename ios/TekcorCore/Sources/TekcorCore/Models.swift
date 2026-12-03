@@ -255,9 +255,11 @@ public struct ChatsFile: Codable, Equatable, Sendable {
     public var chats: [ChatThread]
     public init(chats: [ChatThread] = []) { self.chats = chats }
 
-    /// Always lists the first chat, so a project that never continued still has one.
-    public func withFirst(_ slug: String) -> [ChatThread] {
-        chats.contains { $0.id == slug } ? chats : [ChatThread(id: slug, projectSlug: slug, title: "First chat")] + chats
+    /// Always lists the first chat, so a project that never continued still has one —
+    /// unless that first chat was deleted (in `deleted`, it stays gone, never re-listed).
+    public func withFirst(_ slug: String, deleted: Set<String> = []) -> [ChatThread] {
+        if deleted.contains(slug) { return chats }
+        return chats.contains { $0.id == slug } ? chats : [ChatThread(id: slug, projectSlug: slug, title: "First chat")] + chats
     }
 }
 
