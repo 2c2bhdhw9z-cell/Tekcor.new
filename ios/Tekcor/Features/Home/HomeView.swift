@@ -153,21 +153,24 @@ struct HomeView: View {
                     .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).strokeBorder(t.hairline))
             }
             .buttonStyle(.plain)
-            Button { path.append(p) } label: {
-                HStack {
-                    Text(lastLine(p)).tkFont(15).foregroundStyle(t.text).lineLimit(1)
-                    Spacer(minLength: 12)
-                    Text(ago(p.updatedAt)).tkFont(12).foregroundStyle(t.tertiary)
+            // No chats left (one was deleted, whole): no chat row at all, only New chat above.
+            if !model.chats(p.slug).isEmpty {
+                Button { path.append(p) } label: {
+                    HStack {
+                        Text(lastLine(p)).tkFont(15).foregroundStyle(t.text).lineLimit(1)
+                        Spacer(minLength: 12)
+                        Text(ago(p.updatedAt)).tkFont(12).foregroundStyle(t.tertiary)
+                    }
+                    .frame(minHeight: 44).padding(.horizontal, 16)
+                    .background(RoundedRectangle(cornerRadius: 16, style: .continuous).fill(t.surface))
+                    .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).strokeBorder(t.hairline))
+                    .contentShape(Rectangle())
                 }
-                .frame(minHeight: 44).padding(.horizontal, 16)
-                .background(RoundedRectangle(cornerRadius: 16, style: .continuous).fill(t.surface))
-                .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).strokeBorder(t.hairline))
-                .contentShape(Rectangle())
+                .buttonStyle(.plain)
+                .accessibilityLabel("Open \(p.name)")
+                .contextMenu { chatMenu(p) }
+                .swipeToDelete("Delete chat") { model.deleteChat(p.slug, model.chatKey(p.slug)) }
             }
-            .buttonStyle(.plain)
-            .accessibilityLabel("Open \(p.name)")
-            .contextMenu { chatMenu(p) }
-            .swipeToDelete("Delete chat") { model.deleteChat(p.slug, model.chatKey(p.slug)) }
         }
     }
 
