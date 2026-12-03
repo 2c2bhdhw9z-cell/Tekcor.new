@@ -38,7 +38,10 @@ public struct WipePlan: Equatable, Sendable {
 }
 
 public struct WipeOutcome: Equatable, Sendable {
-    public struct Left: Equatable, Sendable { public var what: String; public var why: String; public var link: URL? }
+    public struct Left: Equatable, Sendable {
+        public var what: String; public var why: String; public var link: URL?
+        public init(what: String, why: String, link: URL?) { self.what = what; self.why = why; self.link = link }
+    }
     public var done: [String] = []
     public var left: [Left] = []
     public init() {}
