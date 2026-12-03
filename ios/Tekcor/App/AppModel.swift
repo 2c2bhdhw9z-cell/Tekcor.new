@@ -37,6 +37,11 @@ final class AppModel {
     var threads: [String: [ChatMessage]] = [:]   // keyed by chat (thread) id; a project's first chat id is its slug
     var chatLists: [String: [ChatThread]] = [:]   // slug -> its chats
     var activeChat: [String: String] = [:]        // slug -> the chat on screen
+    /// Chat ids deleted on this phone (tombstones, kept in UserDefaults). A deleted chat never comes
+    /// back — not even the first chat (id == project slug) — until a brand-new chat is started.
+    var deletedChatIds: Set<String> = Set(UserDefaults.standard.stringArray(forKey: "deletedChatIds") ?? []) {
+        didSet { UserDefaults.standard.set(Array(deletedChatIds), forKey: "deletedChatIds") }
+    }
     var jobThreads: [String: String] = [:]        // job id -> the chat it answers in
     var published: [String: URL] = [:]            // slug -> its web address on GitHub Pages
     var spentThisMonth: Double = 0
@@ -431,7 +436,11 @@ final class AppModel {
                 chatLists[d.slug] = nil
                 if !d.branchProject, !d.repo.isEmpty { try? await api.setArchived(owner: login, name: d.repo, true) }
             } else if let c = d.chatId {
-                if c != d.slug { threads[c] = nil; chatLists[d.slug] = chats(d.slug).filter { $0.id != c } }
+                threads[c] = nil
+                chatLists[d.slug] = chats(d.slug).filter { $0.id != c }
+                if activeChat[d.slug] == c { activeChat[d.slug] = nil }
+                contextMeasured[c] = nil
+                UserDefaults.standard.set(contextMeasured, forKey: "contextMeasured")
             }
         }
         saveCache()
@@ -461,17 +470,24 @@ final class AppModel {
         }
     }
 
-    /// Deletes one chat after a 5-second Undo: its messages leave tekcor-data. The first chat is emptied, not unlisted.
+    /// Deletes one chat, whole, after a 5-second Undo: its messages, its line in the project's chat
+    /// list, and (once the window is over) its folder and a tombstone in tekcor-data, so nothing
+    /// brings it back. The first chat is deleted the same way as any other chat — it does not
+    /// stay listed, empty. Undo inside the window puts it back.
     func deleteChat(_ slug: String, _ id: String) {
         let savedList = chats(slug), savedMessages = threads[id]
-        threads[id] = id == slug ? [] : nil
-        if id != slug { chatLists[slug] = savedList.filter { $0.id != id } }
+        threads[id] = nil
+        chatLists[slug] = savedList.filter { $0.id != id }
         if activeChat[slug] == id { activeChat[slug] = nil }
+        contextMeasured[id] = nil
+        UserDefaults.standard.set(contextMeasured, forKey: "contextMeasured")
+        deletedChatIds.insert(id)
         let title = savedList.first { $0.id == id }?.title ?? "Chat"
         let pending = PendingDelete(kind: "chat", slug: slug, chatId: id, name: title, due: Date().addingTimeInterval(5))
         pendingDeletes.append(pending)
         pendingUndo = PendingUndo(text: "“\(title)” deleted") { [weak self] in
             self?.pendingDeletes.removeAll { $0.id == pending.id }
+            self?.deletedChatIds.remove(id)
             self?.chatLists[slug] = savedList
             self?.threads[id] = savedMessages
             self?.pendingUndo = nil
@@ -479,13 +495,28 @@ final class AppModel {
         scheduleDeletes(undoId: pendingUndo?.id)
     }
 
+    /// Start a brand-new chat in a project, with a fresh id — never the deleted first chat's id,
+    /// so a new chat after a delete is not mistaken for the deleted one (or dropped by the
+    /// build computer as a deleted thread).
+    func startFreshChat(_ slug: String) -> String {
+        let id = UUID().uuidString.lowercased()
+        activeChat[slug] = id
+        var list = chats(slug)
+        list.append(ChatThread(id: id, projectSlug: slug, title: "New chat"))
+        chatLists[slug] = list
+        threads[id] = []
+        return id
+    }
+
     // MARK: Chat (local until the build computer is connected)
 
     /// The chat on screen for a project (its first chat until another is opened).
     func chatKey(_ slug: String) -> String { activeChat[slug] ?? slug }
     func chats(_ slug: String) -> [ChatThread] {
-        let gone = PendingDeletes.hiddenChats(pendingDeletes)
-        return (chatLists[slug] ?? [ChatThread(id: slug, projectSlug: slug, title: "First chat")]).filter { $0.id == slug || !gone.contains($0.id) }
+        let gone = PendingDeletes.hiddenChats(pendingDeletes).union(deletedChatIds)
+        if let list = chatLists[slug] { return list.filter { !gone.contains($0.id) } }
+        if deletedChatIds.contains(slug) { return [] }
+        return [ChatThread(id: slug, projectSlug: slug, title: "First chat")]
     }
     func currentChat(_ slug: String) -> ChatThread? { chats(slug).first { $0.id == chatKey(slug) } }
 
@@ -511,6 +542,8 @@ final class AppModel {
             clean = files.isEmpty ? (images.count == 1 ? "(photo)" : "(\(images.count) photos)") : "(\(files.map(\.name).joined(separator: ", ")))"
         }
         guard !clean.isEmpty, projects.projects.contains(where: { $0.slug == slug }) else { return }
+        // The chat on screen was deleted: start a brand-new one instead of writing into the deleted thread.
+        if deletedChatIds.contains(chatKey(slug)) { _ = startFreshChat(slug) }
         let key = chatKey(slug)
         var shown = clean
         if !images.isEmpty { shown += "\n📎 \(images.count) photo\(images.count == 1 ? "" : "s")" }
