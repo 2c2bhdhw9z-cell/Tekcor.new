@@ -151,6 +151,8 @@ extension AppModel {
     func unqueue(_ slug: String, _ id: UUID) { queuedChats[slug]?.removeAll { $0.id == id } }
 
     private func setChat(_ slug: String, _ key: String, _ change: (inout ChatThread) -> Void) {
+        // Never re-create a deleted chat from a stale context update.
+        guard !deletedChatIds.contains(key) else { return }
         var list = chats(slug)
         if let i = list.firstIndex(where: { $0.id == key }) { change(&list[i]) }
         else { var c = ChatThread(id: key, projectSlug: slug, title: key == slug ? "First chat" : "Chat"); change(&c); list.append(c) }
