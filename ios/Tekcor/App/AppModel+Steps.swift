@@ -474,7 +474,12 @@ extension AppModel {
 
     func loadThread(_ slug: String) async {
         guard !demo, let repo = dataRepo else { return }
-        if let f = try? await repo.chats(slug) { chatLists[slug] = f.withFirst(slug) }
+        if let f = try? await repo.chats(slug) {
+            // A deleted first chat stays gone on relaunch: withFirst must not re-list it.
+            let gone = Set((try? await repo.deleted())?.chats ?? [])
+            chatLists[slug] = f.withFirst(slug, deleted: gone)
+            deletedChatIds.formUnion(gone)
+        }
         let key = chatKey(slug)
         if let lines = try? await repo.thread(key), !lines.isEmpty {
             let local = threads[key] ?? []
