@@ -484,7 +484,7 @@ struct ChatSwitcher: View {
         } label: {
             HStack(spacing: 6) {
                 if current?.isFork == true { Image(systemName: "arrow.triangle.branch").tkFont(12, weight: .semibold) }
-                Text(current?.title ?? "First chat").tkFont(13, weight: .semibold).lineLimit(1)
+                Text(current?.title ?? "New chat").tkFont(13, weight: .semibold).lineLimit(1)
                 Image(systemName: "chevron.down").tkFont(10, weight: .bold)
             }
             .foregroundStyle(.primary)
