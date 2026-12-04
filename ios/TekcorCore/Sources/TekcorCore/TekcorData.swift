@@ -72,30 +72,24 @@ public struct TekcorDataRepo: Sendable {
                              message: message, initial: Roadmap(), change: change)
     }
 
-    /// Create a project: a private repo tekcor-p-<slug> plus an entry in the index.
+    /// Create a project: NO new GitHub repo. Every project lives on its own branch of
+    /// tekcor-data (project/<slug>), so starting a chat never makes a tekcor-p-* repo.
+    /// A deleted project's name is never reused (its tombstone would hide the new one).
     public func createProject(name: String) async throws -> Project {
-        let taken = try await api.userRepoNames()
-        // A deleted project's name is never reused (its tombstone would hide the new one).
-        let known = try await projects().projects.map { Slug.repoName(for: $0.slug) } + (try await deleted().projects.map { Slug.repoName(for: $0) })
+        let taken = Set(try await projects().projects.map(\.slug) + (try await deleted().projects))
         var slug = Slug.make(name)
-        let repoName = Slug.uniqueRepoName(base: Slug.repoName(for: slug), taken: taken.union(known))
-        slug = String(repoName.dropFirst("tekcor-p-".count))
-        let project: Project
-        do {
-            let repo = try await api.createPrivateRepo(name: repoName, description: "A tekcor project: \(name)")
-            try? await api.addRepoToInstallations(repoId: repo.id)
-            project = Project(slug: slug, name: name, repo: repoName)
-        } catch is GitHubAPI.RepoCreationError {
-            // GitHub won't let this sign-in make repositories: keep the project on its own
-            // branch of tekcor-data instead. Needs nothing beyond Contents access. Never fails the owner.
-            let branch = "project/\(slug)"
-            if try await !api.branchExists(owner: owner, repo: Self.name, branch: branch) {
-                try await api.createOrphanBranch(owner: owner, repo: Self.name, branch: branch,
-                                                 files: ["README.md": "# \(name)\n\nA tekcor project.\n"],
-                                                 message: "tekcor: start \(name)")
-            }
-            project = Project(slug: slug, name: name, repo: Self.name, branch: branch)
+        if taken.contains(slug) {
+            var n = 2
+            while taken.contains("\(slug)-\(n)") { n += 1 }
+            slug = "\(slug)-\(n)"
         }
+        let branch = "project/\(slug)"
+        if try await !api.branchExists(owner: owner, repo: Self.name, branch: branch) {
+            try await api.createOrphanBranch(owner: owner, repo: Self.name, branch: branch,
+                                             files: ["README.md": "# \(name)\n\nA tekcor project.\n"],
+                                             message: "tekcor: start \(name)")
+        }
+        let project = Project(slug: slug, name: name, repo: Self.name, branch: branch)
         try await updateProjects("tekcor: add project \(slug)") { idx in
             idx.projects.removeAll { $0.slug == slug }
             idx.projects.append(project)
