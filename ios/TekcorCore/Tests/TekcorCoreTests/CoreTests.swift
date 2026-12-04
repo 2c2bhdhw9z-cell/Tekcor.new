@@ -275,12 +275,20 @@ final class TekcorDataTests: XCTestCase {
     }
 
     func testCreateProjectSuffix() async throws {
+        // No new repo is ever made: a second "Todo" gets slug todo-2 on a tekcor-data branch,
+        // even when a tekcor-p-todo repo already exists.
         let fake = FakeGitHub()
         fake.repos = ["tekcor-data", "tekcor-p-todo"]
         let data = TekcorDataRepo(api: GitHubAPI(token: "t", transport: fake), owner: "me")
+        _ = try await data.bootstrap()
+        let first = try await data.createProject(name: "Todo")
+        XCTAssertEqual(first.repo, "tekcor-data")
+        XCTAssertEqual(first.branch, "project/todo")
         let p = try await data.createProject(name: "Todo")
-        XCTAssertEqual(p.repo, "tekcor-p-todo-2")
+        XCTAssertEqual(p.repo, "tekcor-data")
+        XCTAssertEqual(p.branch, "project/todo-2")
         XCTAssertEqual(p.slug, "todo-2")
+        XCTAssertFalse(fake.repos.contains("tekcor-p-todo-2"), "no new repo is made")
     }
 }
 
