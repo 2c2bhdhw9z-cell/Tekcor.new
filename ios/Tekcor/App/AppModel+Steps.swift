@@ -151,6 +151,7 @@ extension AppModel {
                 try? await api.enablePages(owner: login, repo: site)
             }
         } catch { show(error); return }
+        await prepareLiveDatabase(slug)
         if await startJob(slug, "/projects/\(slug)/publish", [:], say: "Publish this app to the web.") {
             published[slug] = URL(string: "https://\(site)/\(slug)/")
         }
@@ -723,6 +724,29 @@ extension AppModel {
         } catch {
             return (error as? FriendlyError)?.message ?? "The database refused that change."
         }
+    }
+
+    /// At first Publish: create the Live schema, record a backup, then push pending migrations (rule 18).
+    func prepareLiveDatabase(_ slug: String) async {
+        guard let t = Keychain.get(.supabaseToken), let ref = supabaseProject?.id, let repo = dataRepo else { return }
+        let appId = AppDataSQL.appId(for: slug)
+        do {
+            var cfg = try await repo.appData(slug)
+            guard cfg.appId != nil else { return }
+            let api = SupabaseAPI(token: t)
+            if !cfg.liveCreated {
+                _ = try await api.query(ref: ref, AppDataSQL.setup(appId: appId, live: true))
+                try await api.exposeSchemas(ref: ref, [AppDataSQL.schema(appId), AppDataSQL.schema(appId, live: true)])
+                cfg = try await repo.updateAppData(slug) { $0.liveCreated = true }
+            }
+            _ = try await api.query(ref: ref, "select 1 from \(AppDataSQL.schema(appId, live: true))._tekcor_migrations limit 1;")
+            cfg = try await repo.updateAppData(slug) { $0.lastLiveBackupAt = Date() }
+            let pending = (dataLayouts[slug]?.migrations ?? []).filter { !cfg.liveApplied.contains($0.name) }
+            for m in pending {
+                _ = try await api.query(ref: ref, AppDataSQL.apply(appId: appId, name: m.name, sql: m.sql, live: true))
+                cfg = try await repo.updateAppData(slug) { $0.liveApplied.append(m.name) }
+            }
+        } catch { show(error) }
     }
 }
 
