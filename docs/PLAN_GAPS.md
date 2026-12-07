@@ -8,7 +8,7 @@ Checked against the code itself (iOS SwiftUI app and the worker), not the AUDIT 
 
 Of the 22 that were Missing, 18 are now Built and 4 are still Missing. Of the 17 that were Partial, 8 are now Built and 9 are still Partial. 13 items still open (12 to build; lost-phone Settings stays out), 26 now done.
 
-Closed in the 7 Dec batch (SHA pending): Problems list; Quick Build 1–3 item checklist; code editor with checkpoint on save; History sheet; MCP ready-made short list; Settings list to revoke tool allowances.
+Closed in the 7 Dec batch (0a0497f): Problems list; Quick Build 1–3 item checklist; code editor with checkpoint on save; History sheet; MCP ready-made short list; Settings list to revoke tool allowances.
 
 ## Still Missing
 
