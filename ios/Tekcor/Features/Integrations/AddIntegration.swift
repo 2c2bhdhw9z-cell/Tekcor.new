@@ -1,5 +1,6 @@
 import SwiftUI
 import AuthenticationServices
+import UIKit
 import UniformTypeIdentifiers
 import TekcorCore
 
@@ -181,6 +182,9 @@ struct AddServiceSheet: View {
             let tr = try await transport.send(tokenReq)
             let tokens = try MCPOAuth.parseTokens(data: tr.body)
             key = tokens.accessToken
+            if let refresh = tokens.refreshToken, !refresh.isEmpty {
+                Keychain.set(refresh, account: "int.\(draft.id).refresh")
+            }
         } catch let f as FriendlyError { problem = f.message } catch { problem = error.localizedDescription }
     }
 
@@ -188,16 +192,23 @@ struct AddServiceSheet: View {
     private static func authSession(url: URL) async throws -> URL {
         try await withCheckedThrowingContinuation { cont in
             let session = ASWebAuthenticationSession(url: url, callbackURLScheme: MCPOAuth.callbackScheme) { callback, err in
+                heldAuthSession = nil
                 if let callback { cont.resume(returning: callback) }
                 else { cont.resume(throwing: err ?? FriendlyError("Sign-in was cancelled.")) }
             }
             session.prefersEphemeralWebBrowserSession = true
+            session.presentationContextProvider = authPresenter
+            heldAuthSession = session
             let started = session.start()
-            if !started { cont.resume(throwing: FriendlyError("Couldn't open the sign-in page.")) }
-            // Keep the session alive for the duration of the continuation.
-            objc_setAssociatedObject(session, "tekcor.mcp.session", session, .OBJC_ASSOCIATION_RETAIN_NONATOMIC)
+            if !started {
+                heldAuthSession = nil
+                cont.resume(throwing: FriendlyError("Couldn't open the sign-in page."))
+            }
         }
     }
+
+    private static var heldAuthSession: ASWebAuthenticationSession?
+    private static let authPresenter = MCPAuthPresenter()
 
     private func add() async {
         if let bad = IntegrationCheck.check(url: address.wrappedValue) { problem = bad; return }
@@ -422,5 +433,14 @@ struct AddSkillSheet: View {
             try await model.installSkill(source, review: review, slug: scope == "global" ? nil : scope)
             dismiss()
         } catch let f as FriendlyError { problem = f.message } catch { problem = error.localizedDescription }
+    }
+}
+
+
+/// Gives the system sign-in sheet a window to present from.
+final class MCPAuthPresenter: NSObject, ASWebAuthenticationPresentationContextProviding {
+    func presentationAnchor(for session: ASWebAuthenticationSession) -> ASPresentationAnchor {
+        let scenes = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }
+        return scenes.flatMap(\.windows).first { $0.isKeyWindow } ?? ASPresentationAnchor()
     }
 }

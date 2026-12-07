@@ -54,6 +54,7 @@ extension AppModel {
             throw FriendlyError("E2B holds 10 keys per project and all 10 are used. Remove a service that has a key first.")
         }
         try await e2b.putSecret(item.secretName, value: key)
+        Keychain.set(key, account: "int.\(item.id)")
     }
 
     /// Opens the build computer's internet to this one server, then asks it what tools it has.
@@ -82,7 +83,7 @@ extension AppModel {
         if let c = IntegrationCheck.check(url: draft.url ?? draft.baseUrl ?? "") { throw FriendlyError(c) }
         var item = draft
         if let key, !key.isEmpty {
-            if draft.kind == .webapi { try await storeKey(key, for: draft) }
+            try await storeKey(key, for: draft)
             item.hasKey = true
         }
         if draft.kind == .mcp { item.pins = Dictionary(uniqueKeysWithValues: tools.map { ($0.name, $0.pin) }) }
