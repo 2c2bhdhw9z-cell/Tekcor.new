@@ -8,14 +8,23 @@ public struct AppDataConfig: Codable, Equatable, Sendable {
     public var appId: String?
     public var schema: String?
     public var applied: [String] = []
-    public init(appId: String? = nil, schema: String? = nil, applied: [String] = []) { self.appId = appId; self.schema = schema; self.applied = applied }
+    public var liveCreated: Bool = false
+    public var liveApplied: [String] = []
+    public var lastLiveBackupAt: Date? = nil
+    public init(appId: String? = nil, schema: String? = nil, applied: [String] = [], liveCreated: Bool = false, liveApplied: [String] = [], lastLiveBackupAt: Date? = nil) {
+        self.appId = appId; self.schema = schema; self.applied = applied
+        self.liveCreated = liveCreated; self.liveApplied = liveApplied; self.lastLiveBackupAt = lastLiveBackupAt
+    }
     public init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         appId = try? c.decodeIfPresent(String.self, forKey: .appId)
         schema = try? c.decodeIfPresent(String.self, forKey: .schema)
         applied = (try? c.decode([String].self, forKey: .applied)) ?? []
+        liveCreated = (try? c.decodeIfPresent(Bool.self, forKey: .liveCreated)) ?? false
+        liveApplied = (try? c.decode([String].self, forKey: .liveApplied)) ?? []
+        lastLiveBackupAt = try? c.decodeIfPresent(Date.self, forKey: .lastLiveBackupAt)
     }
-    enum CodingKeys: String, CodingKey { case appId, schema, applied }
+    enum CodingKeys: String, CodingKey { case appId, schema, applied, liveCreated, liveApplied, lastLiveBackupAt }
 }
 
 public struct SupabaseProject: Codable, Equatable, Sendable {
@@ -210,8 +219,9 @@ public enum AppDataSQL {
 
     public static func schema(_ appId: String, live: Bool = false) -> String { "app_\(appId)_\(live ? "live" : "test")" }
 
-    public static func setup(appId: String) -> String {
-        let s = schema(appId)
+    public static func setup(appId: String, live: Bool = false) -> String {
+        let s = schema(appId, live: live)
+        let fn = live ? "is_member_\(appId)_live" : "is_member_\(appId)"
         return """
         create schema if not exists private;
         create schema if not exists \(s);
@@ -223,22 +233,22 @@ public enum AppDataSQL {
         alter schema \(s) owner to \(s)_owner;
         create table if not exists \(s).members (user_id uuid primary key references auth.users on delete cascade, added_at timestamptz not null default now());
         alter table \(s).members enable row level security;
-        create or replace function private.is_member_\(appId)() returns boolean language sql stable set search_path = '' as $$
+        create or replace function private.\(fn)() returns boolean language sql stable set search_path = '' as $$
           select exists (select 1 from \(s).members m where m.user_id = (select auth.uid()));
         $$;
         drop policy if exists "members see themselves" on \(s).members;
         create policy "members see themselves" on \(s).members for select to authenticated using (user_id = (select auth.uid()));
         grant usage on schema \(s) to authenticated, anon;
         grant usage on schema private to authenticated;
-        grant execute on function private.is_member_\(appId)() to authenticated;
+        grant execute on function private.\(fn)() to authenticated;
         create table if not exists \(s)._tekcor_migrations (name text primary key, applied_at timestamptz not null default now());
         revoke all on \(s)._tekcor_migrations from anon, authenticated;
         """
     }
 
     /// Run one migration and record it, in one transaction so a failure rolls back (rule 19).
-    public static func apply(appId: String, name: String, sql: String) -> String {
-        let s = schema(appId)
+    public static func apply(appId: String, name: String, sql: String, live: Bool = false) -> String {
+        let s = schema(appId, live: live)
         let safeName = name.replacingOccurrences(of: "'", with: "''")
         return "begin;\nset local search_path = \(s);\n\(sql)\ninsert into \(s)._tekcor_migrations(name) values ('\(safeName)');\ncommit;"
     }
