@@ -66,3 +66,100 @@ describe('canvas tools: full control', () => {
     await expect(box.run('canvas_add', { kind: 'file', title: 'a.txt', text: 'hi' })).rejects.toThrow(/phone/)
   })
 })
+
+describe('canvas search, compare, inspect and links', () => {
+  async function ipa(name: string, version: string, extra?: string) {
+    const { execFileSync } = await import('node:child_process')
+    const root = await fs.mkdtemp(path.join(os.tmpdir(), 'ipa-'))
+    const app = path.join(root, 'Payload', 'Club.app')
+    await fs.mkdir(app, { recursive: true })
+    await fs.writeFile(path.join(app, 'Info.plist'), `<?xml version="1.0"?><plist version="1.0"><dict>
+      <key>CFBundleDisplayName</key><string>${name}</string>
+      <key>CFBundleShortVersionString</key><string>${version}</string>
+      <key>CFBundleVersion</key><string>1</string>
+      <key>CFBundleIdentifier</key><string>cell.club</string>
+      <key>NSCameraUsageDescription</key><string>Take photos</string>
+    </dict></plist>`)
+    if (extra) await fs.writeFile(path.join(app, extra), 'x')
+    const file = path.join(root, 'Club.ipa')
+    execFileSync('zip', ['-qr', file, 'Payload'], { cwd: root })
+    const b = await fs.readFile(file)
+    await fs.rm(root, { recursive: true, force: true })
+    return b
+  }
+
+  it('reads an .ipa name, version and permissions, and compares two versions', async () => {
+    const v1 = await ipa('Club', '1.0')
+    const v2 = await ipa('Club Scores', '1.1', 'Extra.bin')
+    const older = await (await import('../src/features/canvasFiles.js')).metaFor('Club.ipa', v1)
+    const newer = await (await import('../src/features/canvasFiles.js')).metaFor('Club.ipa', v2)
+    expect(older.name).toBe('Club')
+    expect(older.version).toBe('1.0')
+    expect(older.id).toBe('cell.club')
+    expect(older.permissions.some((p) => p.includes('NSCameraUsageDescription'))).toBe(true)
+    const diff = (await import('../src/features/canvasFiles.js')).compareMeta(older, newer)
+    expect(diff).toContain('Club Scores')
+    expect(diff).toMatch(/1\.0.*1\.1/)
+    expect(diff).toContain('Extra.bin')
+  })
+
+  it('searches the canvas and compares versions through the tools', async () => {
+    const store = new Map<string, Buffer>()
+    let n = 0
+    const box = new CanvasToolbox({ items: [] }, {
+      upload: async (_name, bytes) => { const ref = String(++n); store.set(ref, bytes); return { assetRef: ref, size: bytes.length } },
+      read: async (ref) => store.get(ref),
+    })
+    await box.run('canvas_add', { kind: 'note', title: 'Prices', text: 'The PDF about prices', group: 'docs' })
+    await box.run('canvas_add', { kind: 'link', title: 'Site', url: 'https://example.com/about' })
+    const found = JSON.parse(await box.run('canvas_search', { query: 'prices' }))
+    expect(found.count).toBe(1)
+    expect(found.items[0].title).toBe('Prices')
+    const project = await fs.mkdtemp(path.join(os.tmpdir(), 'proj-'))
+    const v1 = await ipa('Club', '1.0')
+    const v2 = await ipa('Club', '1.1', 'New.txt')
+    await fs.writeFile(path.join(project, 'Club.ipa'), v1)
+    const boxed = new CanvasToolbox({ items: [] }, {
+      projectDir: project,
+      upload: async (_name, bytes) => { const ref = String(++n); store.set(ref, bytes); return { assetRef: ref, size: bytes.length } },
+      read: async (ref) => store.get(ref),
+    })
+    await boxed.run('canvas_add', { kind: 'file', title: 'Club.ipa', path: 'Club.ipa' })
+    await fs.writeFile(path.join(project, 'Club.ipa'), v2)
+    await boxed.run('canvas_add', { kind: 'file', title: 'Club.ipa', path: 'Club.ipa' })
+    const id = boxed.current.items[0].id
+    const cmp = await boxed.run('canvas_compare', { id })
+    expect(cmp).toMatch(/1\.0.*1\.1/)
+    expect(cmp).toContain('New.txt')
+  })
+
+  it('opens a link through fetchLink and uses the inspector hook, not a fallback, when one is set', async () => {
+    let inspected = 0
+    const store = new Map<string, Buffer>()
+    const box = new CanvasToolbox({ items: [] }, {
+      upload: async (_n, bytes) => { store.set('1', bytes); return { assetRef: '1', size: bytes.length } },
+      read: async (ref) => store.get(ref),
+      inspect: async (title, bytes) => { inspected++; return { text: `inspected ${title} ${bytes.length}` } },
+      describe: async () => 'should not run',
+      fetchLink: async (url) => `page of ${url}`,
+    })
+    await box.run('canvas_add', { kind: 'link', title: 'Docs', url: 'https://example.com/readme' })
+    const link = box.current.items[0]
+    expect(await box.run('canvas_open', { id: link.id })).toContain('page of https://example.com/readme')
+    await box.run('canvas_add', { kind: 'file', title: 'logo.png', text: 'xxxx' })
+    // png without a header still goes through inspect
+    const pic = box.current.items[1]
+    // give it a real png
+    const b = png(8, 8)
+    store.set('1', b)
+    // The file just added used text, so asset is '1' only if we uploaded — canvas_add with text uploads.
+    expect(await box.run('canvas_open', { id: pic.id })).toContain('inspected logo.png')
+    expect(inspected).toBeGreaterThan(0)
+  })
+
+  it('refuses a private link', async () => {
+    const { fetchPublicPage } = await import('../src/features/canvasFiles.js')
+    await expect(fetchPublicPage('https://127.0.0.1/secret')).rejects.toThrow(/private|internal/)
+    await expect(fetchPublicPage('http://example.com')).rejects.toThrow(/https/)
+  })
+})

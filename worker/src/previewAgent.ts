@@ -5,6 +5,7 @@ import { execFile } from 'node:child_process'
 import { createServer, type SecretStore } from './server.js'
 import { safeProjectPath } from './security/paths.js'
 import { ALLOWED_COMMANDS } from './ai/tools.js'
+import { applyHashRouting, PUBLISH_BASE } from './features/publishSite.js'
 
 /**
  * Runs inside each preview computer (rule 3) next to the Vite dev server. It only accepts file
@@ -82,17 +83,27 @@ export async function exportSite(appDir: string, base: string): Promise<{ built:
     }
     await walk(root)
   }
+  const hash = () => {
+    for (const f of out) {
+      if (!/\.(js|mjs|cjs|jsx|tsx|ts|html)$/i.test(f.path)) continue
+      const text = Buffer.from(f.b64, 'base64').toString('utf8')
+      const next = applyHashRouting(text)
+      if (next !== text) f.b64 = Buffer.from(next, 'utf8').toString('base64')
+    }
+  }
   if (pkg?.scripts?.build) {
     const usesVite = !!(pkg.dependencies?.vite ?? pkg.devDependencies?.vite)
-    const r = usesVite ? await run('npx', ['vite', 'build', '--base', base.endsWith('/') ? base : base + '/'], appDir) : await run('npm', ['run', 'build'], appDir)
+    const viteBase = !base || base === PUBLISH_BASE || base === './' ? './' : (base.endsWith('/') ? base : base + '/')
+    const r = usesVite ? await run('npx', ['vite', 'build', '--base', viteBase], appDir) : await run('npm', ['run', 'build'], appDir)
     if (r.code !== 0) throw new Error(`The app didn't build:\n${r.output}`)
     for (const dir of ['dist', 'build', 'out']) {
-      try { await fsp.access(path.join(appDir, dir, 'index.html')); await collect(path.join(appDir, dir), /^$/); return { built: true, files: out, log: r.output } } catch { /* next */ }
+      try { await fsp.access(path.join(appDir, dir, 'index.html')); await collect(path.join(appDir, dir), /^$/); hash(); return { built: true, files: out, log: r.output } } catch { /* next */ }
     }
     throw new Error('The app built, but tekcor found no index.html in dist/, build/ or out/.')
   }
   try { await fsp.access(path.join(appDir, 'index.html')) } catch { throw new Error('This app has no index.html and no build script, so there is nothing to publish yet.') }
   await collect(appDir, /^(node_modules|\.git)(\/|$)|^package(-lock)?\.json$/)
+  hash()
   return { built: false, files: out }
 }
 

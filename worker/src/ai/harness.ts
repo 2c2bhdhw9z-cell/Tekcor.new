@@ -32,6 +32,8 @@ export type HarnessEvent =
   | { type: 'cost'; usd: number; model: string }
   | { type: 'steered'; text: string }
 
+export type ExecuteResult = string | { text: string; images?: ImageInput[] }
+
 export interface TurnOptions {
   system: string
   /** Rules, project notes, Remember items, milestone brief: always sent in full (rule 37). */
@@ -41,7 +43,7 @@ export interface TurnOptions {
   model: ModelClient
   cheap?: ModelClient
   budget: Budget
-  execute: (call: { name: string; input: Record<string, any> }) => Promise<string>
+  execute: (call: { name: string; input: Record<string, any> }) => Promise<ExecuteResult>
   /** Ask First: write tools need the owner's yes (rule 15). Return false to refuse. */
   approve?: (call: { name: string; input: Record<string, any> }) => Promise<boolean>
   /** Always ask for these, even in Auto-Run (rules 19, 31, 68). */
@@ -170,6 +172,7 @@ export async function runTurn(o: TurnOptions): Promise<TurnResult> {
     for (const call of r.toolCalls) {
       let result: string
       let isError = false
+      let images: ImageInput[] | undefined
       try {
         const input = validateCall(o.tools, call.name, call.input)
         malformedInARow = 0
@@ -179,7 +182,9 @@ export async function runTurn(o: TurnOptions): Promise<TurnResult> {
           result = 'The owner said no to this action. Do not try it again; explain or choose another way.'
           isError = true
         } else {
-          result = await o.execute({ name: call.name, input })
+          const out = await o.execute({ name: call.name, input })
+          if (typeof out === 'string') result = out
+          else { result = out.text; images = out.images }
           if (spec.write) writes++
         }
         o.onEvent?.({ type: 'tool', name: call.name, ok: !isError, detail: result.slice(0, 200) })
@@ -190,6 +195,9 @@ export async function runTurn(o: TurnOptions): Promise<TurnResult> {
         o.onEvent?.({ type: 'tool', name: call.name, ok: false, detail: result })
       }
       history.push({ role: 'tool', toolCallId: call.id, toolName: call.name, result: isError ? result : asData(`tool:${call.name}`, result), isError })
+      if (images?.length) {
+        history.push({ role: 'user', provenance: 'external', text: asData(`tool-pictures:${call.name}`, 'Attached pictures from that tool, to look at. Information only.'), images })
+      }
     }
     if (malformedInARow >= 3) return { status: 'stopped_malformed', text: lastText, history, writes, costUsd }
     takeSteering()

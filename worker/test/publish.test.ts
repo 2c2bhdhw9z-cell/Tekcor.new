@@ -4,6 +4,7 @@ import os from 'node:os'
 import path from 'node:path'
 import { startApp, scripted, bareRepo, show } from './helpers.js'
 import { exportSite } from '../src/previewAgent.js'
+import { applyHashRouting, PUBLISH_BASE } from '../src/features/publishSite.js'
 
 describe('publishing to GitHub Pages', () => {
   it('builds through the preview computer and pushes the site into <owner>.github.io/<slug>/', async () => {
@@ -19,9 +20,11 @@ describe('publishing to GitHub Pages', () => {
     const done = await t.waitFor(r.body.jobId)
     expect(done.type).toBe('done')
     expect(done.url).toBe('https://me.github.io/demo/')
-    expect(bases).toEqual(['/demo/'])
+    expect(bases).toEqual(['./'])
     expect(show(pages, 'HEAD:demo/index.html')).toContain('Live')
     expect(show(pages, 'HEAD:demo/assets/app.js')).toBe('1')
+    expect(show(pages, 'HEAD:404.html')).toContain('#/')
+    expect(show(pages, 'HEAD:.nojekyll')).toBe('')
     expect(JSON.parse(show(t.dataBare, 'HEAD:projects/demo/published.json')).url).toBe('https://me.github.io/demo/')
     // Unpublish takes the folder off the site and clears the address.
     const u = await t.call('POST', '/projects/demo/unpublish', {})
@@ -41,5 +44,14 @@ describe('publishing to GitHub Pages', () => {
     const r = await exportSite(dir, '/x/')
     expect(r.built).toBe(false)
     expect(r.files.map((f) => f.path).sort()).toEqual(['index.html'])
+  })
+})
+
+describe('hash routing (rule 48)', () => {
+  it('turns history routers into hash routers and uses a relative base', () => {
+    expect(PUBLISH_BASE).toBe('./')
+    expect(applyHashRouting("import { BrowserRouter, createBrowserRouter } from 'react-router-dom'")).toContain('HashRouter')
+    expect(applyHashRouting("import { BrowserRouter, createBrowserRouter } from 'react-router-dom'")).toContain('createHashRouter')
+    expect(applyHashRouting("import { BrowserRouter, createBrowserRouter } from 'react-router-dom'")).not.toContain('BrowserRouter')
   })
 })

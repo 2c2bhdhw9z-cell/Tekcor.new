@@ -1,7 +1,7 @@
 import fs from 'node:fs/promises'
 import path from 'node:path'
 import { git } from './git.js'
-import { runTurn, type HMessage, type ModelClient, type HarnessEvent, type TurnResult, type ImageInput } from './ai/harness.js'
+import { runTurn, type HMessage, type ModelClient, type HarnessEvent, type TurnResult, type ImageInput , type ExecuteResult } from './ai/harness.js'
 import { FileTools, toolsFor, ALLOWED_COMMANDS, type ToolSpec } from './ai/tools.js'
 import { Budget } from './ai/spending.js'
 
@@ -29,7 +29,7 @@ export interface QuickBuildInput {
   extraProtected?: string[]
   /** Canvas, skill, integration and phone tools (rules 31, 65-73). */
   extraTools?: ToolSpec[]
-  extraExecute?: (name: string, input: Record<string, any>) => Promise<string>
+  extraExecute?: (name: string, input: Record<string, any>) => Promise<ExecuteResult>
   /** Actions that always ask, even in Auto-Run: deleting owner canvas items, destructive SQL, write integrations. */
   mustAsk?: (call: { name: string; input: Record<string, any> }) => boolean
   commitSubject?: string

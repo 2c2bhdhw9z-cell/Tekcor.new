@@ -4,6 +4,8 @@ import path from 'node:path'
 import { isoNow } from './roadmap.js'
 import { asData } from '../ai/harness.js'
 import type { ToolSpec } from '../ai/tools.js'
+import type { ImageInput } from '../ai/harness.js'
+import { inspectFile, fetchPublicPage, metaFor, compareMeta, type InspectImage } from './canvasFiles.js'
 
 /**
  * The Canvas (rules 30-35): one per project. Layout, notes and summaries live in tekcor-data
@@ -55,8 +57,12 @@ const str = { type: 'string' }, num = { type: 'number' }, bool = { type: 'boolea
 
 export const CANVAS_TOOLS: ToolSpec[] = [
   { name: 'canvas_list', description: 'List every item on this project\'s Canvas: id, kind, title, summary, group, position, size, versions, who added it.', write: false, input: obj({}) },
-  { name: 'canvas_open', description: 'Open one Canvas item and read it. Text files are read in full; PDFs as their text; zip, ipa and apk as their file list; pictures and other files as their details. Pass version (0 = oldest) to read an older version of a file.', write: false,
+  { name: 'canvas_open', description: 'Open one Canvas item and read it. Pictures are shown; PDFs as text and page pictures; videos as still frames; links as the public page; zip, ipa and apk as name, version, permissions and files. Pass version (0 = oldest) to read an older version of a file.', write: false,
     input: obj({ id: str, version: num }, ['id']) },
+  { name: 'canvas_search', description: 'Search this project\'s Canvas by name, summary, notes, group or link. Use this when the index is not enough (only the newest items are listed in the prompt).', write: false,
+    input: obj({ query: str }, ['query']) },
+  { name: 'canvas_compare', description: 'Compare two versions of a Canvas item and say what changed: version number, permissions, and files added or removed. Defaults to the previous version versus the current one.', write: false,
+    input: obj({ id: str, from: num, to: num }, ['id']) },
   { name: 'canvas_add', description: 'Add to the Canvas: kind "note" (text), "link" (https url), or "file" (either path = a file in the project to copy onto the Canvas, or text = the contents of a new text file named title). A file with the same title as an existing file becomes its new version.', write: false,
     input: obj({ kind: str, title: str, text: str, url: str, path: str, group: str }, ['kind', 'title']) },
   { name: 'canvas_update', description: 'Change a Canvas item: title (rename), text (your notes and Project notes; id "project_notes" makes them if missing), summary, url, group, x/y (move), w/h (resize), remember (keep it in every prompt).', write: false,
@@ -87,7 +93,7 @@ export function kindFor(title: string): Kind {
 export function itemContent(i: CanvasItem, fileText?: string): string {
   if ((i.kind === 'note' || i.kind === 'project_notes') && i.added_by === 'owner') return `Owner's note "${i.title}":\n${i.text ?? ''}`
   if (i.kind === 'note' || i.kind === 'project_notes') return asData(`canvas:${i.title} (drafted by the assistant)`, i.text ?? '')
-  if (i.kind === 'link') return asData(`canvas-link:${i.title}`, `${i.url ?? ''}\n${i.summary ?? ''}`)
+  if (i.kind === 'link') return asData(`canvas-link:${i.title}`, fileText !== undefined ? `${i.url ?? ''}\n${fileText}` : `${i.url ?? ''}\n${i.summary ?? ''}`)
   if (fileText !== undefined) return asData(`canvas-file:${i.title}`, fileText)
   return asData(`canvas-file:${i.title}`, `${i.summary ?? 'No summary yet.'}\n(The file itself couldn't be read just now.)`)
 }
@@ -97,7 +103,12 @@ export const isTexty = (title: string) => TEXTY.test(title)
 /** Rule 32: canvas index, project notes and Remember items go into every prompt. */
 export function canvasPrompt(c: Canvas): string[] {
   if (!c.items.length) return []
-  const index = c.items.map((i) => `- [${i.id.slice(0, 8)}] ${i.kind}: ${i.title}${i.summary ? ` — ${i.summary.slice(0, 160)}` : ''}`).join('\n')
+  const newest = [...c.items].sort((a, b) => b.updated_at.localeCompare(a.updated_at) || b.id.localeCompare(a.id))
+  const shown = newest.slice(0, 50)
+  const groups = [...new Set(c.items.map((i) => i.group).filter((g): g is string => !!g))]
+  const extra = c.items.length > 50 ? ` (${c.items.length - 50} older; use canvas_search)` : ''
+  const groupLine = groups.length ? `Groups: ${groups.join(', ')}.\n` : ''
+  const index = `${c.items.length} items${extra}.\n${groupLine}` + shown.map((i) => `- [${i.id.slice(0, 8)}] ${i.kind}: ${i.title}${i.summary ? ` — ${i.summary.slice(0, 160)}` : ''}`).join('\n')
   const parts = [asData('canvas-index', index)]
   const notes = c.items.find((i) => i.kind === 'project_notes')
   if (notes?.text) parts.push(itemContent(notes))
@@ -116,15 +127,21 @@ export interface CanvasIO {
   read?: (assetRef: string) => Promise<Buffer | undefined>
   upload?: (name: string, bytes: Buffer) => Promise<{ assetRef: string; size: number }>
   projectDir?: string
-  /** Turns a file's bytes into text the model can read (PDF text, archive listing, details). */
+  /** Turns a file's bytes into text the model can read (PDF text, archive listing, details). Prefer inspect when set, so files open on the inspector computer. */
   describe?: (title: string, bytes: Buffer) => Promise<string>
+  /** Open a file on the sealed inspector (no keys, no internet). Returns text and optional pictures. */
+  inspect?: (title: string, bytes: Buffer) => Promise<{ text: string; images?: InspectImage[] }>
+  /** Read a public https page for a Canvas link. */
+  fetchLink?: (url: string) => Promise<string>
 }
 
 const MAX_FILE = 3_000_000
 
 export class CanvasToolbox {
   ops: CanvasOp[] = []
+  lastImages: ImageInput[] = []
   constructor(private base: Canvas, private io: CanvasIO = {}) {}
+  takeImages(): ImageInput[] { const i = this.lastImages; this.lastImages = []; return i }
   get current() { return applyCanvasOps(this.base, this.ops) }
   private find(id: string) {
     const c = this.current.items
@@ -174,17 +191,59 @@ export class CanvasToolbox {
     return `added ${item.id}`
   }
 
+  private async inspect(title: string, bytes: Buffer): Promise<{ text: string; images?: InspectImage[] }> {
+    if (this.io.inspect) return this.io.inspect(title, bytes)
+    if (this.io.describe) return { text: await this.io.describe(title, bytes) }
+    return inspectFile(title, bytes)
+  }
+
   async run(name: string, input: Record<string, any>): Promise<string> {
+    this.lastImages = []
     switch (name) {
       case 'canvas_list': return JSON.stringify(this.current.items.map((i) => ({ id: i.id, kind: i.kind, title: i.title, summary: i.summary, group: i.group, x: i.x, y: i.y, w: i.w, h: i.h, size: i.size, versions: i.asset_ref ? i.versions.length + 1 : undefined, remember: i.remember, added_by: i.added_by, url: i.url ?? undefined })))
+      case 'canvas_search': {
+        const q = String(input.query ?? '').trim().toLowerCase()
+        if (!q) throw new Error('a search query is needed')
+        const words = q.split(/\s+/).filter(Boolean)
+        const hit = (i: CanvasItem) => {
+          const hay = [i.title, i.summary, i.text, i.group, i.url, i.kind].filter(Boolean).join(' ').toLowerCase()
+          return words.every((w) => hay.includes(w))
+        }
+        const found = this.current.items.filter(hit).slice(0, 40)
+        return JSON.stringify({ query: q, count: found.length, items: found.map((i) => ({ id: i.id, kind: i.kind, title: i.title, summary: i.summary, group: i.group, url: i.url ?? undefined })) })
+      }
       case 'canvas_open': {
         const it = this.must(input.id)
+        if (it.kind === 'link') {
+          const url = it.url ?? ''
+          if (!url) return itemContent(it)
+          const fetch = this.io.fetchLink ?? fetchPublicPage
+          const page = await fetch(url)
+          return itemContent(it, page)
+        }
         if (!it.asset_ref) return itemContent(it)
         const b = await this.bytes(it, input.version)
         if (!b) return itemContent(it)
-        const text = isTexty(it.title) ? (b.length > 2_000_000 ? b.subarray(0, 2_000_000).toString('utf8') + '\n[cut off]' : b.toString('utf8'))
-          : this.io.describe ? await this.io.describe(it.title, b) : `${it.kind}, ${b.length} bytes`
-        return itemContent(it, text)
+        if (isTexty(it.title)) {
+          const text = b.length > 2_000_000 ? b.subarray(0, 2_000_000).toString('utf8') + '\n[cut off]' : b.toString('utf8')
+          return itemContent(it, text)
+        }
+        const r = await this.inspect(it.title, b)
+        this.lastImages = (r.images ?? []).map((i) => ({ mime: i.mime, b64: i.b64 }))
+        return itemContent(it, r.text)
+      }
+      case 'canvas_compare': {
+        const it = this.must(input.id)
+        if (!it.asset_ref) throw new Error('only files with versions can be compared')
+        const n = it.versions.length + 1
+        const from = input.from === undefined || input.from === null ? Math.max(0, n - 2) : Number(input.from)
+        const to = input.to === undefined || input.to === null ? n - 1 : Number(input.to)
+        const a = await this.bytes(it, from)
+        const b = await this.bytes(it, to)
+        if (!a || !b) throw new Error("those versions couldn't be read just now")
+        const older = await metaFor(it.title, a)
+        const newer = await metaFor(it.title, b)
+        return itemContent(it, `What changed from version ${from} to ${to}:\n${compareMeta(older, newer)}`)
       }
       case 'canvas_add': {
         const title = String(input.title ?? '').trim().slice(0, 120)

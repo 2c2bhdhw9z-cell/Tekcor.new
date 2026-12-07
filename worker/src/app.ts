@@ -16,7 +16,7 @@ import { MilestoneToolbox, PLAN_SYSTEM, MORE_IDEAS, canMarkDone, isoNow, type Ro
 import { writeSpecPart, approvePart, startSpec, runNextStep, buildAll, allTasksPassed, readStatus, parseTasks, specDir, checkCommand, checkPassed, specSlug, PARTS, type Part, type StepResult } from './features/guided.js'
 import { readProblems } from './features/problems.js'
 import { prepareUndo, applyUndo, cancelUndo } from './features/undo.js'
-import { describeFile } from './features/canvasFiles.js'
+import { describeFile, inspectFile, fetchPublicPage } from './features/canvasFiles.js'
 import { CANVAS_TOOLS, CanvasToolbox, canvasPrompt, itemContent, applyCanvasOps, type Canvas } from './features/canvas.js'
 import { SKILL_TOOLS, skillsPrompt, openSkill, parseSkill, scanSkill, worksCheck, DRAFT_SKILL_SYSTEM, type Skill } from './features/skills.js'
 import { PHONE_TIMEOUT_MS, checkPhoneInput, phoneResult, phoneToolsFor, photoFolder, pickedFileName, type PhoneAnswer } from './features/phone.js'
@@ -32,6 +32,8 @@ import { setLinks, pending, writeNotes, WATCH_DIR, type WatchLink, type PageChan
 import { newMilestone } from './features/roadmap.js'
 import { parseHelpers, readHelpers, helpersFor, runHelpers, helperLine, type HelperRun } from './features/helpers.js'
 import { withBackup } from './ai/backup.js'
+import { SEARCH_MESSAGES_TOOL, searchMessages } from './features/oldMessages.js'
+import { PUBLISH_BASE, listedPublished, clearSite, writeAppFolder, writeSiteShell } from './features/publishSite.js'
 import { drawPictures, needsPicture, PICTURE_ESTIMATE_USD, type DrawPicture } from './features/pictures.js'
 
 const SLUG = /^[a-z0-9][a-z0-9-]{0,60}$/
@@ -132,6 +134,8 @@ export interface AppDeps {
   /** Reads a canvas file (a release asset) as text; undefined when it can't. */
   /** Tests only: canvas file bytes without the phone. */
   readCanvasFile?: (owner: string, repo: string, assetRef: string) => Promise<Buffer | undefined>
+  /** Sealed inspector for Canvas files (no keys, no internet). */
+  inspector?: { inspect: (title: string, bytes: Buffer) => Promise<{ text: string; images?: { mime: string; b64: string }[] }> }
 }
 
 /** What a job is waiting on (the phone's background check-in reads it to post "needs you"). */
@@ -260,6 +264,8 @@ export function createApp(d: AppDeps): Handlers & { jobs: Map<string, RunningJob
     const canvas = new CanvasToolbox(await canvasOf(slug), {
       projectDir: projectDir(slug),
       describe: describeFile,
+      inspect: d.inspector ? (title, bytes) => d.inspector!.inspect(title, bytes) : inspectFile,
+      fetchLink: (url) => fetchPublicPage(url, d.fetchImpl ?? fetch),
       read: async (assetRef) => {
         if (d.readCanvasFile && o) return d.readCanvasFile(o.owner, o.repo, assetRef)
         if (!emit || !o) return undefined
@@ -276,10 +282,19 @@ export function createApp(d: AppDeps): Handlers & { jobs: Map<string, RunningJob
     })
     const skills = await skillsFor(slug)
     const ints = enabledFor(await integrationsOf(), slug)
-    const tools: ToolSpec[] = [...CANVAS_TOOLS, ...(skills.length ? SKILL_TOOLS : [])]
+    const tools: ToolSpec[] = [...CANVAS_TOOLS, ...(skills.length ? SKILL_TOOLS : []), ...(data ? [SEARCH_MESSAGES_TOOL] : [])]
     const handlers = new Map<string, (input: Record<string, any>) => Promise<string>>()
     const mustAskSet = new Map<string, (input: Record<string, any>) => boolean>()
     for (const t of CANVAS_TOOLS) handlers.set(t.name, (input) => canvas.run(t.name, input))
+    if (data) {
+      const repo = data
+      handlers.set('search_old_messages', async (input) => {
+        const threadId = b.threadId && ID.test(b.threadId) ? b.threadId : ''
+        const id = threadId || (ID.test(String(input.threadId ?? '')) ? String(input.threadId) : slug)
+        const messages = await repo.readLines(`threads/${id}`)
+        return searchMessages(messages, String(input.query ?? ''), Number(input.limit) || 20)
+      })
+    }
     mustAskSet.set('canvas_remove', (input) => canvas.needsApproval('canvas_remove', input))
     handlers.set('skill_open', async (input) => openSkill(skills, String(input.name)))
     const notices: string[] = []
@@ -424,7 +439,9 @@ export function createApp(d: AppDeps): Handlers & { jobs: Map<string, RunningJob
       extraExecute: async (name: string, input: Record<string, any>) => {
         const h = handlers.get(name)
         if (!h) throw new Error(`no such tool ${name}`)
-        return h(input)
+        const text = await h(input)
+        const images = canvas.takeImages()
+        return images.length ? { text, images } : text
       },
       mustAsk: (call: { name: string; input: Record<string, any> }) => mustAskSet.get(call.name)?.(call.input) ?? false,
       afterTurn: async () => {
@@ -815,23 +832,56 @@ export function createApp(d: AppDeps): Handlers & { jobs: Map<string, RunningJob
         const site = `${ownerLogin.toLowerCase()}.github.io`
         const id = startJob(slug, 'publish', undefined, async (c) => {
           const say = (text: string) => c.emit({ type: 'progress', event: { type: 'text', text } })
-          say('Building the app for the web…')
-          await d.previews!.ensure(slug)
-          await d.previews!.sync(slug, projectDir(slug))
-          const out = await d.previews!.exportSite!(slug, `/${slug}/`)
-          say(`Putting ${out.files.length} files on GitHub Pages…`)
           const dir = path.join(d.root, 'pages')
           try { await fs.access(path.join(dir, '.git')); await git(dir, ['pull', '-q', '--ff-only'], opt) }
           catch { await fs.rm(dir, { recursive: true, force: true }); await cloneWithRetry(d.root, ['-q', remote(ownerLogin, site), dir], site, opt) }
-          const target = path.join(dir, slug)
-          await fs.rm(target, { recursive: true, force: true })
-          for (const f of out.files) {
-            const full = path.resolve(target, String(f.path))
-            if (!full.startsWith(target + path.sep)) continue
-            await fs.mkdir(path.dirname(full), { recursive: true })
-            await fs.writeFile(full, Buffer.from(String(f.b64), 'base64'))
+          // Rule 48: each deploy replaces the whole site, so every published app is rebuilt with base './' and hash routing.
+          const known = [...owners.keys()]
+          const slugs = new Set(await listedPublished(data ?? undefined, known))
+          slugs.add(slug)
+          const built: Record<string, { files: { path: string; b64: string }[]; built: boolean }> = {}
+          for (const s of slugs) {
+            if (!d.previews!.exportSite) break
+            try {
+              if (owners.get(s) || s === slug) {
+                say(s === slug ? 'Building the app for the web…' : `Rebuilding ${s}…`)
+                await d.previews!.ensure(s)
+                await d.previews!.sync(s, projectDir(s))
+                built[s] = await d.previews!.exportSite(s, PUBLISH_BASE)
+              }
+            } catch (e) {
+              if (s === slug) throw e
+            }
           }
-          await fs.writeFile(path.join(dir, '.nojekyll'), '')
+          // Keep already-published folders we couldn't rebuild, then replace the site.
+          const keep: Record<string, string> = {}
+          for (const s of slugs) {
+            if (built[s]) continue
+            const src = path.join(dir, s)
+            try { await fs.access(src); keep[s] = src } catch { /* none */ }
+          }
+          const keptFiles: Record<string, { path: string; b64: string }[]> = {}
+          for (const [s, src] of Object.entries(keep)) {
+            const files: { path: string; b64: string }[] = []
+            const walk = async (d0: string) => {
+              for (const e of await fs.readdir(d0, { withFileTypes: true })) {
+                const full = path.join(d0, e.name)
+                const rel = path.relative(src, full)
+                if (e.isDirectory()) await walk(full)
+                else if (e.isFile()) files.push({ path: rel, b64: (await fs.readFile(full)).toString('base64') })
+              }
+            }
+            await walk(src)
+            keptFiles[s] = files
+          }
+          await clearSite(dir)
+          for (const s of slugs) {
+            const out = built[s] ?? (keptFiles[s] ? { files: keptFiles[s], built: false } : null)
+            if (out) await writeAppFolder(dir, s, out.files)
+          }
+          await writeSiteShell(dir)
+          const out = built[slug] ?? { files: [], built: false }
+          say(`Putting the site on GitHub Pages…`)
           await git(dir, ['add', '-A'], opt)
           if (await git(dir, ['status', '--porcelain'], opt)) await git(dir, ['commit', '-q', '-m', `Publish ${slug}`], opt)
           await git(dir, ['push', '-q', 'origin', 'HEAD'], opt)
