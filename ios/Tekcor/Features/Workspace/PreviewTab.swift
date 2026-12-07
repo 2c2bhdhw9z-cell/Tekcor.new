@@ -39,19 +39,18 @@ struct PreviewTab: View {
                     .clipShape(RoundedRectangle(cornerRadius: 0))
                     .overlay {
                         if pointing {
-                            Color.white.opacity(0.001)
-                                .contentShape(Rectangle())
-                                .gesture(SpatialTapGesture().onEnded { v in
-                                    Task { if let p = await web.part(at: v.location) { pointed = p; pointing = false } }
-                                })
-                                .overlay(alignment: .top) {
-                                    Text("Tap the part you want to change")
-                                        .tkFont(13, weight: .semibold)
-                                        .padding(.horizontal, 14).frame(height: 34)
-                                        .glassEffect(.regular, in: Capsule())
-                                        .padding(.top, 10)
-                                        .allowsHitTesting(false)
-                                }
+                            CircleOverlay(web: web) { p in
+                                pointed = p
+                                pointing = false
+                            }
+                            .overlay(alignment: .top) {
+                                Text("Tap or circle the part you want to change")
+                                    .tkFont(13, weight: .semibold)
+                                    .padding(.horizontal, 14).frame(height: 34)
+                                    .glassEffect(.regular, in: Capsule())
+                                    .padding(.top, 10)
+                                    .allowsHitTesting(false)
+                            }
                         }
                     }
             } else if let state = model.previewState[project.slug] {
@@ -193,6 +192,41 @@ final class WebHandle {
     return { tag: el.tagName.toLowerCase(), text: text, selector: sel(el), x: r.x, y: r.y, w: r.width, h: r.height };
     """
 
+
+    private static let inBox = """
+    const box = { l: x, t: y, r: x + w, b: y + h, a: Math.max(1, w * h) };
+    function sel(e) {
+      const parts = [];
+      while (e && e.nodeType === 1 && parts.length < 5) {
+        let s = e.tagName.toLowerCase();
+        if (e.id) { parts.unshift(s + '#' + e.id); break; }
+        const c = Array.from(e.classList).slice(0, 2);
+        if (c.length) s += '.' + c.join('.');
+        const p = e.parentElement;
+        if (p) { const same = Array.from(p.children).filter(k => k.tagName === e.tagName); if (same.length > 1) s += ':nth-of-type(' + (same.indexOf(e) + 1) + ')'; }
+        parts.unshift(s); e = p;
+      }
+      return parts.join(' > ');
+    }
+    function info(el) {
+      const r = el.getBoundingClientRect();
+      const text = (el.innerText || el.getAttribute('alt') || el.getAttribute('aria-label') || el.getAttribute('placeholder') || '').trim().replace(/\\s+/g, ' ').slice(0, 160);
+      return { tag: el.tagName.toLowerCase(), text: text, selector: sel(el), x: r.x, y: r.y, w: r.width, h: r.height };
+    }
+    let best = null, bestScore = 0;
+    for (const el of document.querySelectorAll('body *')) {
+      const r = el.getBoundingClientRect();
+      if (r.width < 2 || r.height < 2) continue;
+      const l = Math.max(box.l, r.x), t = Math.max(box.t, r.y), right = Math.min(box.r, r.x + r.width), b = Math.min(box.b, r.y + r.height);
+      const o = Math.max(0, right - l) * Math.max(0, b - t);
+      if (o <= 0) continue;
+      const area = r.width * r.height;
+      const score = (o / area) * (o / box.a) / Math.sqrt(area);
+      if (score > bestScore) { bestScore = score; best = el; }
+    }
+    return best ? info(best) : null;
+    """
+
     func part(at point: CGPoint) async -> PointedPart? {
         guard let v = webView else { return nil }
         let zoom = max(v.scrollView.zoomScale, 0.01)
@@ -209,11 +243,82 @@ final class WebHandle {
         return PointedPart(tag: d["tag"] as? String ?? "", text: d["text"] as? String ?? "", selector: d["selector"] as? String ?? "", snapshot: marked)
     }
 
+
+    /// A short path is a tap; a longer one uses the circled area and picks the tightest part inside it.
+    func part(along path: [CGPoint]) async -> PointedPart? {
+        guard let first = path.first else { return nil }
+        var length: CGFloat = 0
+        var minX = first.x, minY = first.y, maxX = first.x, maxY = first.y
+        var sx: CGFloat = 0, sy: CGFloat = 0
+        var prev = first
+        for pt in path {
+            length += hypot(pt.x - prev.x, pt.y - prev.y)
+            minX = min(minX, pt.x); minY = min(minY, pt.y)
+            maxX = max(maxX, pt.x); maxY = max(maxY, pt.y)
+            sx += pt.x; sy += pt.y
+            prev = pt
+        }
+        if length < 24 { return await part(at: first) }
+        let box = CGRect(x: minX, y: minY, width: max(1, maxX - minX), height: max(1, maxY - minY))
+        if let inside = await part(in: box) { return inside }
+        return await part(at: CGPoint(x: sx / CGFloat(path.count), y: sy / CGFloat(path.count)))
+    }
+
+    func part(in box: CGRect) async -> PointedPart? {
+        guard let v = webView else { return nil }
+        let zoom = max(v.scrollView.zoomScale, 0.01)
+        let args: [String: Double] = ["x": box.minX / zoom, "y": box.minY / zoom, "w": box.width / zoom, "h": box.height / zoom]
+        guard let raw = try? await v.callAsyncJavaScript(Self.inBox, arguments: args, contentWorld: .defaultClient),
+              let d = raw as? [String: Any] else { return nil }
+        let rect = CGRect(x: (d["x"] as? Double ?? 0) * zoom, y: (d["y"] as? Double ?? 0) * zoom,
+                          width: (d["w"] as? Double ?? 0) * zoom, height: (d["h"] as? Double ?? 0) * zoom)
+        guard let shot = try? await v.takeSnapshot(configuration: nil) else { return nil }
+        let marked = UIGraphicsImageRenderer(size: shot.size).image { ctx in
+            shot.draw(at: .zero)
+            Self.outline(rect, in: ctx.cgContext)
+        }
+        return PointedPart(tag: d["tag"] as? String ?? "", text: d["text"] as? String ?? "", selector: d["selector"] as? String ?? "", snapshot: marked)
+    }
+
     nonisolated static func outline(_ rect: CGRect, in c: CGContext) {
         c.setStrokeColor(UIColor.systemRed.cgColor)
         c.setLineWidth(4)
         c.addPath(UIBezierPath(roundedRect: rect.insetBy(dx: -6, dy: -6), cornerRadius: 10).cgPath)
         c.strokePath()
+    }
+}
+
+
+/// Finger path on the preview: a short press is a tap; a longer path is a circle around a part.
+struct CircleOverlay: View {
+    var web: WebHandle
+    var picked: (PointedPart) -> Void
+    @State private var points: [CGPoint] = []
+
+    var body: some View {
+        Color.white.opacity(0.001)
+            .contentShape(Rectangle())
+            .gesture(
+                DragGesture(minimumDistance: 0, coordinateSpace: .local)
+                    .onChanged { v in points.append(v.location) }
+                    .onEnded { v in
+                        let path = points + [v.location]
+                        points = []
+                        Task {
+                            if let p = await web.part(along: path) { picked(p) }
+                        }
+                    }
+            )
+            .overlay {
+                if points.count > 1 {
+                    Path { p in
+                        p.move(to: points[0])
+                        for pt in points.dropFirst() { p.addLine(to: pt) }
+                    }
+                    .stroke(Color.red, style: StrokeStyle(lineWidth: 3, lineCap: .round, lineJoin: .round))
+                    .allowsHitTesting(false)
+                }
+            }
     }
 }
 
