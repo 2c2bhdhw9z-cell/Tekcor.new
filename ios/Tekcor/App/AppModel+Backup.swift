@@ -43,17 +43,19 @@ extension AppModel {
         return url
     }
 
-    private func backupKey() -> SymmetricKey {
-        if let existing = Keychain.get(account: "backup.weekly"), let data = Data(base64Encoded: existing) {
+    private func backupKey() -> SymmetricKey { backupKey(account: "backup.weekly") }
+
+    func backupKey(account: String) -> SymmetricKey {
+        if let existing = Keychain.get(account: account), let data = Data(base64Encoded: existing) {
             return SymmetricKey(data: data)
         }
         let key = SymmetricKey(size: .bits256)
         let data = key.withUnsafeBytes { Data($0) }
-        Keychain.set(data.base64EncodedString(), account: "backup.weekly")
+        Keychain.set(data.base64EncodedString(), account: account)
         return key
     }
 
-    private func encryptBackup(_ data: Data, key: SymmetricKey) throws -> Data {
+    func encryptBackup(_ data: Data, key: SymmetricKey) throws -> Data {
         let box = try AES.GCM.seal(data, using: key)
         guard let combined = box.combined else { throw FriendlyError("Couldn't encrypt the backup.") }
         return combined

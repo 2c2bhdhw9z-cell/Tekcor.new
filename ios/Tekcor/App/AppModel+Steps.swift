@@ -740,6 +740,7 @@ extension AppModel {
                 cfg = try await repo.updateAppData(slug) { $0.liveCreated = true }
             }
             _ = try await api.query(ref: ref, "select 1 from \(AppDataSQL.schema(appId, live: true))._tekcor_migrations limit 1;")
+            try await backupLiveDatabase(appId: appId, ref: ref, token: t)
             cfg = try await repo.updateAppData(slug) { $0.lastLiveBackupAt = Date() }
             let pending = (dataLayouts[slug]?.migrations ?? []).filter { !cfg.liveApplied.contains($0.name) }
             for m in pending {
@@ -747,6 +748,34 @@ extension AppModel {
                 cfg = try await repo.updateAppData(slug) { $0.liveApplied.append(m.name) }
             }
         } catch { show(error) }
+    }
+
+    /// Streams an encrypted `_live` dump to a time-limited release asset on tekcor-data, then the caller applies migrations.
+    func backupLiveDatabase(appId: String, ref: String, token: String) async throws {
+        guard let login = user?.login, let gh = api else { throw FriendlyError("Sign in to GitHub first.") }
+        let schema = AppDataSQL.schema(appId, live: true)
+        let supabase = SupabaseAPI(token: token)
+        let listed = try await supabase.query(ref: ref, try LiveBackup.tablesSQL(schema: schema))
+        let tables = LiveBackup.parseTables(listed.body)
+        var parts: [(name: String, rows: Data)] = []
+        for name in tables {
+            let rows = try await supabase.query(ref: ref, try LiveBackup.dumpSQL(schema: schema, table: name))
+            parts.append((name, rows.body))
+        }
+        let tmp = FileManager.default.temporaryDirectory.appendingPathComponent("live-\(appId).json")
+        FileManager.default.createFile(atPath: tmp.path, contents: nil)
+        let handle = try FileHandle(forWritingTo: tmp)
+        defer { try? handle.close(); try? FileManager.default.removeItem(at: tmp) }
+        try LiveBackup.writeDump(schema: schema, at: Date(), tables: parts, to: handle)
+        try handle.close()
+        let packed = try Data(contentsOf: tmp)
+        let sealed = try encryptBackup(packed, key: backupKey(account: "backup.live"))
+        var rel = try await gh.liveBackupRelease(owner: login, repo: TekcorDataRepo.name, appId: appId)
+        for a in rel.assets ?? [] {
+            try? await gh.deleteAsset(owner: login, repo: TekcorDataRepo.name, id: a.id)
+        }
+        rel = try await gh.liveBackupRelease(owner: login, repo: TekcorDataRepo.name, appId: appId)
+        _ = try await gh.uploadAsset(release: rel, name: LiveBackup.assetName(appId: appId, at: Date()), data: sealed, contentType: "application/octet-stream")
     }
 }
 

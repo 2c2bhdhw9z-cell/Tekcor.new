@@ -69,6 +69,24 @@ extension GitHubAPI {
         return try Self.decode(GitHubAsset.self, r, "upload \(name)")
     }
 
+    /// The time-limited `_live` dump release for one app (replaced on each Publish; never committed).
+    public func liveBackupRelease(owner: String, repo: String, appId: String) async throws -> GitHubRelease {
+        let tag = LiveBackup.tag(appId: appId)
+        let r = try await request("GET", "/repos/\(owner)/\(repo)/releases/tags/\(tag)")
+        if r.ok { return try Self.decode(GitHubRelease.self, r, "read the live backup") }
+        let c = try await request("POST", "/repos/\(owner)/\(repo)/releases", body: [
+            "tag_name": tag, "name": "Live database backup",
+            "body": "Encrypted dump of this app's live database. Replaced on each Publish. Not part of the app.",
+            "draft": false, "prerelease": true,
+        ])
+        return try Self.decode(GitHubRelease.self, c, "make the live backup")
+    }
+
+    /// Removes a release asset (so each Publish leaves only the latest `_live` dump).
+    public func deleteAsset(owner: String, repo: String, id: Int) async throws {
+        _ = try await request("DELETE", "/repos/\(owner)/\(repo)/releases/assets/\(id)")
+    }
+
     /// Download an asset's bytes (signed redirect).
     public func downloadAsset(owner: String, repo: String, id: String) async throws -> Data {
         var req = URLRequest(url: URL(string: base.absoluteString + "/repos/\(owner)/\(repo)/releases/assets/\(id)")!)
