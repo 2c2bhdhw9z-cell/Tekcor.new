@@ -179,6 +179,7 @@ final class AppModel {
         token = t
         await refreshTokenIfNeeded()
         await afterSignIn()
+        if weeklyBackupDue { _ = try? await makeWeeklyBackup() }
     }
 
     func refreshTokenIfNeeded() async {

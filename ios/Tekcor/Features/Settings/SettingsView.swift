@@ -173,6 +173,25 @@ struct SettingsSheet: View {
                     }
                 }
 
+                TKCaps("Backup")
+                card {
+                    HStack {
+                        SettingsRow("Weekly backup", "externaldrive.fill", .blue)
+                        Spacer()
+                        if let at = model.lastWeeklyBackup {
+                            Text(at.formatted(date: .abbreviated, time: .omitted)).tkFont(14).foregroundStyle(t.secondary)
+                        } else {
+                            Text("None yet").tkFont(14).foregroundStyle(t.secondary)
+                        }
+                    }
+                    divider
+                    Button("Back up now") {
+                        Task { _ = try? await model.makeWeeklyBackup() }
+                    }
+                    .tkFont(15, weight: .medium).foregroundStyle(appearance.accentText).frame(minHeight: 36)
+                }
+                foot("Once a week tekcor saves an encrypted copy of your projects and Canvas list to Files or iCloud Drive, off the build computer.")
+
                 Button(role: .destructive) { showWipe = true } label: {
                     Text("Delete all my data").tkFont(15, weight: .semibold).foregroundStyle(.red)
                         .frame(maxWidth: .infinity, minHeight: 44)
