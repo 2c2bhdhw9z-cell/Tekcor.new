@@ -14,7 +14,7 @@ extension AppModel {
         guard let login = user?.login, let api else { throw FriendlyError("Sign in to GitHub first.") }
         var files: [(name: String, data: Data)] = []
         if let s = try? JSONCoding.encoder.encode(settings) { files.append(("settings.json", s)) }
-        let slugs = projects.map(\.slug)
+        let slugs = projects.projects.map(\.slug)
         var canvasCount = 0
         for slug in slugs {
             if let f = try? await api.getFile(owner: login, repo: TekcorDataRepo.name, path: "projects/\(slug)/canvas.json"),
@@ -38,7 +38,7 @@ extension AppModel {
             ?? FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
         try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
         let url = dir.appendingPathComponent(name)
-        try sealed.write(to: url, options: .atomic)
+        try sealed.write(to: url, options: Data.WritingOptions.atomic)
         UserDefaults.standard.set(Date(), forKey: Self.lastBackupKey)
         return url
     }
