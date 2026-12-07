@@ -1,4 +1,5 @@
 import SwiftUI
+import AuthenticationServices
 import UniformTypeIdentifiers
 import TekcorCore
 
@@ -68,6 +69,12 @@ struct AddServiceSheet: View {
                     }
                 }
                 Section {
+                    if kind == .mcp {
+                        Button("Sign in") {
+                            Task { await signInMCP() }
+                        }
+                        .disabled((draft.url ?? "").isEmpty)
+                    }
                     SecureField("Key (optional)", text: $key).textInputAutocapitalization(.never).autocorrectionDisabled()
                     DisclosureGroup("How the key is sent") {
                         TextField("Header", text: $draft.keyHeader).textInputAutocapitalization(.never).autocorrectionDisabled()
@@ -124,6 +131,72 @@ struct AddServiceSheet: View {
             serverName = r.server
             if draft.name.isEmpty { draft.name = r.server ?? draft.host ?? "Tool" }
         } catch let f as FriendlyError { problem = f.message } catch { problem = error.localizedDescription }
+    }
+
+    @MainActor
+    private func signInMCP() async {
+        problem = nil
+        guard let raw = draft.url, !raw.isEmpty else { problem = "Paste the tool's address first."; return }
+        do {
+            let resource = try MCPOAuth.canonicalResource(raw)
+            let transport = URLSessionTransport()
+            var metaURL: String?
+            // Try a 401 to get resource_metadata, then the well-known URLs.
+            do {
+                let probe = try await transport.send(URLRequest(url: URL(string: resource)!))
+                if probe.status == 401 { metaURL = MCPOAuth.parseWWWAuthenticate(probe.header("www-authenticate") ?? "") }
+            } catch { /* fall back to well-known */ }
+            var prm: MCPOAuth.ResourceMetadata?
+            var last: Error?
+            for u in (metaURL.map { [$0] } ?? []) + MCPOAuth.protectedResourceURLs(for: resource) {
+                if let err = URLSafety.check(u) { last = err; continue }
+                do {
+                    let r = try await transport.send(URLRequest(url: URL(string: u)!))
+                    if r.ok { prm = try MCPOAuth.parseResourceMetadata(resource: resource, data: r.body); break }
+                } catch { last = error }
+            }
+            guard let prm else { throw last ?? FriendlyError("Couldn't find how to sign in to that tool.") }
+            var server: MCPOAuth.ServerMetadata?
+            for iss in prm.authorizationServers {
+                for u in try MCPOAuth.authorizationServerMetadataURLs(issuer: iss) {
+                    do {
+                        let r = try await transport.send(URLRequest(url: URL(string: u)!))
+                        if r.ok { server = try MCPOAuth.parseServerMetadata(issuer: iss, data: r.body); break }
+                    } catch { last = error }
+                }
+                if server != nil { break }
+            }
+            guard let server else { throw last ?? FriendlyError("Couldn't find that tool's sign-in server.") }
+            let clientId = "tekcor"
+            let req = try MCPOAuth.authorizationRequest(resource: resource, server: server, clientId: clientId, scopes: prm.scopesSupported)
+            let redirect = try await Self.authSession(url: req.authorizationURL)
+            if let errDesc = MCPOAuth.queryItem(redirect, "error") { throw FriendlyError(errDesc) }
+            try MCPOAuth.checkIss(expected: req.issuer, iss: MCPOAuth.queryItem(redirect, "iss"), advertised: server.issParameterSupported)
+            guard MCPOAuth.queryItem(redirect, "state") == req.state else { throw FriendlyError("The sign-in reply didn't match this request.") }
+            guard let code = MCPOAuth.queryItem(redirect, "code") else { throw FriendlyError("The sign-in reply had no code.") }
+            var tokenReq = URLRequest(url: URL(string: req.tokenEndpoint)!)
+            tokenReq.httpMethod = "POST"
+            tokenReq.setValue("application/x-www-form-urlencoded", forHTTPHeaderField: "Content-Type")
+            tokenReq.httpBody = Data(MCPOAuth.tokenBody(code: code, request: req).utf8)
+            let tr = try await transport.send(tokenReq)
+            let tokens = try MCPOAuth.parseTokens(data: tr.body)
+            key = tokens.accessToken
+        } catch let f as FriendlyError { problem = f.message } catch { problem = error.localizedDescription }
+    }
+
+    @MainActor
+    private static func authSession(url: URL) async throws -> URL {
+        try await withCheckedThrowingContinuation { cont in
+            let session = ASWebAuthenticationSession(url: url, callbackURLScheme: MCPOAuth.callbackScheme) { callback, err in
+                if let callback { cont.resume(returning: callback) }
+                else { cont.resume(throwing: err ?? FriendlyError("Sign-in was cancelled.")) }
+            }
+            session.prefersEphemeralWebBrowserSession = true
+            let started = session.start()
+            if !started { cont.resume(throwing: FriendlyError("Couldn't open the sign-in page.")) }
+            // Keep the session alive for the duration of the continuation.
+            objc_setAssociatedObject(session, "tekcor.mcp.session", session, .OBJC_ASSOCIATION_RETAIN_NONATOMIC)
+        }
     }
 
     private func add() async {
