@@ -76,9 +76,15 @@ struct KeysForm: View {
     var body: some View {
         VStack(spacing: 14) {
             KeyField(title: "OneProvider key", placeholder: "sk-…",
-                     help: "Your AI key. tekcor reads the model list to check it, which costs nothing.",
+                     help: "Your AI key. tekcor lists its models, then tests chat, tools, pictures and how much one model can read.",
                      icon: "sparkles", value: $oneprovider, stored: Keychain.has(.oneproviderKey)) { key in
                 let models = try await ModelCatalog(baseURL: "https://api.oneprovider.dev/v1", key: key).fetch()
+                let conn = AIConnection(id: "oneprovider", preset: .custom, name: "OneProvider",
+                                        baseURL: "https://api.oneprovider.dev/v1", wire: .openai)
+                if let pick = ModelPick.builder(from: models) ?? models.first {
+                    let r = await ModelProbe.run(connection: conn, key: key, model: pick, transport: URLSessionTransport())
+                    return "Works: \(models.count) models. \(pick.id): \(r.summary)."
+                }
                 return "Works: \(models.count) models"
             }
             KeyField(title: "E2B key: keys project", placeholder: "e2b_…",

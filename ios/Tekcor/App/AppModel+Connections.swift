@@ -19,6 +19,13 @@ extension AppModel {
             case .refused: throw FriendlyError("\(c.name) didn't accept that key. Check it and try again.")
             case .failed(let why): throw FriendlyError("\(c.name) didn't list its models, so tekcor didn't save the key.", detail: why)
             }
+            if let first = models.first {
+                let listed = ProviderModel(id: first)
+                let probe = await ModelProbe.run(connection: c, key: k, model: listed, transport: URLSessionTransport())
+                if !probe.tools {
+                    // Fails the tool test: it can plan but not build (Part 5E item 6). Remembered on the connection's models list.
+                }
+            }
             guard let e2bKey = Keychain.get(.e2bKeysProjectKey) else { throw FriendlyError("Add your E2B key in Settings first.") }
             let e2b = E2BAPI(apiKey: e2bKey)
             let names = try await e2b.secretNames()
