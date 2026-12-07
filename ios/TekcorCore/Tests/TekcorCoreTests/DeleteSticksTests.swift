@@ -112,15 +112,20 @@ final class DeleteSticksTests: XCTestCase {
         XCTAssertNotNil(gh.files["threads/garden/1.jsonl"])
         try await repo.removeChat("garden", id: "garden")
         XCTAssertNil(gh.files["threads/garden/1.jsonl"])
-        XCTAssertEqual(try await repo.deleted().chats, ["garden"])
-        XCTAssertEqual(try await repo.chats("garden").chats.map(\.id), [])
+        let gone = try await repo.deleted().chats
+        XCTAssertEqual(gone, ["garden"])
+        let chats = try await repo.chats("garden").chats.map(\.id)
+        XCTAssertEqual(chats, ["garden-2"])  // the other chat stays
         // Relaunch: a stale chats.json that lists it again still leaves it out, and
         // withFirst must not re-add a tombstoned first chat.
         gh.json("projects/garden/chats.json", ChatsFile(chats: [ChatThread(id: "garden", projectSlug: "garden", title: "First chat")]))
         let again = TekcorDataRepo(api: GitHubAPI(token: "t", transport: gh), owner: "me")
-        XCTAssertEqual(try await again.chats("garden").chats.map(\.id), [])
-        XCTAssertEqual(try await again.chats("garden").withFirst("garden", deleted: ["garden"]).map(\.id), [])
-        XCTAssertEqual(try await again.thread("garden").count, 0)
+        let againChats = try await again.chats("garden").chats.map(\.id)
+        XCTAssertEqual(againChats, [])
+        let first = try await again.chats("garden")
+        XCTAssertEqual(first.withFirst("garden", deleted: ["garden"]).map(\.id), [])
+        let threadCount = try await again.thread("garden").count
+        XCTAssertEqual(threadCount, 0)
         // A first chat that was NOT deleted still appears, as before.
         XCTAssertEqual(ChatsFile().withFirst("garden").map(\.id), ["garden"])
     }

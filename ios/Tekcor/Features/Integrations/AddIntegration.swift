@@ -48,8 +48,24 @@ struct AddServiceSheet: View {
                             .keyboardType(.URL).textInputAutocapitalization(.never).autocorrectionDisabled()
                     }
                 } footer: {
-                    Text(kind == .mcp ? "Paste the address the service gives for connecting AI tools. tekcor asks before any tool that changes things." :
+                    Text(kind == .mcp ? "Paste the address the service gives for connecting AI tools, or pick one below. tekcor asks before any tool that changes things." :
                             "tekcor can read from it freely and asks you before anything that changes data.")
+                }
+                if kind == .mcp, tools == nil {
+                    Section("Ready-made") {
+                        ForEach(MCPPreset.readyMade) { p in
+                            Button {
+                                draft.name = p.name
+                                draft.url = p.url
+                                problem = nil
+                            } label: {
+                                VStack(alignment: .leading, spacing: 2) {
+                                    Text(p.name).tkFont(15, weight: .medium).foregroundStyle(.primary)
+                                    Text(p.about).tkFont(12).foregroundStyle(.secondary)
+                                }
+                            }
+                        }
+                    }
                 }
                 Section {
                     SecureField("Key (optional)", text: $key).textInputAutocapitalization(.never).autocorrectionDisabled()

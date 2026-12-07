@@ -89,6 +89,13 @@ extension AppModel {
                 ChatMessage(threadId: "club-scores", parentId: nil, role: .owner, provenance: .owner, text: "Steering: make the buttons green"),
             ]
         }
+        if LaunchOptions.screen == "workspace-quick-list" {
+            let mid = roadmaps["club-scores"]?.milestones.first { $0.status == .inProgress }?.id ?? "t1"
+            quickLists[mid] = [
+                SpecInfo.Step(n: 1, title: "Show each player's goals and games", done: false, changes: "src/App.tsx, src/players.ts", check: "npm test"),
+                SpecInfo.Step(n: 2, title: "Work the numbers out from saved matches", done: false, changes: "src/stats.ts", check: "npm test"),
+            ]
+        }
         if LaunchOptions.screen == "workspace-plan" {
             threads["club-scores"]! += [
                 ChatMessage(threadId: "club-scores", parentId: nil, role: .owner, provenance: .owner, text: "Add a page for each player"),
@@ -166,7 +173,8 @@ extension AppModel {
         supabaseProject = SupabaseProject(id: "demo", name: "tekcor-apps", region: "us-east-2", status: "ACTIVE_HEALTHY", organizationId: nil)
         integrations = IntegrationsFile(items: [
             { var i = Integration(id: "linear", kind: .mcp, name: "Linear", url: "https://mcp.linear.app/mcp", projects: ["club-scores"],
-                                  pins: ["list_issues": "a", "create_issue": "b"]); i.hasKey = true; return i }(),
+                                  pins: ["list_issues": "a", "create_issue": "b"],
+                                  allowed: [Allowance(tool: "create_issue", project: "club-scores", until: Date().addingTimeInterval(20 * 3600))]); i.hasKey = true; return i }(),
             Integration(id: "weather", kind: .webapi, name: "Weather", baseUrl: "https://api.weather.gov/", docsUrl: "https://www.weather.gov/documentation/services-web-api"),
         ])
         supabaseUsage = SupabaseUsage(databaseBytes: 38_400_000, fileBytes: 12_100_000)
@@ -217,4 +225,17 @@ enum DemoData {
         if path.hasSuffix("README.md") { return "# Club Scores\n\nA home screen listing this season's matches with the score of each.\n\nBuilt with tekcor." }
         return "export default function App() {\n  return <MatchList />\n}\n"
     }
+
+    static let checkpoints: [Checkpoint] = [
+        Checkpoint(sha: "4be1c0a9d2ffffff", at: Date().addingTimeInterval(-2 * 3600), subject: "Players page added"),
+        Checkpoint(sha: "d4e5f6a000000000", at: Date().addingTimeInterval(-86400), subject: "Add a match form"),
+        Checkpoint(sha: "a1b2c3d000000000", at: Date().addingTimeInterval(-3 * 86400), subject: "Scoreboard home screen"),
+    ]
+
+    static let problems: [Problem] = [
+        Problem(at: Date().addingTimeInterval(-900), job: "quick", kind: "build",
+                message: "The app stopped building after the last change: npm run build failed on src/App.tsx.", slug: "club-scores"),
+        Problem(at: Date().addingTimeInterval(-7200), job: "spec", kind: "check",
+                message: "A later milestone's checks failed: saving a match is no longer kept after reopening.", slug: "club-scores"),
+    ]
 }

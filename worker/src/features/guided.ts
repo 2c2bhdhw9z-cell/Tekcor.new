@@ -144,7 +144,7 @@ export async function startSpec(projectDir: string, slug: string, kind: 'feature
   await writeStatus(projectDir, slug, st)
 }
 
-async function commitAll(dir: string, subject: string, milestoneId?: string, allowFileProtocol?: boolean): Promise<string | undefined> {
+export async function commitAll(dir: string, subject: string, milestoneId?: string, allowFileProtocol?: boolean): Promise<string | undefined> {
   const g = (a: string[]) => git(dir, a, { allowFileProtocol })
   await g(['add', '-A'])
   if (!(await g(['status', '--porcelain']))) return undefined

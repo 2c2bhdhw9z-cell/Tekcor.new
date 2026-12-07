@@ -4,6 +4,7 @@ import { randomUUID } from 'node:crypto'
 import { git, githubRemote, cloneWithRetry } from './git.js'
 import { DataRepo } from './store/dataRepo.js'
 import { quickBuild, history, restoreTo, QUICK_SYSTEM, type QuickBuildInput } from './runner.js'
+import { writeQuickChecklist, runQuickChecklist, readQuickChecklist } from './features/quickChecklist.js'
 import { runTurn, asData, BASE_RULES, type HarnessEvent, type HMessage, type ModelClient } from './ai/harness.js'
 import { Budget, monthKey, type Price, type Usage } from './ai/spending.js'
 import { aiSdkClient, ONEPROVIDER_ANTHROPIC, type Connection, type Effort, effortFor, classifyProviderError, PLAIN_PROBLEM } from './ai/providers.js'
@@ -13,6 +14,7 @@ import type { Handlers } from './server.js'
 import { NeedsNetwork, type PreviewHost } from './previewHost.js'
 import { MilestoneToolbox, PLAN_SYSTEM, MORE_IDEAS, canMarkDone, isoNow, type Roadmap, type Milestone, type RoadmapOp } from './features/roadmap.js'
 import { writeSpecPart, approvePart, startSpec, runNextStep, buildAll, allTasksPassed, readStatus, parseTasks, specDir, checkCommand, checkPassed, specSlug, PARTS, type Part, type StepResult } from './features/guided.js'
+import { readProblems } from './features/problems.js'
 import { prepareUndo, applyUndo, cancelUndo } from './features/undo.js'
 import { describeFile } from './features/canvasFiles.js'
 import { CANVAS_TOOLS, CanvasToolbox, canvasPrompt, itemContent, applyCanvasOps, type Canvas } from './features/canvas.js'
@@ -502,7 +504,7 @@ export function createApp(d: AppDeps): Handlers & { jobs: Map<string, RunningJob
         const problem = status ? classifyProviderError(status, e?.data ?? e?.responseBody, e?.responseHeaders) : 'other'
         const message = job.stop ? 'Stopped.' : problem === 'other' && e?.message && !/stopped by owner/.test(e.message) ? `That didn't work: ${String(e.message).slice(0, 200)}` : PLAIN_PROBLEM[problem]
         Object.assign(job, { status: 'failed', error: message })
-        if (data) await data.apply({ kind: 'error_log', entry: { at: isoNow(now()), job: id, kind, message } }).catch(() => undefined)
+        if (data) await data.apply({ kind: 'error_log', entry: { at: isoNow(now()), job: id, kind, message, slug } }).catch(() => undefined)
         emit({ type: 'failed', message })
       } finally {
         queued.set(slug, (queued.get(slug) ?? 1) - 1)
@@ -1106,6 +1108,49 @@ export function createApp(d: AppDeps): Handlers & { jobs: Map<string, RunningJob
         return { status: 200, body: { path: saved } }
       }
 
+      // ---- Problems list in tekcor-data (Part 5G) ----
+      m = p.match(/^\/problems(?:\/([a-z0-9-]+))?$/)
+      if (method === 'GET' && m) {
+        if (!data) return { status: 503, body: { error: 'tekcor-data is not open yet.' } }
+        await data.refresh().catch(() => undefined)
+        return { status: 200, body: { problems: await readProblems(data, m[1]) } }
+      }
+
+      m = p.match(/^\/milestones\/([a-z0-9-]+)\/([A-Za-z0-9-]+)\/checklist$/)
+      if (method === 'GET' && m) {
+        return { status: 200, body: { tasks: await readQuickChecklist(projectDir(m[1]), m[2]) } }
+      }
+      if (method === 'POST' && p === '/milestones/quick-build') {
+        if (!SLUG.test(b.slug ?? '') || !ID.test(b.id ?? '') || typeof b.capUsd !== 'number' || b.capUsd <= 0) return { status: 400, body: { error: 'bad request' } }
+        const ms = (await roadmapOf(b.slug)).milestones.find((x) => x.id === b.id)
+        if (!ms) return { status: 404, body: { error: 'That milestone is gone.' } }
+        const tasks = await readQuickChecklist(projectDir(b.slug), ms.id)
+        if (!tasks.length) return { status: 400, body: { error: 'Play this milestone in Quick Build first, so it can write the short checklist.' } }
+        const threadId = ms.thread_id ?? b.slug
+        const id = startJob(b.slug, 'quick', b, async (c) => {
+          const dir = projectDir(b.slug)
+          const ctx = await turnContext(b.slug, ms.title, b, c.emit)
+          const { model, cheap } = models(b, 'build', (w) => c.emit({ type: 'progress', event: { type: 'text', text: `The main AI connection had a problem, so tekcor switched to your backup. (${w})` } }))
+          const before = await git(dir, ['rev-parse', 'HEAD'], opt)
+          const r = await runQuickChecklist({
+            projectDir: dir, rules: await fs.readFile(path.join(dir, '.tekcor', 'rules.md'), 'utf8').catch(() => ''), projectNotes: '',
+            model, cheap, budget: await budgetFor(b), askFirst: !!b.askFirst, allowFileProtocol: d.allowFileProtocol,
+            approve: c.approve, runCommand: async (cmd: string) => { await syncPreview(b.slug, before); return runCommandFor(b.slug)(cmd) },
+            onEvent: c.onEvent, onLedger: c.onLedger, milestone: ms, autoRun: b.autoRun ?? !b.askFirst, shouldStop: () => !!c.job.stop,
+            extraProtected: ctx.extraProtected, extraTools: ctx.extraTools, extraExecute: ctx.extraExecute, mustAsk: ctx.mustAsk,
+          })
+          await ctx.afterTurn()
+          await syncPreview(b.slug, before)
+          if (r.commitShas.length) {
+            await pushProject(b.slug)
+            await saveRoadmap(b.slug, r.commitShas.map((sha) => ({ op: 'commit', id: ms.id, sha })), 'tekcor: quick checklist item')
+          }
+          await recordMessage(threadId, { role: 'assistant', provenance: 'agent', text: r.text, commitSha: r.commitShas.at(-1) })
+          return { status: r.status, text: r.text, commitSha: r.commitShas.at(-1), costUsd: r.costUsd, tasks: r.tasks, threadId, milestoneId: ms.id }
+        })
+        return { status: 202, body: { jobId: id, threadId } }
+      }
+
       // ---- Play a milestone (rule 23) ----
       if (method === 'POST' && p === '/milestones/play') {
         if (!SLUG.test(b.slug ?? '') || !ID.test(b.id ?? '') || typeof b.capUsd !== 'number' || b.capUsd <= 0) return { status: 400, body: { error: 'bad request' } }
@@ -1129,6 +1174,14 @@ export function createApp(d: AppDeps): Handlers & { jobs: Map<string, RunningJob
             if (r.commitSha) { await pushProject(b.slug); await saveRoadmap(b.slug, [{ op: 'commit', id: ms.id, sha: r.commitSha }], 'tekcor: spec commit') }
             await recordMessage(threadId, { role: 'assistant', provenance: 'agent', text: r.text || `I wrote ${r.part}.md. Read it in the Plan tab and approve it, or tell me what to change.` })
             return { status: r.status, text: r.text, specPart: r.part, specSlug: slugForSpec, threadId, milestoneId: ms.id }
+          }
+          const existing = await readQuickChecklist(projectDir(b.slug), ms.id)
+          if (!existing.length) {
+            const { model, cheap } = models(b, 'plan', (w) => c.emit({ type: 'progress', event: { type: 'text', text: `The main AI connection had a problem, so tekcor switched to your backup. (${w})` } }))
+            const r = await writeQuickChecklist({ projectDir: projectDir(b.slug), milestone: { ...ms, thread_id: threadId }, model, cheap, budget: await budgetFor(b), onEvent: c.onEvent, onLedger: c.onLedger, allowFileProtocol: d.allowFileProtocol })
+            if (r.commitSha) { await pushProject(b.slug); await saveRoadmap(b.slug, [{ op: 'commit', id: ms.id, sha: r.commitSha }], 'tekcor: quick checklist') }
+            await recordMessage(threadId, { role: 'assistant', provenance: 'agent', text: r.text, commitSha: r.commitSha })
+            return { status: r.status, text: r.text, commitSha: r.commitSha, tasks: r.tasks, quickChecklist: true, threadId, milestoneId: ms.id }
           }
           const r = await buildTurn({ ...b, message: `Build this milestone: ${ms.title}`, milestoneId: ms.id }, c, milestoneBrief(ms))
           await recordMessage(threadId, { role: 'assistant', provenance: 'agent', text: r.text || 'Done.', commitSha: r.commitSha })

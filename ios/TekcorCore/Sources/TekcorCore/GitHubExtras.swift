@@ -81,8 +81,8 @@ extension GitHubAPI {
 
     /// Code view save (step 7): one file through the Contents API makes one commit, a checkpoint.
     @discardableResult
-    public func saveCode(owner: String, repo: String, path: String, text: String, sha: String?, message: String) async throws -> String {
-        try await putFile(owner: owner, repo: repo, path: path, content: Data(text.utf8), message: message, sha: sha)
+    public func saveCode(owner: String, repo: String, path: String, text: String, sha: String?, message: String, branch: String? = nil) async throws -> String {
+        try await putFile(owner: owner, repo: repo, path: path, content: Data(text.utf8), message: message, sha: sha, branch: branch)
     }
 }
 

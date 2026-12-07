@@ -33,6 +33,8 @@ struct WorkspaceView: View {
     @State private var confirmPublish = false
     @State private var confirmUnpublish = false
     @State private var skillFromChat = LaunchOptions.screen == "workspace-skill-draft"
+    @State private var showHistory = LaunchOptions.screen == "workspace-history"
+    @State private var showProblems = LaunchOptions.screen == "workspace-problems"
 
     @Environment(\.dismiss) private var dismiss
     @Namespace private var ns
@@ -78,6 +80,8 @@ struct WorkspaceView: View {
         }
         .sheet(item: $exported) { z in ExportSheet(zip: z) }
         .sheet(isPresented: $skillFromChat) { AddSkillSheet(draftFrom: project.slug) }
+        .sheet(isPresented: $showHistory) { HistorySheet(slug: project.slug) }
+        .sheet(isPresented: $showProblems) { ProblemsSheet(slug: project.slug) }
         .confirmationDialog("Take this app off the web?", isPresented: $confirmUnpublish, titleVisibility: .visible) {
             Button("Unpublish", role: .destructive) { tab = .chat; Task { await model.unpublish(project.slug) } }
             Button("Cancel", role: .cancel) {}
@@ -92,9 +96,9 @@ struct WorkspaceView: View {
             if model.demo {
                 if LaunchOptions.screen?.hasPrefix("roadmap") == true { showRoadmap = true }
                 if LaunchOptions.screen == "workspace-preview" || LaunchOptions.screen == "workspace-point" { tab = .preview }
-                if LaunchOptions.screen == "workspace-plan" { tab = .plan }
+                if LaunchOptions.screen == "workspace-plan" || LaunchOptions.screen == "workspace-quick-list" { tab = .plan }
                 if LaunchOptions.screen == "workspace-canvas" || LaunchOptions.screen == "workspace-canvas-board" { tab = .canvas }
-                if LaunchOptions.screen == "workspace-files" { tab = .files }
+                if LaunchOptions.screen == "workspace-files" || LaunchOptions.screen == "workspace-file-edit" { tab = .files }
                 if LaunchOptions.screen == "workspace-project-skills" { showSkills = true }
                 if LaunchOptions.screen == "workspace-milestone" {
                     openMilestoneId = model.roadmap(for: project.slug).milestones.first { $0.status == .inProgress }?.id
@@ -160,6 +164,8 @@ struct WorkspaceView: View {
             Link(destination: u) { Label("Open the published app", systemImage: "safari") }
             Button(role: .destructive) { confirmUnpublish = true } label: { Label("Unpublish", systemImage: "eye.slash") }
         }
+        Button { showHistory = true } label: { Label("History", systemImage: "clock.arrow.circlepath") }
+        Button { showProblems = true } label: { Label("Problems", systemImage: "exclamationmark.triangle") }
         Button { showRules = true } label: { Label("Rules", systemImage: "list.bullet.rectangle") }
         Button { showSkills = true } label: { Label("Skills", systemImage: "wand.and.stars") }
         Button { tab = .chat; skillFromChat = true } label: { Label("Make a skill from this chat", systemImage: "wand.and.rays") }

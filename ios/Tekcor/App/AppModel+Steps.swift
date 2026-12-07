@@ -6,7 +6,7 @@ import TekcorCore
 
 /// A Guided Build spec as the build computer reports it (step 5).
 struct SpecInfo: Equatable {
-    struct Step: Equatable, Identifiable { var n: Int; var title: String; var done: Bool; var id: Int { n } }
+    struct Step: Equatable, Identifiable { var n: Int; var title: String; var done: Bool; var changes: String = ""; var check: String = ""; var id: Int { n } }
     static let parts = ["requirements", "design", "tasks"]
     static func title(_ part: String) -> String {
         switch part {
@@ -37,7 +37,7 @@ struct SpecInfo: Equatable {
         kind = st["kind"] as? String ?? "feature"
         tasks = ((json["tasks"] as? [[String: Any]]) ?? []).compactMap { t in
             guard let n = t["n"] as? Int, let title = t["title"] as? String else { return nil }
-            return Step(n: n, title: title, done: t["done"] as? Bool ?? false)
+            return Step(n: n, title: title, done: t["done"] as? Bool ?? false, changes: t["changes"] as? String ?? "", check: t["check"] as? String ?? "")
         }
     }
 }
@@ -107,6 +107,7 @@ extension AppModel {
     func afterJob(_ slug: String) async {
         await loadRoadmap(slug)
         for m in roadmap(for: slug).milestones where m.specSlug != nil { await loadSpec(slug, m.id) }
+        for m in roadmap(for: slug).milestones { await loadQuickChecklist(slug, m.id) }
         await loadCanvas(slug)
     }
 
@@ -223,6 +224,21 @@ extension AppModel {
             try await ensureOpen(slug)
             let r = try await buildComputer.call("GET", "/specs/\(slug)/\(milestoneId)")
             if let s = SpecInfo(json: r) { specs[milestoneId] = s }
+        } catch {}
+    }
+
+    func loadQuickChecklist(_ slug: String, _ milestoneId: String) async {
+        if demo { return }
+        guard bcReady else { return }
+        do {
+            try await ensureOpen(slug)
+            let r = try await buildComputer.call("GET", "/milestones/\(slug)/\(milestoneId)/checklist")
+            let tasks = ((r["tasks"] as? [[String: Any]]) ?? []).compactMap { t -> SpecInfo.Step? in
+                guard let n = t["n"] as? Int, let title = t["title"] as? String else { return nil }
+                return SpecInfo.Step(n: n, title: title, done: t["done"] as? Bool ?? false,
+                                     changes: t["changes"] as? String ?? "", check: t["check"] as? String ?? "")
+            }
+            if !tasks.isEmpty { quickLists[milestoneId] = tasks }
         } catch {}
     }
 

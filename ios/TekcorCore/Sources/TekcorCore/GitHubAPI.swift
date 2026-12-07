@@ -269,9 +269,10 @@ public struct GitHubAPI: Sendable {
     }
 
     @discardableResult
-    public func putFile(owner: String, repo: String, path: String, content: Data, message: String, sha: String?) async throws -> String {
+    public func putFile(owner: String, repo: String, path: String, content: Data, message: String, sha: String?, branch: String? = nil) async throws -> String {
         var body: [String: Any] = ["message": message, "content": content.base64EncodedString()]
         if let sha { body["sha"] = sha }
+        if let branch, !branch.isEmpty { body["branch"] = branch }
         let r = try await request("PUT", "/repos/\(owner)/\(repo)/contents/\(Self.encodePath(path))", body: body)
         if r.status == 409 || r.status == 422 && r.text.contains("sha") { throw ConflictError() }
         struct P: Decodable { struct C: Decodable { var sha: String }; var content: C }

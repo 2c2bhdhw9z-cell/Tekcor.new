@@ -56,6 +56,12 @@ final class ScreenshotTests: XCTestCase {
         ("50-backup-ai", ["-screen", "settings-connections"]),
         ("51-skill-from-chat", ["-screen", "workspace-skill-draft"]),
         ("52-delete-all", ["-screen", "settings-delete-all"]),
+        ("53-history", ["-screen", "workspace-history"]),
+        ("54-problems", ["-screen", "workspace-problems"]),
+        ("55-file-editor", ["-screen", "workspace-file-edit"]),
+        ("56-allowances", ["-screen", "settings-allowances"]),
+        ("57-mcp-list", ["-screen", "integrations-mcp-list"]),
+        ("58-quick-checklist", ["-screen", "workspace-quick-list"]),
     ]
 
     override func setUp() { continueAfterFailure = true }

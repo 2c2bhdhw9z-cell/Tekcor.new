@@ -8,7 +8,7 @@ struct IntegrationsView: View {
     @Environment(Appearance.self) private var appearance
     @Environment(\.colorScheme) private var scheme
     @State private var notificationsOn = false
-    @State private var adding: Integration.Kind? = LaunchOptions.screen == "integrations-add-tool" ? .mcp : nil
+    @State private var adding: Integration.Kind? = (LaunchOptions.screen == "integrations-add-tool" || LaunchOptions.screen == "integrations-mcp-list") ? .mcp : nil
     @State private var addingSkill = LaunchOptions.screen == "integrations-add-skill" || LaunchOptions.screen == "integrations-skill-search"
     @State private var opened: String?
     @State private var phoneOn = PhoneGroup.on

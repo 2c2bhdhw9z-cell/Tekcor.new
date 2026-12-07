@@ -58,13 +58,15 @@ struct PlanTab: View {
 
                 if let spec = model.specs[m.id] {
                     specSections(spec, m, busy: busy)
+                } else if let list = model.quickLists[m.id], !list.isEmpty {
+                    quickSection(list, m, busy: busy)
                 } else {
                     Section {
                         HStack(alignment: .top, spacing: 12) {
                             Image(systemName: "doc.text.magnifyingglass").font(.title2).foregroundStyle(appearance.accentText)
                             Text(project.mode == .guided
                                  ? "Tap ▶ on this milestone in the Roadmap. tekcor writes What It Does first, then How It Looks & Works, then the Build Checklist; you approve each one."
-                                 : "This project uses Quick Build, so changes happen straight from the chat. Switch to Guided Build in the ⋯ menu to plan in steps.")
+                                 : "Tap ▶ on this milestone in the Roadmap. tekcor writes a short checklist of 1 to 3 items, each with its test, then waits for you to start building.")
                                 .font(.subheadline).foregroundStyle(.secondary)
                         }
                     } header: { Label("Plan", systemImage: "checklist").textCase(nil) }
@@ -82,7 +84,10 @@ struct PlanTab: View {
         .scrollContentBackground(.hidden)
         .background(Color(uiColor: .systemGroupedBackground))
         .task(id: m?.id) {
-            if let id = m?.id { await model.loadSpec(project.slug, id) }
+            if let id = m?.id {
+                await model.loadSpec(project.slug, id)
+                await model.loadQuickChecklist(project.slug, id)
+            }
             await model.loadDataLayout(project.slug)
             if model.supabaseProject != nil { await model.loadSupabaseHealth() }
         }
@@ -114,13 +119,7 @@ struct PlanTab: View {
         if spec.allApproved {
             Section {
                 ForEach(spec.tasks) { t in
-                    HStack(spacing: 12) {
-                        Image(systemName: t.done ? "checkmark.circle.fill" : "circle")
-                            .font(.title3).foregroundStyle(t.done ? Color.green : Color.secondary)
-                        Text("\(t.n). \(t.title)").font(.subheadline).strikethrough(t.done, color: .secondary)
-                            .foregroundStyle(t.done ? .secondary : .primary)
-                    }
-                    .frame(minHeight: 36)
+                    taskRow(t)
                 }
                 if spec.remaining > 0 {
                     HStack(spacing: 10) {
@@ -148,6 +147,43 @@ struct PlanTab: View {
                 .disabled(feedback.trimmingCharacters(in: .whitespaces).isEmpty || busy)
             } header: { Label("Not quite right?", systemImage: "bubble.left.and.text.bubble.right").textCase(nil) }
         }
+    }
+
+
+    @ViewBuilder
+    private func quickSection(_ list: [SpecInfo.Step], _ m: Milestone, busy: Bool) -> some View {
+        Section {
+            ForEach(list) { t in taskRow(t) }
+            if list.contains(where: { !$0.done }) {
+                Button { Task { await model.buildQuickChecklist(project.slug, m.id) } } label: {
+                    Label("Start building", systemImage: "play.fill")
+                }
+                .buttonStyle(AccentButtonStyle(enabled: !busy)).disabled(busy)
+                .listRowBackground(Color.clear)
+                .listRowInsets(EdgeInsets(top: 8, leading: 0, bottom: 8, trailing: 0))
+            } else {
+                Label("Every item passed its check.", systemImage: "checkmark.seal.fill").foregroundStyle(.green)
+            }
+        } header: {
+            Label("Quick Build checklist · \(list.filter(\.done).count) of \(list.count)", systemImage: "list.bullet.clipboard").textCase(nil)
+        } footer: {
+            Text("Each item has a test you can see. tekcor turns the card green only after every test passes.")
+        }
+    }
+
+    @ViewBuilder
+    private func taskRow(_ t: SpecInfo.Step) -> some View {
+        HStack(alignment: .top, spacing: 12) {
+            Image(systemName: t.done ? "checkmark.circle.fill" : "circle")
+                .font(.title3).foregroundStyle(t.done ? Color.green : Color.secondary)
+            VStack(alignment: .leading, spacing: 3) {
+                Text("\(t.n). \(t.title)").font(.subheadline).strikethrough(t.done, color: .secondary)
+                    .foregroundStyle(t.done ? .secondary : .primary)
+                if !t.changes.isEmpty { Text(t.changes).font(.caption).foregroundStyle(.secondary) }
+                if !t.check.isEmpty { Text("Test: \(t.check)").font(.caption.monospaced()).foregroundStyle(.secondary) }
+            }
+        }
+        .frame(minHeight: 36)
     }
 
     private func partRow(_ spec: SpecInfo, _ m: Milestone, part: String, busy: Bool) -> some View {

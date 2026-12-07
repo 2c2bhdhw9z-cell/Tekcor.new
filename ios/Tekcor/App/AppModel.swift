@@ -81,6 +81,7 @@ final class AppModel {
     let buildComputer = BuildComputer()
     // Steps 4-9 (see AppModel+Steps.swift)
     var specs: [String: SpecInfo] = [:]          // milestone id -> its Guided spec
+    var quickLists: [String: [SpecInfo.Step]] = [:]  // milestone id -> Quick Build 1–3 item checklist
     var canvases: [String: TekcorCore.Canvas] = [:]
     var previewURLs: [String: URL] = [:]
     var previewState: [String: String] = [:]     // slug -> "Starting…" etc.

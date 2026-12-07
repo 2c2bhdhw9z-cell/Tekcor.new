@@ -13,7 +13,7 @@ struct FilesTab: View {
     @State private var problem: String?
     @State private var open: OpenFile?
 
-    struct OpenFile: Identifiable { var id: String { path }; var path: String; var text: String }
+    struct OpenFile: Identifiable { var id: String { path }; var path: String; var text: String; var sha: String? = nil; var editable: Bool = true }
 
     var body: some View {
         let t = TK(scheme: scheme, appearance: appearance)
@@ -58,7 +58,12 @@ struct FilesTab: View {
         }
         .refreshable { await load() }
         .task(id: path) { await load() }
-        .sheet(item: $open) { f in FileViewer(file: f) }
+        .task {
+            if model.demo, LaunchOptions.screen == "workspace-file-edit" {
+                open = OpenFile(path: "src/App.tsx", text: DemoData.fileText("src/App.tsx"), sha: "demo", editable: true)
+            }
+        }
+        .sheet(item: $open) { f in FileViewer(file: f, project: project) }
     }
 
     private func crumb(_ title: String, depth: Int) -> some View {
@@ -100,12 +105,15 @@ struct FilesTab: View {
     private func tap(_ e: RepoEntry) {
         if e.isFolder { path.append(e.name); return }
         Task {
-            if model.demo { open = OpenFile(path: e.path, text: DemoData.fileText(e.path)); return }
+            if model.demo { open = OpenFile(path: e.path, text: DemoData.fileText(e.path), sha: "demo"); return }
             guard let api = model.api, let owner = model.user?.login else { return }
             do {
                 let f = try await api.getFile(owner: owner, repo: project.repo, path: e.path, ref: project.branch)
-                let text = f.flatMap { String(data: $0.content, encoding: .utf8) } ?? "This file isn't text, so it can't be shown here."
-                open = OpenFile(path: e.path, text: text)
+                if let f, let text = String(data: f.content, encoding: .utf8) {
+                    open = OpenFile(path: e.path, text: text, sha: f.sha, editable: true)
+                } else {
+                    open = OpenFile(path: e.path, text: "This file isn't text, so it can't be edited here.", editable: false)
+                }
             } catch { problem = (error as? FriendlyError)?.message ?? "Couldn't open that file. Pull to try again." }
         }
     }
@@ -124,26 +132,76 @@ struct FilesTab: View {
 
 struct FileViewer: View {
     let file: FilesTab.OpenFile
+    let project: Project
+    @Environment(AppModel.self) private var model
     @Environment(\.dismiss) private var dismiss
     @Environment(Appearance.self) private var appearance
     @Environment(\.colorScheme) private var scheme
+    @State private var text: String
+    @State private var saving = false
+    @State private var problem: String?
+    @State private var saved = false
+    @FocusState private var focused: Bool
+
+    init(file: FilesTab.OpenFile, project: Project) {
+        self.file = file
+        self.project = project
+        _text = State(initialValue: file.text)
+    }
+
+    private var dirty: Bool { text != file.text }
 
     var body: some View {
         let t = TK(scheme: scheme, appearance: appearance)
         VStack(spacing: 0) {
             HStack {
-                Text((file.path as NSString).lastPathComponent).tkFont(17, weight: .semibold).lineLimit(1)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text((file.path as NSString).lastPathComponent).tkFont(17, weight: .semibold).lineLimit(1)
+                    if dirty { Text("Unsaved").tkFont(12).foregroundStyle(.orange) }
+                    else if saved { Text("Saved as a checkpoint").tkFont(12).foregroundStyle(.secondary) }
+                }
                 Spacer()
+                if file.editable {
+                    if saving { ProgressView().controlSize(.small) }
+                    else {
+                        Button("Save") { Task { await save() } }
+                            .tkFont(15, weight: .semibold)
+                            .foregroundStyle(appearance.accentText)
+                            .disabled(!dirty)
+                    }
+                }
                 GlassCircle(systemName: "xmark", label: "Close") { dismiss() }
             }
             .padding(16)
-            ScrollView([.vertical, .horizontal]) {
-                Text(file.text).tkFont(13, design: .monospaced).foregroundStyle(t.text)
-                    .textSelection(.enabled).padding(16)
-                    .frame(maxWidth: .infinity, alignment: .leading)
+            if let problem { Text(problem).tkFont(13).foregroundStyle(.orange).padding(.horizontal, 16).padding(.bottom, 8) }
+            if file.editable {
+                TextEditor(text: $text)
+                    .font(.system(size: 13, design: .monospaced))
+                    .foregroundStyle(t.text)
+                    .scrollContentBackground(.hidden)
+                    .focused($focused)
+                    .padding(.horizontal, 8)
+            } else {
+                ScrollView([.vertical, .horizontal]) {
+                    Text(file.text).tkFont(13, design: .monospaced).foregroundStyle(t.text)
+                        .textSelection(.enabled).padding(16)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                }
             }
         }
         .presentationCornerRadius(40)
         .presentationBackground(t.sheet)
+        .onAppear { if file.editable { focused = true } }
+    }
+
+    private func save() async {
+        saving = true
+        problem = nil
+        defer { saving = false }
+        do {
+            try await model.saveFile(project, path: file.path, text: text, sha: file.sha)
+            saved = true
+        } catch let e as FriendlyError { problem = e.message }
+        catch { problem = "tekcor couldn't save that file. Try again." }
     }
 }

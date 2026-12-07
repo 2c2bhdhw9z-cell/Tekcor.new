@@ -117,6 +117,33 @@ struct SettingsSheet: View {
 
                 SupabaseSection()
 
+                let grants = model.integrations.items.flatMap { item in
+                    item.allowed.filter { $0.until > Date() }.map { (item, $0) }
+                }
+                TKCaps("Allowed tools")
+                if grants.isEmpty {
+                    Text("When you allow a tool for 24 hours, it shows up here so you can take that back.")
+                        .tkFont(13).foregroundStyle(t.secondary).padding(.horizontal, 4)
+                } else {
+                    card {
+                        ForEach(Array(grants.enumerated()), id: \.offset) { i, pair in
+                            let (item, a) = pair
+                            HStack(alignment: .top, spacing: 12) {
+                                VStack(alignment: .leading, spacing: 2) {
+                                    Text("\(item.name) · \(a.tool)").tkFont(15, weight: .medium)
+                                    Text("\(projectName(a.project)) · until \(until(a.until))")
+                                        .tkFont(12).foregroundStyle(t.secondary)
+                                }
+                                Spacer()
+                                Button("Revoke") { model.revokeAllowance(integrationId: item.id, tool: a.tool, project: a.project) }
+                                    .tkFont(15, weight: .semibold).foregroundStyle(.red)
+                            }
+                            .padding(.horizontal, 18).padding(.vertical, 12)
+                            if i < grants.count - 1 { divider }
+                        }
+                    }
+                }
+
                 TKCaps("Keys")
                 card {
                     keyRow(.oneproviderKey); divider
@@ -194,6 +221,14 @@ struct SettingsSheet: View {
         } message: {
             Text("Your projects stay in your GitHub account. Your AI and E2B keys stay in the Keychain.")
         }
+    }
+
+    private func projectName(_ slug: String) -> String {
+        model.projects.projects.first { $0.slug == slug }?.name ?? slug
+    }
+    private func until(_ d: Date) -> String {
+        let f = DateFormatter(); f.dateStyle = .medium; f.timeStyle = .short
+        return f.string(from: d)
     }
 
     private var chevron: some View {
