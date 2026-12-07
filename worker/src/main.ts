@@ -3,6 +3,7 @@ import path from 'node:path'
 import { createServer, VERSION, type SecretStore } from './server.js'
 import { createApp } from './app.js'
 import { E2BPreviewHost } from './previewHost.js'
+import { E2BInspector } from './features/inspector.js'
 import { keepTrustFresh } from './trust.js'
 import { oneProviderDrawer } from './features/pictures.js'
 
@@ -28,6 +29,7 @@ let broadcast: (e: unknown) => void = () => {}
 const app = createApp({
   root: home,
   previews: new E2BPreviewHost(path.join(path.dirname(home), '.tekcor-previews.json')),
+  inspector: new E2BInspector(),
   builtinSkillsDir: '/opt/tekcor/skills',
   drawPicture: oneProviderDrawer(),
   broadcast: (e) => broadcast(e),
