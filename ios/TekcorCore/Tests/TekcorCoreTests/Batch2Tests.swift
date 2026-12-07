@@ -124,4 +124,54 @@ final class Batch2Tests: XCTestCase {
         cfg.liveCreated = true
         XCTAssertEqual(cfg.liveApplied, [])
     }
+
+    func testPlanOnlyModelsAreRemembered() throws {
+        var s = Settings()
+        s.markPlanOnly("m1", toolsWork: false)
+        s.markPlanOnly("m1", toolsWork: false)
+        XCTAssertEqual(s.planOnlyModels, ["m1"])
+        s.markPlanOnly("m1", toolsWork: true)
+        XCTAssertEqual(s.planOnlyModels, [])
+        s.markPlanOnly("old", toolsWork: false)
+        let data = try JSONCoding.encoder.encode(s)
+        let back = try JSONCoding.decoder.decode(Settings.self, from: data)
+        XCTAssertEqual(back.planOnlyModels, ["old"])
+        let models = [
+            ProviderModel(id: "old", contextLength: 200_000, supportsTools: true),
+            ProviderModel(id: "ok", contextLength: 200_000, supportsTools: true),
+        ]
+        var applied = models
+        for i in applied.indices where back.planOnlyModels.contains(applied[i].id) {
+            applied[i].supportsTools = false
+        }
+        XCTAssertEqual(ModelPick.builder(from: applied)?.id, "ok")
+    }
+
+    func testLiveBackupDumpIsWrittenIncrementally() throws {
+        XCTAssertEqual(LiveBackup.tag(appId: "club_scores"), "live-backup-club_scores")
+        var cal = Calendar(identifier: .gregorian)
+        cal.timeZone = TimeZone(secondsFromGMT: 0)!
+        let at = cal.date(from: DateComponents(timeZone: cal.timeZone, year: 2026, month: 4, day: 1))!
+        XCTAssertEqual(LiveBackup.assetName(appId: "club", at: at, calendar: cal), "live-club-2026-04-01.tlb")
+        XCTAssertTrue(LiveBackup.isIdentifier("members"))
+        XCTAssertFalse(LiveBackup.isIdentifier("members; drop table"))
+        XCTAssertFalse(LiveBackup.isIdentifier("../x"))
+        XCTAssertThrowsError(try LiveBackup.tablesSQL(schema: "app x"))
+        let sql = try LiveBackup.tablesSQL(schema: "app_club_live")
+        XCTAssertTrue(sql.contains("schemaname = 'app_club_live'"))
+        XCTAssertEqual(try LiveBackup.dumpSQL(schema: "app_club_live", table: "members"),
+                       "select * from \"app_club_live\".\"members\";")
+        let rows = Data("[{\"tablename\":\"members\"},{\"tablename\":\"scores\"}]".utf8)
+        XCTAssertEqual(LiveBackup.parseTables(rows), ["members", "scores"])
+        let tmp = FileManager.default.temporaryDirectory.appendingPathComponent("dump-test.json")
+        FileManager.default.createFile(atPath: tmp.path, contents: nil)
+        let h = try FileHandle(forWritingTo: tmp)
+        defer { try? h.close(); try? FileManager.default.removeItem(at: tmp) }
+        try LiveBackup.writeDump(schema: "app_x_live", at: at, tables: [("members", Data("[{\"id\":1}]".utf8))], to: h)
+        try h.close()
+        let obj = try JSONSerialization.jsonObject(with: Data(contentsOf: tmp)) as? [String: Any]
+        XCTAssertEqual(obj?["schema"] as? String, "app_x_live")
+        let tables = obj?["tables"] as? [String: Any]
+        XCTAssertEqual((tables?["members"] as? [[String: Int]])?.first?["id"], 1)
+    }
 }

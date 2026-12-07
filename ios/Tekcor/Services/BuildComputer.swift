@@ -220,12 +220,17 @@ final class BuildComputer {
         catch { modelsProblem = "OneProvider didn't answer just now."; return }
         guard !list.isEmpty else { modelsProblem = "OneProvider sent back no models."; return }
         do {
-            models = list
-            if app.settings.builderModel == nil || app.settings.cheapModel == nil {
-                let b = ModelPick.builder(from: list)?.id
-                let c = ModelPick.cheap(from: list)?.id
+            var applied = list
+            for i in applied.indices where app.settings.planOnlyModels.contains(applied[i].id) {
+                applied[i].supportsTools = false
+            }
+            models = applied
+            let builderGone = app.settings.builderModel.map { id in applied.first { $0.id == id }?.supportsTools == false } ?? false
+            if app.settings.builderModel == nil || app.settings.cheapModel == nil || builderGone {
+                let b = ModelPick.builder(from: applied)?.id
+                let c = ModelPick.cheap(from: applied)?.id
                 await app.updateSettings("tekcor: pick models") { s in
-                    if s.builderModel == nil { s.builderModel = b }
+                    if s.builderModel == nil || builderGone { s.builderModel = b }
                     if s.cheapModel == nil { s.cheapModel = c }
                 }
             }

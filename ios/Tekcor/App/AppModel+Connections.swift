@@ -22,9 +22,7 @@ extension AppModel {
             if let first = models.first {
                 let listed = ProviderModel(id: first)
                 let probe = await ModelProbe.run(connection: c, key: k, model: listed, transport: URLSessionTransport())
-                if !probe.tools {
-                    // Fails the tool test: it can plan but not build (Part 5E item 6). Remembered on the connection's models list.
-                }
+                await updateSettings("tekcor: model test") { $0.markPlanOnly(first, toolsWork: probe.tools) }
             }
             guard let e2bKey = Keychain.get(.e2bKeysProjectKey) else { throw FriendlyError("Add your E2B key in Settings first.") }
             let e2b = E2BAPI(apiKey: e2bKey)

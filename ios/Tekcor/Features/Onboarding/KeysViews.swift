@@ -83,6 +83,7 @@ struct KeysForm: View {
                                         baseURL: "https://api.oneprovider.dev/v1", wire: .openai)
                 if let pick = ModelPick.builder(from: models) ?? models.first {
                     let r = await ModelProbe.run(connection: conn, key: key, model: pick, transport: URLSessionTransport())
+                    await model.updateSettings("tekcor: model test") { $0.markPlanOnly(pick.id, toolsWork: r.tools) }
                     return "Works: \(models.count) models. \(pick.id): \(r.summary)."
                 }
                 return "Works: \(models.count) models"

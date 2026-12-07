@@ -49,6 +49,8 @@ public struct Settings: Codable, Equatable, Sendable {
     /// The backup connection and its model, used when OneProvider has a problem.
     public var backupConnection: String?
     public var backupModel: String?
+    /// Model ids that failed the tool test: they may plan and chat but never build (rule 12).
+    public var planOnlyModels: [String] = []
     public var createdAt: Date = Date()
 
     public init() {}
@@ -56,7 +58,7 @@ public struct Settings: Codable, Equatable, Sendable {
     enum CodingKeys: String, CodingKey {
         case schemaVersion, monthlyCapUsd, timeZone, theme, accentHex, compactionCeiling, buildAllLimitUsd
         case runMode, sourceLimitsConfirmed, builderModel, cheapModel, createdAt
-        case planningModel, pictureModel, connections, backupConnection, backupModel
+        case planningModel, pictureModel, connections, backupConnection, backupModel, planOnlyModels
     }
 
     /// Every field is optional when reading, so an older or newer settings.json never resets the cap.
@@ -80,6 +82,12 @@ public struct Settings: Codable, Equatable, Sendable {
         connections = (try? c.decodeIfPresent([AIConnection].self, forKey: .connections)) ?? []
         backupConnection = try? c.decodeIfPresent(String.self, forKey: .backupConnection)
         backupModel = try? c.decodeIfPresent(String.self, forKey: .backupModel)
+        planOnlyModels = (try? c.decodeIfPresent([String].self, forKey: .planOnlyModels)) ?? []
+    }
+
+    public mutating func markPlanOnly(_ id: String, toolsWork: Bool) {
+        if toolsWork { planOnlyModels.removeAll { $0 == id } }
+        else if !planOnlyModels.contains(id) { planOnlyModels.append(id) }
     }
 }
 
