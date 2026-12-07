@@ -6,28 +6,19 @@ Checked against the code itself (iOS SwiftUI app and the worker), not the AUDIT 
 - `main` is still `72de190` (29 Nov). `origin/build-step-1` is `4e14e5a` (29 Nov). Neither is newer than grok-build.
 - Original audit was 30 Nov. This file only rechecks those 39 items.
 
-Of the 22 that were Missing, 18 are now Built and 4 are still Missing. Of the 17 that were Partial, 8 are now Built and 9 are still Partial. 13 items still open (12 to build; lost-phone Settings stays out), 26 now done.
+Of the 22 that were Missing, 22 are now Built and 0 are still Missing. Of the 17 that were Partial, 16 are now Built and 1 is still Partial (lost-phone Settings, left out on purpose). 1 item still open, 38 now done.
 
-Closed in the 7 Dec batch (0a0497f): Problems list; Quick Build 1–3 item checklist; code editor with checkpoint on save; History sheet; MCP ready-made short list; Settings list to revoke tool allowances.
+Closed in the 7 Dec batch (0a0497f / grok-build-70): Problems list; Quick Build 1–3 item checklist; code editor with checkpoint on save; History sheet; MCP ready-made short list; Settings list to revoke tool allowances.
+
+Closed in the following 7 Dec batch (Point & Change, model test, weekly backup, Live database, Canvas inspect/search/compare, sealed inspector, old-message search, MCP sign-in, whole-site publish, security tests). SHA filled in after CI.
 
 ## Still Missing
 
-- Point & Change: tap or circle something in the preview and say what to change. No script handler in the preview. (Part 3 Step 4; Step 7 prompt)
-- Model test when a key is added: chat, tools, pictures, and how much it can read; a model that fails the tool test can plan but not build. "Check this key" / "Check and save" only lists models. (Part 5E item 6)
-- Weekly encrypted backup of tekcor-data, projects and the Canvas list to Files or iCloud. (Part 5B)
-- Live database sections: `_live` is never created at first Publish, there is no backup before Live, and migrations are not pushed to Live. A `schema(..., live:)` helper exists but is unused. (Part 3 Step 5; Part 5H; VERSION 2)
+(none)
 
 ## Still Partial
 
-- Canvas, what the AI can open: pictures are size only; PDFs are text only (no page pictures); videos give no still frames; links are not fetched; .ipa and .apk give a file list only, with no name, version or permissions. (Part 3 Step 8)
-- Canvas sealed inspector: its template is built, but files are still opened on the build computer. (Part 3 Step 8; Part 5J)
-- Canvas search: a plain name-and-text match on the phone. The AI has no search tool, only `canvas_list`. (Part 3 Step 8)
-- Canvas versions: older ones are kept and can be opened, but there is no "what changed?" comparison. (Part 3 Step 8)
-- Searching old messages: the AI has no tool to look up exact details from messages that were summed up. (Part 3 Step 4; Part 5K)
-- MCP sign-in: key only. No OAuth or the extra sign-in checks. (Part 3 Step 9; Part 5L)
-- Publish: replaces only that app's folder, not the whole site with every app rebuilt, and there is no hash routing. (Part 3 Step 6; VERSION 2)
 - Lost-phone steps and the honest-limits note (banner timing, don't swipe tekcor away) are still absent from Settings. They were removed earlier at request (t64u). (Part 5B; Part 4.1)
-- Security test suite: no canary secret, egress-probe or push-protection checks in the code. (Part 5B; Part 5F)
 
 ## Now Built (were Missing)
 
@@ -49,6 +40,10 @@ Closed in the 7 Dec batch (0a0497f): Problems list; Quick Build 1–3 item check
 - Picture cost estimate before a Roadmap is written. (Part 3 Step 2)
 - Quick Build 1–3 item checklist with a test on each item, shown before Start building. (Part 3 Step 2)
 - Problems list in tekcor-data (`errors/*.jsonl`, GET /problems), shown in the project menu. (Part 5G)
+- Point & Change: tap or circle an element in the preview and say what to change. (Part 3 Step 4; Step 7 prompt)
+- Model test when a key is added: chat, tools, pictures, and how much it can read. A model that fails the tool test is remembered and may plan but not build. (Part 5E item 6)
+- Weekly encrypted backup of tekcor-data, projects and the Canvas list to Files or iCloud Drive. (Part 5B)
+- Live database: `_live` is created at first Publish, a dump is encrypted and stored as a time-limited release asset, then pending migrations are applied. `schema(..., live:)` is used; the test `is_member` helper is not overwritten. (Part 3 Step 5; Part 5H; VERSION 2)
 
 ## Now Built (were Partial)
 
@@ -60,3 +55,11 @@ Closed in the 7 Dec batch (0a0497f): Problems list; Quick Build 1–3 item check
 - History sheet: lists checkpoints from the worker's /history, with "Go back to this point". (Part 3 Step 4)
 - MCP ready-made short list on Connect a tool. (Part 3 Step 9)
 - Settings list of allowed tools with a Revoke button. (Part 5L)
+- Canvas, what the AI can open: pictures are shown; PDFs include page pictures; videos include a still; public links are fetched (https only); .ipa and .apk include name, version and permissions. (Part 3 Step 8)
+- Canvas sealed inspector: files are streamed into the tekcor-inspector computer (no keys, no internet, no DNS) and opened there. Link fetch stays on the build computer. (Part 3 Step 8; Part 5J)
+- Canvas search: the AI has a `canvas_search` tool. (Part 3 Step 8)
+- Canvas versions: `canvas_compare` shows what changed. (Part 3 Step 8)
+- Searching old messages: the AI has `search_old_messages` over saved chats, including summaries. (Part 3 Step 4; Part 5K)
+- MCP sign-in: OAuth with Protected Resource Metadata, the resource parameter, PKCE and the iss check (MCP 2026-07-28). Tokens go to the Keychain and an E2B Secret. Redirect is `tekcor://mcp-oauth`. (Part 3 Step 9; Part 5L)
+- Publish: each deploy rebuilds the whole site with every published app, base `'./'`, hash routing and a root 404.html. (Part 3 Step 6; VERSION 2)
+- Security test suite: canary secret, egress-probe and push-protection checks. (Part 5B; Part 5F)
