@@ -26,6 +26,19 @@ public struct GitHubToken: Codable, Equatable, Sendable {
         self.refreshExpiresAt = refreshExpiresAt; self.kind = kind
     }
 
+    /// The kind GitHub's own token prefix shows: "ghu_" is a GitHub App user sign-in; "ghp_" and
+    /// "github_pat_" are pasted personal tokens. nil when the prefix doesn't say.
+    public static func kindFromPrefix(_ token: String) -> String? {
+        if token.hasPrefix("ghu_") { return "app" }
+        if token.hasPrefix("ghp_") || token.hasPrefix("github_pat_") { return "pat" }
+        return nil
+    }
+
+    /// The kind to trust: GitHub's prefix first, then what was saved.
+    public var resolvedKind: String { Self.kindFromPrefix(accessToken) ?? kind }
+
+    public var isGitHubApp: Bool { resolvedKind != "pat" }
+
     /// Refresh when under 60 minutes remain (rule 42).
     public func needsRefresh(now: Date = Date()) -> Bool {
         guard let expiresAt, refreshToken != nil else { return false }
@@ -103,7 +116,7 @@ public struct GitHubDeviceFlow: Sendable {
         let exp = (obj["expires_in"] as? Int).map { now.addingTimeInterval(TimeInterval($0)) }
         let rexp = (obj["refresh_token_expires_in"] as? Int).map { now.addingTimeInterval(TimeInterval($0)) }
         return GitHubToken(accessToken: access, expiresAt: exp, refreshToken: obj["refresh_token"] as? String,
-                           refreshExpiresAt: rexp, kind: "app")
+                           refreshExpiresAt: rexp, kind: GitHubToken.kindFromPrefix(access) ?? "app")
     }
 
     /// A refresh token works once; using it ends the old access token (rule 42).

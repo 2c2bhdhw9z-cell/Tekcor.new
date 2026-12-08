@@ -179,6 +179,7 @@ final class AppModel {
             return
         }
         token = t
+        correctKindFromPrefix()
         await refreshTokenIfNeeded()
         await afterSignIn()
         if weeklyBackupDue { _ = try? await makeWeeklyBackup() }
@@ -196,10 +197,20 @@ final class AppModel {
         }
     }
 
+    /// A saved "pasted token" label can be wrong (for example when an older copy was read back).
+    /// GitHub's prefix settles it, and the corrected copy is saved.
+    func correctKindFromPrefix() {
+        guard var t = token, let k = GitHubToken.kindFromPrefix(t.accessToken), k != t.kind else { return }
+        t.kind = k
+        try? storeToken(t)
+    }
+
     /// Keeps the token in memory and on the phone. Throws a plain reason if it could be saved nowhere;
     /// the token still works for this session either way.
     func storeToken(_ t: GitHubToken) throws {
         let changed = token?.accessToken != nil && token?.accessToken != t.accessToken
+        var t = t
+        if let k = GitHubToken.kindFromPrefix(t.accessToken) { t.kind = k }
         token = t
         if changed { Task { await buildComputer.updateGitHubSecret(t.accessToken) } }
         let d = try JSONCoding.encoder.encode(t)
@@ -300,7 +311,7 @@ final class AppModel {
             self.user = me
             self.saveCache()
             let repo = TekcorDataRepo(api: api, owner: me.login)
-            self.tokenPermissions = try? await api.permissions(kind: self.token?.kind ?? "app")
+            self.tokenPermissions = try? await api.permissions(kind: self.token?.resolvedKind ?? "app")
             let result = try await repo.bootstrap()
             self.welcomeBack = (result == .welcomeBack) && !Keychain.has(.oneproviderKey)
             self.settings = try await repo.settings()

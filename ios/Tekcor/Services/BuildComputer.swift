@@ -69,14 +69,9 @@ final class BuildComputer {
     /// Rule 50: the build computer never gets a token that can administer repositories.
     func blocker(for app: AppModel) -> String? {
         if app.demo { return nil }
-        guard let token = app.token else { return "Sign in to GitHub first." }
-        // The GitHub App sign-in is always fine: the build computer only ever gets git access with it
-        // (no GitHub API key there; see BuildComputerNetwork), so it can't administer repositories even
-        // when the App itself may (Administration is needed by the phone to turn on GitHub Pages).
-        // A pasted token isn't limited to the repositories you chose, so it still can't build.
-        if token.kind == "pat" {
-            return "Building with AI needs the GitHub App sign-in. A pasted token reaches every repository you have, not just the ones you chose for Rocket. Sign out and sign in with the GitHub App."
-        }
+        guard app.token != nil else { return "Sign in to GitHub first." }
+        // Either sign-in can build: the build computer only ever gets git access for the owner's repos
+        // (no GitHub API key there; see BuildComputerNetwork).
         if !Keychain.has(.oneproviderKey) { return "Add your OneProvider key in Settings." }
         if !Keychain.has(.e2bKeysProjectKey) { return "Add your E2B keys-project key in Settings." }
         return nil

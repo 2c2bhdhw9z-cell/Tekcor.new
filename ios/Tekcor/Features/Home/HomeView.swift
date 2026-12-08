@@ -52,6 +52,7 @@ struct HomeView: View {
                     }
                     .padding(.top, 28)
                 }
+                FloatingBarClearance()
             }
             .padding(.horizontal, 18)
         }

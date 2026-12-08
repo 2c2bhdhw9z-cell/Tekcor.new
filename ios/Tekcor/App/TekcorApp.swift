@@ -116,8 +116,9 @@ struct MainTabs: View {
                     }
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
-                // The last row scrolls fully above the floating bar.
-                .contentMargins(.bottom, 140, for: .scrollContent)
+                // Room so the last row scrolls fully above the floating bar (the screens add it to
+                // their scroll content themselves, which works for every kind of scroll view).
+                .environment(\.floatingBarClearance, 150)
                 WithTK { t in
                     LinearGradient(colors: [t.page.opacity(0), t.page.opacity(0.92), t.page], startPoint: .top, endPoint: .bottom)
                         .frame(height: 120).ignoresSafeArea().allowsHitTesting(false)
@@ -202,4 +203,19 @@ enum WindowTint {
             for w in scene.windows { w.tintColor = c }
         }
     }
+}
+
+/// How much space at the bottom of a tab's scroll content keeps the last row above the floating bar.
+private struct FloatingBarClearanceKey: EnvironmentKey { static let defaultValue: CGFloat = 0 }
+extension EnvironmentValues {
+    var floatingBarClearance: CGFloat {
+        get { self[FloatingBarClearanceKey.self] }
+        set { self[FloatingBarClearanceKey.self] = newValue }
+    }
+}
+
+/// Put at the end of a tab's scroll content.
+struct FloatingBarClearance: View {
+    @Environment(\.floatingBarClearance) private var clearance
+    var body: some View { Color.clear.frame(height: clearance).accessibilityHidden(true) }
 }

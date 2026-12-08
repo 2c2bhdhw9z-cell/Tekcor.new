@@ -13,7 +13,6 @@ struct IntegrationsView: View {
     @State private var opened: String?
     @State private var phoneOn = PhoneGroup.on
     @State private var phoneProblem: String?
-    @State private var phoneExpanded = false
     @State private var showSkills = false
 
     var body: some View {
@@ -63,25 +62,16 @@ struct IntegrationsView: View {
                 TKCaps("On this iPhone")
                 group(t) {
                     let rows = phoneRows
-                    let shown = phoneExpanded ? rows : Array(rows.prefix(2))
-                    ForEach(shown) { r in
+                    ForEach(Array(rows.enumerated()), id: \.element.id) { i, r in
                         phoneRow(t, r)
-                        divider(t)
+                        if i < rows.count - 1 { divider(t) }
                     }
-                    Button { withAnimation(.snappy) { phoneExpanded.toggle() } } label: {
-                        HStack {
-                            Text(phoneExpanded ? "Less" : "More (\(rows.filter(\.on).count) on)").tkFont(15).foregroundStyle(t.text)
-                            Spacer()
-                            Image(systemName: phoneExpanded ? "chevron.up" : "chevron.down").tkFont(12, weight: .semibold).foregroundStyle(t.tertiary)
-                        }
-                        .padding(.horizontal, 16).frame(minHeight: 48).contentShape(Rectangle())
-                    }
-                    .buttonStyle(.plain)
                 }
                 if let phoneProblem {
                     Text(phoneProblem).tkFont(12).foregroundStyle(.orange).padding(.horizontal, 4)
                 }
                 footnote(t, "Rocket's AI can use these only while Rocket is open on this iPhone. Reads show you what's shared first; adding anything asks first.")
+                FloatingBarClearance()
             }
             .padding(.horizontal, 18)
         }

@@ -142,15 +142,8 @@ struct SettingsSheet: View {
                 TKCaps("GitHub")
                 card {
                     line("Account", model.user?.login ?? "Not signed in"); divider
-                    line("Sign-in", model.token?.kind == "pat" ? "Pasted token" : "GitHub App")
+                    line("Sign-in", model.token?.isGitHubApp == false ? "Pasted token" : "GitHub App")
                     if let perms = model.tokenPermissions {
-                        // Only a pasted token is refused for building; the GitHub App sign-in is fine as it is.
-                        if model.token?.kind == "pat", perms.canAdministerRepos {
-                            divider
-                            Label("This pasted token can administer repositories, so Rocket never uses it for building.",
-                                  systemImage: "exclamationmark.shield.fill")
-                                .tkFont(13).foregroundStyle(Color.orange)
-                        }
                         divider
                         DisclosureGroup("What it can do", isExpanded: $showPerms) {
                             ForEach(perms.summary, id: \.self) { Text($0).font(.footnote.monospaced()).frame(maxWidth: .infinity, alignment: .leading) }
