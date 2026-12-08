@@ -1,4 +1,4 @@
-/** Rules 7 and 55: per-million prices, reservations before calls, a hard monthly cap. */
+/** Rule 55: per-million prices, reservations before calls, and a run's own spending limit. */
 export interface Price { input: number; output: number; cacheWrite?: number; cacheRead?: number }
 export interface Usage { input: number; output: number; cacheWrite: number; cacheRead: number }
 

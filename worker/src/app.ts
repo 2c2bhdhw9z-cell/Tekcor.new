@@ -731,7 +731,7 @@ export function createApp(d: AppDeps): Handlers & { jobs: Map<string, RunningJob
           const r = await writeNotes({ changes: todo, links, prior, model: use, budget: await budgetFor(b), now: isoNow(now()),
             onCost: async (usd, m) => { await data!.apply({ kind: 'usage', month: monthKey(new Date(now()), b.timeZone ?? 'America/New_York'), entry: { at: isoNow(now()), job: 'intelligence', model: m, usd } }) } })
           await data!.apply({ kind: 'write_json', file: `${WATCH_DIR}/notes.json`, value: r.notes })
-          const text = r.capped ? 'The monthly cap is reached, so some watched-page notes wait for next month.' : `${r.written} new note${r.written === 1 ? '' : 's'} about pages you watch.`
+          const text = r.capped ? 'The spending limit is reached, so some watched-page notes wait.' : `${r.written} new note${r.written === 1 ? '' : 's'} about pages you watch.`
           return { status: 'done', text, written: r.written }
         })
         return { status: 202, body: { jobId: id } }
@@ -977,7 +977,7 @@ export function createApp(d: AppDeps): Handlers & { jobs: Map<string, RunningJob
           const ms = b.milestoneId ? (await roadmapOf(b.slug)).milestones.find((x) => x.id === b.milestoneId) : undefined
           const fork = await forkOf(b.slug, threadId)
           const r = await buildTurn({ ...b, fork, history: cleanHistory(b.history) }, c, ms && !fork ? milestoneBrief(ms) : undefined)
-          const text = r.status === 'paused_cap' ? 'Paused: monthly cap reached. Raise the cap to carry on.' : r.text
+          const text = r.status === 'paused_cap' ? 'Paused: the spending limit is reached. Tap Carry on to go on.' : r.text
           const replyId = await recordMessage(threadId, { parentId: ownerId, role: 'assistant', provenance: 'agent', text: text || 'Done.', commitSha: r.commitSha })
           return { status: r.status, text: r.text, message: r.status === 'paused_cap' ? text : undefined, commitSha: r.commitSha, costUsd: r.costUsd, threadId, replyId, ...(b.planOnly ? { plan: true } : {}) }
         })
@@ -1001,7 +1001,7 @@ export function createApp(d: AppDeps): Handlers & { jobs: Map<string, RunningJob
           const budget = await budgetFor(b)
           // keep=1 with a closing marker: everything the owner and AI said goes into the summary.
           const c = await compact([...hist, { role: 'user', provenance: 'owner', text: '(continue in a new chat)' }], cheap ?? model, model, budget, 1)
-          if (!c.summary) return { status: 502, body: { error: "tekcor couldn't sum up this chat. Try again.", detail: budget.cap !== null && budget.spent >= budget.cap ? 'The monthly cap is reached.' : 'The summing-up model gave no answer.' } }
+          if (!c.summary) return { status: 502, body: { error: "tekcor couldn't sum up this chat. Try again.", detail: budget.cap !== null && budget.spent >= budget.cap ? 'The spending limit is reached.' : 'The summing-up model gave no answer.' } }
           summary = c.summary
           if (data) await data.apply({ kind: 'usage', month: monthKey(new Date(now()), b.timeZone ?? 'America/New_York'), entry: { at: isoNow(now()), job: 'continue-chat', model: (cheap ?? model).id, usd: c.usd, approximate: false } })
         }
@@ -1027,7 +1027,7 @@ export function createApp(d: AppDeps): Handlers & { jobs: Map<string, RunningJob
         const { model, cheap } = models(b)
         const budget = await budgetFor(b)
         const c = await compact([...hist, { role: 'user', provenance: 'owner', text: '(the chat goes on from here)' }], cheap ?? model, model, budget, 1)
-        if (!c.summary) return { status: 502, body: { error: "tekcor couldn't sum up this chat. Try again.", detail: budget.cap !== null && budget.spent >= budget.cap ? 'The monthly cap is reached.' : 'The summing-up model gave no answer.' } }
+        if (!c.summary) return { status: 502, body: { error: "tekcor couldn't sum up this chat. Try again.", detail: budget.cap !== null && budget.spent >= budget.cap ? 'The spending limit is reached.' : 'The summing-up model gave no answer.' } }
         if (data) await data.apply({ kind: 'usage', month: monthKey(new Date(now()), b.timeZone ?? 'America/New_York'), entry: { at: isoNow(now()), job: 'compact-chat', model: (cheap ?? model).id, usd: c.usd, approximate: false } })
         const f = await chatsOf(slug)
         const has = f.chats.some((x) => x.id === thread)
@@ -1129,7 +1129,7 @@ export function createApp(d: AppDeps): Handlers & { jobs: Map<string, RunningJob
                 await data!.apply({ kind: 'write_bytes', file, b64 })
                 await data!.apply({ kind: 'roadmap', slug: b.slug, ops: [{ op: 'mockup', id, paths: [file] }] })
               } })
-            if (pics.capped) c.emit({ type: 'progress', event: { type: 'text', text: 'Stopped drawing pictures: the monthly cap is reached.' } })
+            if (pics.capped) c.emit({ type: 'progress', event: { type: 'text', text: 'Stopped drawing pictures: the spending limit is reached.' } })
             if (pics.drawn.length) await data!.save(`tekcor: roadmap pictures ${b.slug}`, { force: true }).catch(() => undefined)
           }
           const all = box.current.milestones
@@ -1165,7 +1165,7 @@ export function createApp(d: AppDeps): Handlers & { jobs: Map<string, RunningJob
             await data!.apply({ kind: 'roadmap', slug: b.slug, ops: [{ op: 'mockup', id, paths: [file] }] })
             saved = file
           } })
-        if (r.capped) return { status: 402, body: { error: 'The monthly cap is reached, so tekcor stopped before drawing.' } }
+        if (r.capped) return { status: 402, body: { error: 'The spending limit is reached, so tekcor stopped before drawing.' } }
         if (!saved) return { status: 502, body: { error: "tekcor couldn't draw the picture. Try again." } }
         await data.save(`tekcor: redraw ${b.slug}`, { force: true }).catch(() => undefined)
         return { status: 200, body: { path: saved } }
