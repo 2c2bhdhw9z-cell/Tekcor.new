@@ -18,8 +18,8 @@ export interface ToolSpec {
 export const FILE_TOOLS: ToolSpec[] = [
   { name: 'list_files', description: 'List files in the project (relative paths from the project folder). Repositories copied in with clone_repo are folders of the project, so list or read them as e.g. Continuum-/src/main.rs (list_files with dir "Continuum-" shows just that repository).', write: false,
     input: { type: 'object', properties: { dir: { type: 'string' } }, additionalProperties: false } },
-  { name: 'read_file', description: 'Read one text file from the project. The path is relative to the project folder and never absolute; a file inside a repository copied in with clone_repo starts with that folder name (Continuum-/README.md).', write: false,
-    input: { type: 'object', properties: { path: { type: 'string' } }, required: ['path'], additionalProperties: false } },
+  { name: 'read_file', description: 'Read one text file from the project. The path is relative to the project folder and never absolute; a file inside a repository copied in with clone_repo starts with that folder name (Continuum-/README.md). Long files come in parts of about 60,000 characters; give from (a character count) to read the next part.', write: false,
+    input: { type: 'object', properties: { path: { type: 'string' }, from: { type: 'number' } }, required: ['path'], additionalProperties: false } },
   { name: 'write_file', description: 'Create or replace one file in the project.', write: true,
     input: { type: 'object', properties: { path: { type: 'string' }, content: { type: 'string' } }, required: ['path', 'content'], additionalProperties: false } },
   { name: 'delete_file', description: 'Delete one file in the project.', write: true,
@@ -138,7 +138,7 @@ export class FileTools {
     return { missing: near }
   }
 
-  async read(relIn: string): Promise<string> {
+  async read(relIn: string, from?: unknown): Promise<string> {
     const rel = this.rel(relIn)
     if (isSecretFile(rel)) throw new PathError('secret files are never sent to the AI')
     safeProjectPath(this.root, rel, { forWrite: false })
@@ -149,8 +149,13 @@ export class FileTools {
     if (isSecretFile(found)) throw new PathError('secret files are never sent to the AI')
     const full = safeProjectPath(this.root, found, { forWrite: false })
     const buf = await fs.readFile(full)
-    if (buf.length > 400_000) return scrub(buf.subarray(0, 400_000).toString('utf8')) + '\n[file cut off]'
-    return scrub(buf.toString('utf8'))
+    const text = buf.toString('utf8')
+    const start = Math.max(0, Math.floor(Number(from) || 0))
+    const PART = 60_000
+    if (text.length <= PART && start === 0) return scrub(text)
+    const part = text.slice(start, start + PART)
+    const end = start + part.length
+    return scrub(part) + (end < text.length ? `\n[characters ${start}-${end} of ${text.length}; call read_file again with from: ${end} to carry on]` : start > 0 ? `\n[characters ${start}-${end} of ${text.length}: the end]` : '')
   }
 
   async write(rel: string, content: string): Promise<string> {

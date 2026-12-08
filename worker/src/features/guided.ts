@@ -119,7 +119,7 @@ export async function writeSpecPart(i: SpecTurnInput): Promise<{ part: Part | nu
     execute: async ({ name, input }) => {
       if (name === 'spec_write') { await fs.writeFile(path.join(dir, `${part}.md`), String(input.content)); return `wrote ${part}.md` }
       if (name === 'list_files') return files.list(input.dir ?? '.')
-      if (name === 'read_file') return files.read(input.path)
+      if (name === 'read_file') return files.read(input.path, input.from)
       throw new Error(`no such tool ${name}`)
     },
   })

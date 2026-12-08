@@ -2,9 +2,10 @@
 export const DEFAULT_CONTEXT = 128_000
 export const MIN_CONTEXT_TO_BUILD = 64_000
 
-export function compactionPoint(context: number | undefined, replyBudget: number, ceiling = 120_000): number {
+/** Where a long chat gets summed up: 80% of the model's window (or less when the reply needs room), the same line the phone's "Compact now" bar uses. */
+export function compactionPoint(context: number | undefined, replyBudget: number, ceiling = Number.MAX_SAFE_INTEGER): number {
   const ctx = context ?? DEFAULT_CONTEXT
-  return Math.max(0, Math.min(Math.floor((ctx - replyBudget) * 0.9), Math.floor(ctx * 0.75), ceiling))
+  return Math.max(0, Math.min(Math.floor((ctx - replyBudget) * 0.9), Math.floor((ctx * 4) / 5), ceiling))
 }
 
 export const canBuild = (context?: number) => (context ?? DEFAULT_CONTEXT) >= MIN_CONTEXT_TO_BUILD

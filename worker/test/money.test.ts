@@ -7,9 +7,9 @@ import { WriteQueue } from '../src/store/writeQueue.js'
 
 describe('compaction point (rule 46) matches the phone', () => {
   it('same numbers as TekcorCore', () => {
-    expect(compactionPoint(200_000, 16_000)).toBe(120_000)
-    expect(compactionPoint(undefined, 8_000)).toBe(96_000)
-    expect(compactionPoint(32_000, 4_000)).toBe(24_000)
+    expect(compactionPoint(200_000, 16_000)).toBe(160_000)
+    expect(compactionPoint(undefined, 8_000)).toBe(102_400)
+    expect(compactionPoint(32_000, 4_000)).toBe(25_200)
     expect(canBuild(32_000)).toBe(false)
   })
   it('never splits a tool call from its result', () => {

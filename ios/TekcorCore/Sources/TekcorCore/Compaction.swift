@@ -5,11 +5,11 @@ public enum Compaction {
     public static let defaultContext = 128_000
     public static let minimumContextToBuild = 64_000
 
-    /// min(context - reply budget - 10%, 75% of context, ceiling)
-    public static func point(context: Int?, replyBudget: Int, ceiling: Int = 120_000) -> Int {
+    /// min(context - reply budget - 10%, 80% of context, ceiling): the same line as the phone's auto-compact (80%).
+    public static func point(context: Int?, replyBudget: Int, ceiling: Int = Int.max) -> Int {
         let ctx = context ?? defaultContext
         let a = Int(Double(ctx - replyBudget) * 0.9)
-        let b = Int(Double(ctx) * 0.75)
+        let b = ctx * 4 / 5
         return max(0, min(a, b, ceiling))
     }
 

@@ -174,3 +174,41 @@ describe('reading a cloned repository', () => {
     expect(dirErr.message).not.toContain(root)
   })
 })
+
+describe('summing up earlier messages', () => {
+  it('does not fire at 12% of a 1M window, pages big files, and runs once (not every step) when it does fire', async () => {
+    const { runTurn, capToolResult } = await import('../src/ai/harness.js')
+    const { toolsFor } = await import('../src/ai/tools.js')
+    const { Budget } = await import('../src/ai/spending.js')
+    const mk = (win: number, calls: number) => {
+      let i = 0
+      return { id: 'fake', price: { input: 0.1, output: 0.5 }, contextWindow: win,
+        async step(input: any) {
+          const summarising = input.tools.length === 0
+          if (summarising) return { text: 'A short summary.', toolCalls: [], usage: { input: 1, output: 1, cacheRead: 0, cacheWrite: 0 }, finish: 'stop' as const }
+          i++
+          return i <= calls ? { text: '', toolCalls: [{ id: 'c' + i, name: 'read_file', input: { path: 'big.txt' } }], usage: { input: 1, output: 1, cacheRead: 0, cacheWrite: 0 }, finish: 'tool_calls' as const }
+            : { text: 'Done.', toolCalls: [], usage: { input: 1, output: 1, cacheRead: 0, cacheWrite: 0 }, finish: 'stop' as const }
+        } }
+    }
+    const big = 'x'.repeat(400_000)
+    const run = async (win: number, calls: number) => {
+      const events: any[] = []
+      await runTurn({ system: '', protectedParts: [], history: [{ role: 'user', provenance: 'owner', text: 'read it' }], tools: toolsFor('build'), model: mk(win, calls) as any,
+        budget: new Budget(0, 1000), execute: async () => big, onEvent: (e) => events.push(e), maxTurns: 60 })
+      return events.filter((e) => e.type === 'compacted').length
+    }
+    expect(await run(1_050_000, 8)).toBe(0)            // 8 whole-file reads: tool results are cut, and 840K is far away
+    expect(await run(100_000, 40)).toBeLessThanOrEqual(8) // a small window may sum up, but not on every one of 40 steps
+    expect(capToolResult('y'.repeat(100_000))).toMatch(/cut off after 60000 of 100000/)
+    const { FileTools } = await import('../src/ai/tools.js')
+    const nodefs = await import('node:fs'); const nodepath = await import('node:path'); const os = await import('node:os')
+    const root = nodefs.mkdtempSync(nodepath.join(os.tmpdir(), 'ft-'))
+    nodefs.writeFileSync(nodepath.join(root, 'big.txt'), 'a'.repeat(130_000))
+    const ft = new FileTools(root)
+    const first = await ft.read('big.txt')
+    expect(first).toContain('call read_file again with from: 60000')
+    const last = await ft.read('big.txt', 120_000)
+    expect(last).toContain('characters 120000-130000 of 130000: the end')
+  })
+})

@@ -74,7 +74,7 @@ export async function quickBuild(i: QuickBuildInput): Promise<QuickBuildResult> 
       if (!allowed.has(name)) throw new Error('Plan Mode is on: nothing changes until the owner taps Implement')
       switch (name) {
         case 'list_files': return files.list(input.dir ?? '.')
-        case 'read_file': return files.read(input.path)
+        case 'read_file': return files.read(input.path, input.from)
         case 'write_file': return files.write(input.path, input.content)
         case 'delete_file': return files.remove(input.path)
         case 'run_command': {
