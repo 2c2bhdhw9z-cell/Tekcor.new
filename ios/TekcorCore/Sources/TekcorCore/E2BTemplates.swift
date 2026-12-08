@@ -124,8 +124,20 @@ extension E2BAPI {
         var last: [String] = []
         let clock = ContinuousClock()
         let deadline = clock.now.advanced(by: timeout)
+        var misses = 0
         while clock.now < deadline {
-            let s = try await templateBuildStatus(templateID: ids.templateID, buildID: ids.buildID, logsOffset: offset)
+            // The build keeps going on E2B while the phone's connection blips (a network change, the phone asleep):
+            // a few missed status checks in a row are waited out, not reported as a failed build.
+            let s: E2BBuildStatus
+            do {
+                s = try await templateBuildStatus(templateID: ids.templateID, buildID: ids.buildID, logsOffset: offset)
+                misses = 0
+            } catch {
+                misses += 1
+                if misses > 8 { throw error }
+                try await Task.sleep(for: poll * misses)
+                continue
+            }
             offset += s.lines.count
             for l in s.lines where !l.trimmingCharacters(in: .whitespaces).isEmpty {
                 last = Array((last + [l]).suffix(6))

@@ -9,6 +9,7 @@ final class FakeE2B: HTTPTransport, @unchecked Sendable {
     var recipe: [String: Any] = [:]
     var polls = 0
     var failBuild = false
+    var blips = 0
     var templates: [[String: Any]] = []
 
     func send(_ request: URLRequest) async throws -> HTTPResponse {
@@ -23,6 +24,7 @@ final class FakeE2B: HTTPTransport, @unchecked Sendable {
         }
         if path.hasPrefix("/templates/tpl1/builds/b1/status") {
             polls += 1
+            if polls >= 2, blips > 0 { blips -= 1; return json(["message": "bad gateway"], 502) }
             if polls == 1 { return json(["status": "building", "logEntries": [["timestamp": "x", "level": "info", "message": "Step 1/4: apt-get"]]]) }
             if failBuild { return json(["status": "error", "logEntries": [["timestamp": "x", "level": "error", "message": "npm ERR! missing script: build"]], "reason": ["message": "step 4 failed"]]) }
             return json(["status": "ready", "logEntries": []])
@@ -58,6 +60,14 @@ final class TemplateTests: XCTestCase {
         fake.templates = [["templateID": "tpl1", "names": ["tekcor-worker"], "buildStatus": "ready"]]
         let after = try await api.templateExists(name: "tekcor-worker")
         XCTAssertTrue(after)
+    }
+
+    func testStatusBlipsDoNotFailTheBuild() async throws {
+        let fake = FakeE2B()
+        fake.blips = 3
+        let api = E2BAPI(apiKey: "k", transport: fake)
+        try await api.buildTemplate(name: "tekcor-worker", cpuCount: 1, memoryMB: 1024, template: [:], poll: .milliseconds(1)) { _ in }
+        XCTAssertEqual(fake.blips, 0)
     }
 
     func testBuildFailureShowsE2BsReason() async throws {
