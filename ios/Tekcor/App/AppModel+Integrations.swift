@@ -144,7 +144,13 @@ extension AppModel {
 
     func loadKeyBalance() async {
         guard !demo, let key = Keychain.get(.oneproviderKey) else { return }
-        if let b = try? await KeyBalance.fetch(key: key) { keyBalance = b }
+        if let b = try? await KeyBalance.fetch(key: key) {
+            keyBalance = b
+            if let usd = b.balanceUsd {
+                prepaidFuel.saw(usd)
+                UserDefaults.standard.set(try? JSONCoding.encoder.encode(prepaidFuel), forKey: "prepaidFuel")
+            }
+        }
     }
 
     // MARK: On this iPhone

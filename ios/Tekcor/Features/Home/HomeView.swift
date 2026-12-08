@@ -113,8 +113,7 @@ struct HomeView: View {
     }
 
     private var fuelLeft: String {
-        guard let cap = model.settings.monthlyCapUsd else { return "Set cap" }
-        return String(format: "$%.0f", max(0, cap - model.spentThisMonth))
+        model.prepaidFuel.lastSeen.map { String(format: "$%.2f", $0) } ?? "Fuel"
     }
 
     private var greeting: String {
@@ -227,21 +226,21 @@ struct FuelHeader: View {
     @Environment(Appearance.self) private var appearance
 
     var body: some View {
-        let cap = model.settings.monthlyCapUsd
-        let left = cap.map { max(0, 1 - model.spentThisMonth / max($0, 0.01)) } ?? 0
-        let state = Spending.capState(spent: model.spentThisMonth, cap: cap)
-        let tint: Color = { switch state { case .warning: return .orange; case .stopped: return .red; default: return appearance.accentColor } }()
+        let fuel = model.prepaidFuel
+        let tint: Color = (fuel.fraction ?? 1) <= 0.1 ? .orange : appearance.accentColor
         HStack(spacing: 12) {
-            FuelArc(fraction: left, size: 56, lineWidth: 5, tint: tint, showsPercent: cap != nil)
+            if let f = fuel.fraction {
+                FuelArc(fraction: f, size: 56, lineWidth: 5, tint: tint, showsPercent: true)
+            }
             VStack(alignment: .leading, spacing: 2) {
                 Text("Fuel").tkFont(13, weight: .semibold)
-                Text(cap.map { String(format: "$%.0f of $%.0f left", max(0, $0 - model.spentThisMonth), $0) } ?? "Set a monthly cap")
+                Text(fuel.label.map { "\($0) on OneProvider" } ?? "Your OneProvider balance shows here once tekcor can read it.")
                     .tkFont(12).foregroundStyle(.secondary).monospacedDigit()
             }
         }
         .padding(.leading, 12)
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel(cap.map { String(format: "$%.2f left of $%.0f", max(0, $0 - model.spentThisMonth), $0) } ?? "Set a monthly cap to start")
+        .accessibilityLabel("Fuel: " + (fuel.label ?? "balance not read yet"))
     }
 }
 

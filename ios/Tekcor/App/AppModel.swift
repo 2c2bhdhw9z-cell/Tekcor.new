@@ -94,6 +94,9 @@ final class AppModel {
     var intelligence = Intelligence.Snapshot()
     /// What rides along with each chat message, per project (context meter breakdown).
     var contextParts: [String: [ContextPart]] = [:]
+
+    /// Fuel: the real OneProvider prepaid balance, and the balance after the last top-up tekcor saw (for the fill bar).
+    var prepaidFuel = UserDefaults.standard.data(forKey: "prepaidFuel").flatMap { try? JSONCoding.decoder.decode(PrepaidFuel.self, from: $0) } ?? PrepaidFuel()
     /// Per chat: the API's own token count from the last reply, and how many messages were on screen then.
     var contextMeasured: [String: [Int]] = UserDefaults.standard.dictionary(forKey: "contextMeasured") as? [String: [Int]] ?? [:]
     /// Replies that are a failure line (they get Try again).

@@ -22,7 +22,7 @@ struct UsagePopover: View {
                 .tint(appearance.accentColor)
                 .accessibilityIdentifier("planModeToggle")
                 Divider()
-                FuelGauge(spent: model.spentThisMonth, cap: model.settings.monthlyCapUsd)
+                FuelGauge(fuel: model.prepaidFuel)
                 Divider()
                 NavigationLink(value: "context") {
                     HStack {
@@ -41,6 +41,7 @@ struct UsagePopover: View {
             .toolbar(.hidden, for: .navigationBar)
         }
         .frame(width: 310, height: path.isEmpty ? 200 : 430)
+        .task { await model.loadKeyBalance() }
     }
 }
 

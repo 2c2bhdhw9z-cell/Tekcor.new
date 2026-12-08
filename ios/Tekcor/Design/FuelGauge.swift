@@ -1,29 +1,18 @@
 import SwiftUI
 import TekcorCore
 
-/// A small fuel gauge for money (Part 1): how much of the cap is left.
+/// A small fuel gauge for money (Part 1): the owner's real OneProvider prepaid balance. The bar only shows when tekcor has
+/// seen a top-up (it is measured against the balance right after that top-up); otherwise just the balance.
 struct FuelGauge: View {
-    var spent: Double
-    var cap: Double?
+    var fuel: PrepaidFuel
     var compact: Bool = false
     @Environment(Appearance.self) private var appearance
 
-    private var state: CapState { Spending.capState(spent: spent, cap: cap) }
-
-    private var fraction: Double {
-        switch state {
-        case .notSet: return 0
-        case .ok(let f), .warning(let f): return min(1, f)
-        case .stopped: return 1
-        }
-    }
+    private var fraction: Double { 1 - (fuel.fraction ?? 0) }   // the bar below is drawn as "used" = 1 - left
 
     private var tint: Color {
-        switch state {
-        case .warning: return .orange
-        case .stopped: return .red
-        default: return appearance.accentColor
-        }
+        if let f = fuel.fraction, f <= 0.1 { return .orange }
+        return appearance.accentColor
     }
 
     var body: some View {
@@ -42,14 +31,16 @@ struct FuelGauge: View {
                 Image(systemName: "fuelpump").font(.system(size: 17, weight: .regular)).foregroundStyle(.secondary)
                     .frame(width: 32, height: 32)
                 VStack(alignment: .leading, spacing: 4) {
-                    GeometryReader { geo in
-                        ZStack(alignment: .leading) {
-                            Capsule().fill(Color.secondary.opacity(0.18))
-                            Capsule().fill(tint)
-                                .frame(width: max(6, geo.size.width * (1 - fraction)))
+                    if fuel.fraction != nil {
+                        GeometryReader { geo in
+                            ZStack(alignment: .leading) {
+                                Capsule().fill(Color.secondary.opacity(0.18))
+                                Capsule().fill(tint)
+                                    .frame(width: max(6, geo.size.width * (1 - fraction)))
+                            }
                         }
+                        .frame(height: 8)
                     }
-                    .frame(height: 8)
                     Text(label).font(.caption.weight(.medium)).foregroundStyle(.secondary)
                         .lineLimit(1).minimumScaleFactor(0.85)
                 }
@@ -61,8 +52,7 @@ struct FuelGauge: View {
     }
 
     private var label: String {
-        guard let cap else { return "Set a monthly cap to start" }
-        let left = max(0, cap - spent)
-        return String(format: "$%.2f left of $%.0f", left, cap)
+        guard let l = fuel.label else { return "Your OneProvider balance shows here once tekcor can read it." }
+        return l + " on OneProvider"
     }
 }
