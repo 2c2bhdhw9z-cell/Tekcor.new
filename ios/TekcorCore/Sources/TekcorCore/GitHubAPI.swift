@@ -89,7 +89,7 @@ public struct GitHubAPI: Sendable {
         }
         let r = try await transport.send(req)
         if r.status == 401 {
-            throw FriendlyError("GitHub says your sign-in is no longer valid.", action: "Sign in to GitHub again", detail: r.text)
+            throw FriendlyError("GitHub says your sign-in is no longer valid.", action: FriendlyError.signInAgainAction, detail: r.text)
         }
         if r.status == 403 || r.status == 429, r.header("retry-after") != nil || r.header("x-ratelimit-remaining") == "0" {
             throw FriendlyError("GitHub asked Rocket to slow down for a moment.", action: "Try again in a minute", detail: r.text)

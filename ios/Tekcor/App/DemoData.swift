@@ -180,6 +180,9 @@ extension AppModel {
         keepAliveStatus = KeepAlive.Status(at: Date().addingTimeInterval(-2 * 3600), ok: true, failuresInARow: 0)
         switch LaunchOptions.phase {
         case "signIn": phase = .signIn
+        case "signedInProblem":
+            signedInProblem = FriendlyError("Signed in, but Rocket can't reach GitHub right now.", detail: "The Internet connection appears to be offline.")
+            phase = .signedInProblem
         case "keys": phase = .keys
         case "limits": phase = .limits
         default: phase = .ready

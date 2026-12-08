@@ -115,11 +115,13 @@ public struct GitHubDeviceFlow: Sendable {
         req.setValue("application/x-www-form-urlencoded", forHTTPHeaderField: "Content-Type")
         req.httpBody = FormEncoding.encode([("client_id", clientId), ("grant_type", "refresh_token"), ("refresh_token", rt)])
         let r = try await transport.send(req)
-        guard let obj = (try? JSONSerialization.jsonObject(with: r.body)) as? [String: Any],
-              let t = Self.parseToken(obj, now: now) else {
-            throw FriendlyError("Your GitHub sign-in ran out.", action: "Sign in to GitHub again", detail: r.text)
+        let obj = (try? JSONSerialization.jsonObject(with: r.body)) as? [String: Any]
+        if let obj, let t = Self.parseToken(obj, now: now) { return t }
+        // Only GitHub refusing the refresh token means signing in again; anything else keeps the sign-in.
+        if let e = obj?["error"] as? String, ["bad_refresh_token", "unauthorized_client", "invalid_grant"].contains(e) {
+            throw FriendlyError("Your GitHub sign-in ran out.", action: FriendlyError.signInAgainAction, detail: r.text)
         }
-        return t
+        throw FriendlyError("Rocket couldn't renew your GitHub sign-in right now.", detail: r.text)
     }
 }
 

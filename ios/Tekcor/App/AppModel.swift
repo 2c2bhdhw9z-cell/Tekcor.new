@@ -21,7 +21,7 @@ struct PendingUndo: Identifiable {
 @MainActor
 @Observable
 final class AppModel {
-    enum Phase: Equatable { case loading, signIn, keys, limits, ready }
+    enum Phase: Equatable { case loading, signIn, signedInProblem, keys, limits, ready }
 
     var phase: Phase = .loading
     let demo: Bool
@@ -188,17 +188,22 @@ final class AppModel {
         guard let t = token, t.needsRefresh(), !githubClientId.isEmpty else { return }
         do {
             let fresh = try await GitHubDeviceFlow(clientId: githubClientId).refresh(t)
-            storeToken(fresh)
+            // The old refresh token is used up now, so the new one must be kept.
+            do { try storeToken(fresh) } catch { show(error) }
         } catch {
-            problem = error as? FriendlyError
+            // Only GitHub refusing the renewal is worth a word here; a network blip keeps the current sign-in.
+            if SignInFinish.isSignInInvalid(error) { show(error) }
         }
     }
 
-    func storeToken(_ t: GitHubToken) {
+    /// Keeps the token in memory and on the phone. Throws a plain reason if it could be saved nowhere;
+    /// the token still works for this session either way.
+    func storeToken(_ t: GitHubToken) throws {
         let changed = token?.accessToken != nil && token?.accessToken != t.accessToken
         token = t
-        if let d = try? JSONCoding.encoder.encode(t) { Keychain.set(String(decoding: d, as: UTF8.self), for: .githubToken) }
         if changed { Task { await buildComputer.updateGitHubSecret(t.accessToken) } }
+        let d = try JSONCoding.encoder.encode(t)
+        try Keychain.save(String(decoding: d, as: UTF8.self), for: .githubToken)
     }
 
     // MARK: GitHub sign-in (device flow). It lives here, not in the screen, so leaving to approve in Safari can never end it.
@@ -269,36 +274,64 @@ final class AppModel {
     func checkSignInNow() { deviceSession?.nudge() }
 
     func signedIn(with t: GitHubToken) async {
-        storeToken(t)
+        signInProblem = ""
+        let clean = GitHubToken(accessToken: t.accessToken.trimmingCharacters(in: .whitespacesAndNewlines), expiresAt: t.expiresAt,
+                                refreshToken: t.refreshToken, refreshExpiresAt: t.refreshExpiresAt, kind: t.kind)
+        guard !clean.accessToken.isEmpty else { signInProblem = "Paste a GitHub token first."; return }
+        // A new sign-in may be a different account: find it from this token.
+        if token?.accessToken != clean.accessToken { user = nil }
+        do { try storeToken(clean) } catch {
+            // Still signed in for now; say plainly that it won't be remembered.
+            let f = (error as? FriendlyError) ?? FriendlyError("Rocket couldn't save your sign-in on this iPhone.", detail: "\(error)")
+            problem = FriendlyError(f.message + " You're signed in for now, but you'll need to sign in again next time.", action: "OK", detail: f.detail)
+        }
         await afterSignIn()
     }
 
-    private func afterSignIn() async {
-        guard let api, let repo = dataRepo else { phase = .signIn; return }
+    /// The last thing that stopped setup after sign-in, shown with Try again (never a silent return to Welcome).
+    var signedInProblem: FriendlyError?
+
+    func afterSignIn() async {
+        guard let api else { phase = .signIn; return }
         busy = true
         defer { busy = false }
-        do {
-            user = try await api.user()
-            tokenPermissions = try? await api.permissions(kind: token?.kind ?? "app")
+        signedInProblem = nil
+        let out = await SignInFinish.run(cachedUser: user, fetchUser: { try await api.user() }, load: { me in
+            self.user = me
+            self.saveCache()
+            let repo = TekcorDataRepo(api: api, owner: me.login)
+            self.tokenPermissions = try? await api.permissions(kind: self.token?.kind ?? "app")
             let result = try await repo.bootstrap()
-            welcomeBack = (result == .welcomeBack) && !Keychain.has(.oneproviderKey)
-            settings = try await repo.settings()
-            projects = try await repo.projects()
-            hidePending()
-            await runPendingDeletes(all: true)
-            applySettingsAppearance()
-            saveCache()
+            self.welcomeBack = (result == .welcomeBack) && !Keychain.has(.oneproviderKey)
+            self.settings = try await repo.settings()
+            self.projects = try await repo.projects()
+            self.hidePending()
+            await self.runPendingDeletes(all: true)
+            self.applySettingsAppearance()
+            self.saveCache()
+        })
+        switch out {
+        case .ready(let me):
+            user = me
             decidePhase()
             if phase == .ready, !demo, buildComputer.sandboxId != nil, buildComputer.blocker(for: self) == nil {
                 Task { await buildComputer.setUp(self) }
             }
-        } catch let e as GitHubAPI.RepoCreationError {
+        case .inWithProblem(let me, let f):
+            user = me
+            problem = f
+            decidePhase()
+        case .problem(let f):
+            signedInProblem = f
+            phase = .signedInProblem
+        case .repoBlocked(let e, let me):
+            if let me { user = me }
             repoBlocked = e
+            signedInProblem = FriendlyError("Rocket couldn't set up your private data repository on GitHub.", detail: e.githubMessage)
+            phase = .signedInProblem
+        case .signInAgain(let f):
+            signInProblem = f.message
             phase = .signIn
-        } catch {
-            show(error)
-            // Still let a signed-in owner in if we have a cached copy.
-            if user == nil { phase = .signIn } else { decidePhase() }
         }
     }
 
@@ -306,7 +339,7 @@ final class AppModel {
     func retryAfterRepoHelp() async {
         let name = repoBlocked?.name
         repoBlocked = nil
-        if name == TekcorDataRepo.name || user == nil { await afterSignIn() }
+        if name == TekcorDataRepo.name || user == nil || phase == .signedInProblem { await afterSignIn() }
     }
 
     func decidePhase() {
@@ -325,6 +358,8 @@ final class AppModel {
         Keychain.set(nil, for: .githubToken)
         token = nil
         user = nil
+        signedInProblem = nil
+        saveCache()
         projects = ProjectsIndex()
         phase = .signIn
     }
@@ -820,6 +855,7 @@ final class AppModel {
         }
         put("settings", try? JSONCoding.encoder.encode(settings))
         put("projects", try? JSONCoding.encoder.encode(projects))
+        put("user", user.flatMap { try? JSONCoding.encoder.encode($0) } ?? Data())
         try? ctx.save()
     }
 
@@ -835,6 +871,7 @@ final class AppModel {
         for e in all {
             if e.key == "settings", let s = try? JSONCoding.decoder.decode(Settings.self, from: e.data) { settings = s }
             if e.key == "projects", let p = try? JSONCoding.decoder.decode(ProjectsIndex.self, from: e.data) { projects = p }
+            if e.key == "user", let u = try? JSONCoding.decoder.decode(GitHubUser.self, from: e.data) { user = u }
         }
         hidePending()
     }

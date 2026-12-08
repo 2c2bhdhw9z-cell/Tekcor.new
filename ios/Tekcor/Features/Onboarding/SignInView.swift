@@ -93,13 +93,13 @@ struct SignInView: View {
 
                     DisclosureGroup(isExpanded: $showToken) {
                         VStack(alignment: .leading, spacing: 12) {
-                            Text("If you'd rather not set up the GitHub App yet, paste a GitHub token. It stays in this phone's Keychain and is never given to your build computer if it can administer repositories.")
+                            Text("If you'd rather not set up the GitHub App yet, paste a GitHub token. It stays on this iPhone and is never given to your build computer if it can administer repositories.")
                                 .font(.footnote).foregroundStyle(.secondary)
                             SecureField("ghp_… or github_pat_…", text: $pastedToken)
                                 .textInputAutocapitalization(.never).autocorrectionDisabled()
                                 .fieldWell()
                             HStack {
-                                Button("Paste") { pastedToken = UIPasteboard.general.string ?? "" }
+                                Button("Paste") { pastedToken = (UIPasteboard.general.string ?? "").trimmingCharacters(in: .whitespacesAndNewlines) }
                                     .buttonStyle(PillButtonStyle())
                                 Spacer()
                                 Button("Use this token") {
@@ -107,7 +107,7 @@ struct SignInView: View {
                                     Task { await model.signedIn(with: GitHubToken(accessToken: t, kind: "pat")) }
                                 }
                                 .buttonStyle(PillButtonStyle(prominent: true))
-                                .disabled(pastedToken.count < 20)
+                                .disabled(pastedToken.trimmingCharacters(in: .whitespacesAndNewlines).count < 20 || model.busy)
                             }
                         }
                         .padding(.top, 10)
@@ -234,6 +234,55 @@ struct GitHubAppSetupSheet: View {
             .tkOpaqueSheet()
             .navigationBarTitleDisplayMode(.inline)
             .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } } }
+        }
+    }
+}
+
+/// Signed in to GitHub, but setting up didn't finish. Says why, with Try again; the sign-in is kept.
+struct SignedInProblemView: View {
+    @Environment(AppModel.self) private var model
+    @Environment(Appearance.self) private var appearance
+
+    var body: some View {
+        NavigationStack {
+            ScrollView {
+                VStack(alignment: .leading, spacing: 20) {
+                    VStack(alignment: .leading, spacing: 14) {
+                        IconTile(systemName: "checkmark.seal.fill", size: 64, tint: .green)
+                        Text("You're signed in").font(.system(.largeTitle, design: .rounded, weight: .bold))
+                        Text("Rocket couldn't finish setting up. Your sign-in is kept, so you don't need to sign in again.")
+                            .font(.body).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                    }
+                    .padding(.top, 24)
+
+                    if let p = model.signedInProblem {
+                        VStack(alignment: .leading, spacing: 8) {
+                            Label(p.message, systemImage: "exclamationmark.triangle.fill")
+                                .font(.subheadline.weight(.semibold)).foregroundStyle(.orange)
+                            if !p.detail.isEmpty, !p.message.contains(p.detail) {
+                                Text(SecretScrubber.scrub(String(p.detail.prefix(300)))).font(.footnote).foregroundStyle(.secondary)
+                            }
+                        }
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .card()
+                        .accessibilityIdentifier("signedInProblem")
+                    }
+
+                    Button {
+                        Task { await model.afterSignIn() }
+                    } label: {
+                        if model.busy { ProgressView() } else { Label("Try again", systemImage: "arrow.clockwise") }
+                    }
+                    .buttonStyle(AccentButtonStyle(enabled: !model.busy))
+                    .disabled(model.busy)
+                    .accessibilityIdentifier("tryAgain")
+
+                    Button("Sign in with a different account", role: .destructive) { model.signOut() }
+                        .font(.subheadline).frame(maxWidth: .infinity, minHeight: 44)
+                }
+                .padding(20)
+            }
+            .background(GlowBackground())
         }
     }
 }

@@ -61,6 +61,7 @@ struct RootView: View {
                 switch model.phase {
                 case .loading: ProgressView().controlSize(.large)
                 case .signIn: SignInView()
+                case .signedInProblem: SignedInProblemView()
                 case .keys: KeysOnboardingView()
                 case .limits: SourceLimitsView()
                 case .ready: MainTabs()

@@ -33,7 +33,7 @@ struct KeyField: View {
             }
             Text(help).font(.subheadline).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
             HStack(spacing: 8) {
-                SecureField(stored ? "Saved in Keychain. Paste to replace." : placeholder, text: $value)
+                SecureField(stored ? "Saved on this iPhone. Paste to replace." : placeholder, text: $value)
                     .textInputAutocapitalization(.never).autocorrectionDisabled()
                     .focused($focused)
                 Button {

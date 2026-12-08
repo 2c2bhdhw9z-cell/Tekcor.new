@@ -12,6 +12,8 @@ public struct FriendlyError: Error, Equatable, Sendable, LocalizedError {
         self.message = message; self.action = action; self.detail = detail
     }
     public var errorDescription: String? { message }
+    /// The action on errors that mean GitHub no longer accepts this sign-in.
+    public static let signInAgainAction = "Sign in to GitHub again"
 }
 
 public struct HTTPResponse: Sendable {

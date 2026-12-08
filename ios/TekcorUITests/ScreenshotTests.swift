@@ -6,6 +6,7 @@ final class ScreenshotTests: XCTestCase {
     let screens: [(name: String, args: [String])] = [
         ("01-sign-in", ["-phase", "signIn"]),
         ("02-keys", ["-phase", "keys"]),
+        ("03-signed-in-problem", ["-phase", "signedInProblem"]),
         ("04-hard-limits", ["-phase", "limits"]),
         ("05-home", ["-screen", "home"]),
         ("06-workspace-chat", ["-screen", "workspace"]),
@@ -64,6 +65,17 @@ final class ScreenshotTests: XCTestCase {
     ]
 
     override func setUp() { continueAfterFailure = true }
+
+    /// Signed in but setup couldn't finish: the screen says so with Try again, never the Welcome screen.
+    func testSignedInProblemIsNotWelcome() {
+        let app = XCUIApplication()
+        app.launchArguments = ["-demo", "-phase", "signedInProblem"]
+        app.launch()
+        XCTAssertTrue(app.buttons["tryAgain"].waitForExistence(timeout: 20))
+        XCTAssertTrue(app.staticTexts["You're signed in"].exists)
+        XCTAssertFalse(app.staticTexts["Welcome to Rocket"].exists)
+        app.terminate()
+    }
 
     func testPhotographEveryScreen() throws {
         let dir = ProcessInfo.processInfo.environment["SCREENSHOT_DIR"] ?? NSTemporaryDirectory() + "tekcor-shots"

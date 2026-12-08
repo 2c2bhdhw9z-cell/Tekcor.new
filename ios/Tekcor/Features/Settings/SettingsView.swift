@@ -223,7 +223,7 @@ struct SettingsSheet: View {
         .confirmationDialog("Sign out of GitHub on this phone?", isPresented: $confirmSignOut, titleVisibility: .visible) {
             Button("Sign out", role: .destructive) { dismiss(); model.signOut() }
         } message: {
-            Text("Your projects stay in your GitHub account. Your AI and E2B keys stay in the Keychain.")
+            Text("Your projects stay in your GitHub account. Your AI and E2B keys stay on this iPhone.")
         }
     }
 
