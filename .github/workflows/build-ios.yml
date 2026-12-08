@@ -6,7 +6,7 @@ name: Build iOS
 on:
   workflow_dispatch:
   push:
-    branches: [main, grok-build]
+    branches: [main, grok-build, grok-build-next]
     paths: ["ios/**", ".github/workflows/build-ios.yml"]
 
 permissions:

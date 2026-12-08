@@ -7,7 +7,7 @@ import { quickBuild, history, restoreTo, QUICK_SYSTEM, type QuickBuildInput } fr
 import { writeQuickChecklist, runQuickChecklist, readQuickChecklist } from './features/quickChecklist.js'
 import { runTurn, asData, BASE_RULES, type HarnessEvent, type HMessage, type ModelClient } from './ai/harness.js'
 import { Budget, monthKey, type Price, type Usage } from './ai/spending.js'
-import { aiSdkClient, ONEPROVIDER_ANTHROPIC, type Connection, type Effort, effortFor, classifyProviderError, PLAIN_PROBLEM } from './ai/providers.js'
+import { aiSdkClient, ONEPROVIDER_ANTHROPIC, type Connection, type Effort, effortFor, classifyProviderError, describeServiceFailure, PLAIN_PROBLEM } from './ai/providers.js'
 import { FileTools, toolsFor, type ToolSpec } from './ai/tools.js'
 import { actionHash, checkApproval, type ApprovalRequest } from './auth.js'
 import type { Handlers } from './server.js'
@@ -519,7 +519,8 @@ export function createApp(d: AppDeps): Handlers & { jobs: Map<string, RunningJob
       } catch (e: any) {
         const status = e?.statusCode ?? e?.status
         const problem = status ? classifyProviderError(status, e?.data ?? e?.responseBody, e?.responseHeaders) : 'other'
-        const message = job.stop ? 'Stopped.' : problem === 'other' && e?.message && !/stopped by owner/.test(e.message) ? `That didn't work: ${String(e.message).slice(0, 200)}` : PLAIN_PROBLEM[problem]
+        const service = describeServiceFailure(e, b?.model?.id)
+        const message = job.stop ? 'Stopped.' : service ? service : problem === 'other' && e?.message && !/stopped by owner/.test(e.message) ? `That didn't work: ${String(e.message).slice(0, 200)}` : PLAIN_PROBLEM[problem]
         Object.assign(job, { status: 'failed', error: message })
         if (data) await data.apply({ kind: 'error_log', entry: { at: isoNow(now()), job: id, kind, message, slug } }).catch(() => undefined)
         emit({ type: 'failed', message })

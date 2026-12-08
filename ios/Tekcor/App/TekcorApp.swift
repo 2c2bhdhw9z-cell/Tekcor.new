@@ -30,6 +30,7 @@ struct TekcorApp: App {
                 .onChange(of: appearance.accent) { WindowTint.apply(appearance) }
                 .preferredColorScheme(forcedScheme ?? appearance.palette.scheme)
                 .onOpenURL { model.handle(url: $0) }
+                .closesKeyboardEverywhere()
                 .onChange(of: scenePhase) { _, phase in
                     // Leaving with a build running: ask iOS for a check-in later (it decides when).
                     if phase == .background, !model.buildComputer.runningJob.isEmpty { BackgroundWork.schedule() }

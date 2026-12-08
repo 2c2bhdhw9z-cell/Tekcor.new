@@ -85,7 +85,31 @@ export function replyBudgetFor(effort?: Effort): number | undefined {
   return effort === 'max' || effort === 'xhigh' ? 32_000 : effort === 'high' ? 16_000 : undefined
 }
 
-export function aiSdkClient(c: Connection, modelId: string, price: Price, contextWindow?: number, effort?: Effort, fetch?: typeof globalThis.fetch): ModelClient {
+/** Waits between tries of a step OneProvider answered with a transient error (its docs: 1s, 2s, 4s, up to a minute). */
+export const RETRY_WAITS_MS = [1000, 2000, 4000, 8000]
+
+/** A busy or briefly-down service (not a bad request, not an empty balance, not a refused key). */
+export function isTransientError(e: any): boolean {
+  const status = Number(e?.statusCode ?? e?.status ?? 0)
+  const h = Object.fromEntries(Object.entries(e?.responseHeaders ?? {}).map(([k, v]) => [k.toLowerCase(), String(v)]))
+  if (h['x-should-retry'] === 'false') return false
+  if (status) {
+    if (status === 429) return classifyProviderError(status, e?.data ?? e?.responseBody, h) === 'rate_limited'
+    return status === 408 || status === 500 || status === 502 || status === 503 || status === 504 || status === 529
+  }
+  // An error frame inside a stream, or a dropped connection: no status, only the text.
+  return /temporarily unavailable|timed out; retry later|overloaded|rate limit exceeded; retry later|ECONNRESET|socket hang up|fetch failed|other side closed/i.test(String(e?.message ?? '') + String(e?.cause?.message ?? ''))
+}
+
+function retryAfterMs(e: any): number | undefined {
+  const h = Object.fromEntries(Object.entries(e?.responseHeaders ?? {}).map(([k, v]) => [k.toLowerCase(), String(v)]))
+  const s = Number(h['retry-after'])
+  return Number.isFinite(s) && s > 0 ? Math.min(s, 30) * 1000 : undefined
+}
+
+const sleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms))
+
+export function aiSdkClient(c: Connection, modelId: string, price: Price, contextWindow?: number, effort?: Effort, fetch?: typeof globalThis.fetch, wait: (ms: number) => Promise<void> = sleep): ModelClient {
   const model = languageModel(c, modelId, undefined, fetch)
   const providerOptions = reasoningOptions(c, effort)
   return {
@@ -93,7 +117,22 @@ export function aiSdkClient(c: Connection, modelId: string, price: Price, contex
     price,
     contextWindow,
     replyBudget: replyBudgetFor(effortFor(c, effort)),
-    async step({ system, messages, tools, maxTokens }): Promise<StepResult> {
+    async step(input): Promise<StepResult> {
+      // A transient error (OneProvider's 500/502/503/504, a rate limit, a dropped stream) is tried again with backoff before it counts as a failure.
+      for (let tries = 1; ; tries++) {
+        try { return await attempt(input) }
+        catch (e: any) {
+          if (!isTransientError(e) || tries > RETRY_WAITS_MS.length) {
+            if (e && typeof e === 'object') try { e.tekcorTries = tries } catch { /* frozen */ }
+            throw e
+          }
+          await wait(retryAfterMs(e) ?? RETRY_WAITS_MS[tries - 1] + Math.floor(Math.random() * 250))
+        }
+      }
+    },
+  }
+  async function attempt({ system, messages, tools, maxTokens }: Parameters<ModelClient['step']>[0]): Promise<StepResult> {
+    {
       // Streamed: OneProvider cuts off a non-streamed request that hasn't started answering in 6 minutes,
       // which a high thinking level can reach. Errors keep their HTTP status for classifyProviderError.
       let failure: unknown
@@ -103,7 +142,7 @@ export function aiSdkClient(c: Connection, modelId: string, price: Price, contex
         messages: toModelMessages(messages),
         tools: tools.length ? sdkTools(tools) : undefined,
         maxOutputTokens: maxTokens,
-        maxRetries: 1,
+        maxRetries: 0,
         ...(providerOptions ? { providerOptions } : {}),
         onError: ({ error }) => { failure ??= (error as any)?.lastError ?? error },
       })
@@ -125,12 +164,12 @@ export function aiSdkClient(c: Connection, modelId: string, price: Price, contex
         },
         finish: r.finishReason === 'tool-calls' ? 'tool_calls' : r.finishReason === 'length' ? 'length' : 'stop',
       }
-    },
+    }
   }
 }
 
 /** Rule 56: OneProvider's errors told apart. */
-export type ProviderProblem = 'balance_empty' | 'rate_limited' | 'key_expired' | 'key_invalid' | 'other'
+export type ProviderProblem = 'balance_empty' | 'rate_limited' | 'key_expired' | 'key_invalid' | 'unavailable' | 'other'
 
 export function classifyProviderError(status: number, body: any, headers: Record<string, string> = {}): ProviderProblem {
   const h = Object.fromEntries(Object.entries(headers).map(([k, v]) => [k.toLowerCase(), v]))
@@ -141,6 +180,7 @@ export function classifyProviderError(status: number, body: any, headers: Record
   }
   if (status === 403 && String(err.message ?? '').toLowerCase().includes('expired')) return 'key_expired'
   if (status === 401) return 'key_invalid'
+  if (status === 408 || status >= 500) return 'unavailable'
   return 'other'
 }
 
@@ -149,7 +189,20 @@ export const PLAIN_PROBLEM: Record<ProviderProblem, string> = {
   rate_limited: 'OneProvider asked tekcor to wait a moment. It will try again by itself.',
   key_expired: 'Your OneProvider key has expired. Extend it in OneProvider\'s cabinet or paste a new one.',
   key_invalid: 'OneProvider didn\'t accept the key. If you just changed it, open tekcor so it can update the locked copy.',
+  unavailable: 'The AI service is down for a moment. Tap Try again in a minute.',
   other: 'The AI service had a problem. tekcor will try once more.',
+}
+
+/**
+ * What to tell the owner when a job's AI call failed: which model, what the service said and how many times it was tried.
+ * Undefined when it isn't a service problem (the caller keeps its own wording).
+ */
+export function describeServiceFailure(e: any, modelId?: string): string | undefined {
+  const status = Number(e?.statusCode ?? e?.status ?? 0)
+  if (!(status ? classifyProviderError(status, e?.data ?? e?.responseBody, e?.responseHeaders) === 'unavailable' : /temporarily unavailable|timed out; retry later|overloaded/i.test(String(e?.message ?? '')))) return undefined
+  const said = String(e?.data?.error?.message ?? e?.message ?? '').replace(/\s+/g, ' ').trim().slice(0, 120)
+  const tries = Number(e?.tekcorTries) > 1 ? ` after ${e.tekcorTries} tries` : ''
+  return `OneProvider couldn't run ${modelId ?? 'the model'}${tries}: ${status ? `error ${status}` : 'the connection dropped'}${said ? ` (“${said}”)` : ''}. Your key and this chat are fine. Tap Try again in a minute, or pick another model.`
 }
 
 /** Rule 13: roles. */
