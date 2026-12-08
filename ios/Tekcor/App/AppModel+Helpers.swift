@@ -95,7 +95,7 @@ extension AppModel {
         var body: [String: Any] = [:]
         if let id { body["id"] = id }
         let r = try await buildComputer.call("POST", "/projects/\(slug)/helpers/run", body)
-        if let job = r["jobId"] as? String { buildComputer.runningJob[slug] = job }
+        if let job = r["jobId"] as? String { buildComputer.track(job, for: slug) }
     }
 
     /// Daily helpers when a project opens; the build computer skips them if they ran in the last 20 hours.

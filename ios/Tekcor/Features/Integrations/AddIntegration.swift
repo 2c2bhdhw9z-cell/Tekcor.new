@@ -134,6 +134,12 @@ struct AddServiceSheet: View {
         } catch let f as FriendlyError { problem = f.message } catch { problem = error.localizedDescription }
     }
 
+    /// An address a tool or its sign-in server gave: a bad one is a plain error, never a crash.
+    private static func address(_ s: String) throws -> URL {
+        guard let u = URL(string: s), u.scheme != nil, u.host != nil else { throw FriendlyError("That tool gave an address tekcor can't open.") }
+        return u
+    }
+
     @MainActor
     private func signInMCP() async {
         problem = nil
@@ -144,7 +150,7 @@ struct AddServiceSheet: View {
             var metaURL: String?
             // Try a 401 to get resource_metadata, then the well-known URLs.
             do {
-                let probe = try await transport.send(URLRequest(url: URL(string: resource)!))
+                let probe = try await transport.send(URLRequest(url: try Self.address(resource)))
                 if probe.status == 401 { metaURL = MCPOAuth.parseWWWAuthenticate(probe.header("www-authenticate") ?? "") }
             } catch { /* fall back to well-known */ }
             var prm: MCPOAuth.ResourceMetadata?
@@ -152,7 +158,7 @@ struct AddServiceSheet: View {
             for u in (metaURL.map { [$0] } ?? []) + MCPOAuth.protectedResourceURLs(for: resource) {
                 if let err = URLSafety.check(u) { last = err; continue }
                 do {
-                    let r = try await transport.send(URLRequest(url: URL(string: u)!))
+                    let r = try await transport.send(URLRequest(url: try Self.address(u)))
                     if r.ok { prm = try MCPOAuth.parseResourceMetadata(resource: resource, data: r.body); break }
                 } catch { last = error }
             }
@@ -161,7 +167,7 @@ struct AddServiceSheet: View {
             for iss in prm.authorizationServers {
                 for u in try MCPOAuth.authorizationServerMetadataURLs(issuer: iss) {
                     do {
-                        let r = try await transport.send(URLRequest(url: URL(string: u)!))
+                        let r = try await transport.send(URLRequest(url: try Self.address(u)))
                         if r.ok { server = try MCPOAuth.parseServerMetadata(issuer: iss, data: r.body); break }
                     } catch { last = error }
                 }
@@ -175,7 +181,7 @@ struct AddServiceSheet: View {
             try MCPOAuth.checkIss(expected: req.issuer, iss: MCPOAuth.queryItem(redirect, "iss"), advertised: server.issParameterSupported)
             guard MCPOAuth.queryItem(redirect, "state") == req.state else { throw FriendlyError("The sign-in reply didn't match this request.") }
             guard let code = MCPOAuth.queryItem(redirect, "code") else { throw FriendlyError("The sign-in reply had no code.") }
-            var tokenReq = URLRequest(url: URL(string: req.tokenEndpoint)!)
+            var tokenReq = URLRequest(url: try Self.address(req.tokenEndpoint))
             tokenReq.httpMethod = "POST"
             tokenReq.setValue("application/x-www-form-urlencoded", forHTTPHeaderField: "Content-Type")
             tokenReq.httpBody = Data(MCPOAuth.tokenBody(code: code, request: req).utf8)

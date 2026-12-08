@@ -207,16 +207,16 @@ final class AppModel {
     }
 
     private func afterSignIn() async {
-        guard let api else { phase = .signIn; return }
+        guard let api, let repo = dataRepo else { phase = .signIn; return }
         busy = true
         defer { busy = false }
         do {
             user = try await api.user()
             tokenPermissions = try? await api.permissions(kind: token?.kind ?? "app")
-            let result = try await dataRepo!.bootstrap()
+            let result = try await repo.bootstrap()
             welcomeBack = (result == .welcomeBack) && !Keychain.has(.oneproviderKey)
-            settings = try await dataRepo!.settings()
-            projects = try await dataRepo!.projects()
+            settings = try await repo.settings()
+            projects = try await repo.projects()
             hidePending()
             await runPendingDeletes(all: true)
             applySettingsAppearance()
@@ -612,7 +612,7 @@ final class AppModel {
             addBuilder(slug, to: &body)
             if let c = modelPayload(settings.cheapModel) { body["cheap"] = c }
             let r = try await bc.call("POST", "/quick-build", body)
-            if let job = r["jobId"] as? String { bc.runningJob[slug] = job; jobThreads[job] = key }
+            if let job = r["jobId"] as? String { jobThreads[job] = key; bc.track(job, for: slug) }
         } catch {
             show(error)
         }

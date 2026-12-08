@@ -48,4 +48,15 @@ describe('needs you, seen from the background check-in', () => {
     expect((await t.waitFor(q.body.jobId)).message).toBe('Stopped.')
     t.close()
   })
+
+  it('a finished job reads as done in GET /jobs/:id even when the run paused, with how it ended as result', async () => {
+    const t = await startApp({ model: () => scripted([() => ({ text: 'hi' })]) })
+    const q = await t.call('POST', '/quick-build', { slug: 'demo', threadId: 'demo', message: 'say hi', ...money })
+    await t.waitFor(q.body.jobId)
+    const j = (await t.call('GET', `/jobs/${q.body.jobId}`)).body
+    expect(j.status).toBe('done')
+    expect(j.result).toBe('done')
+    expect(j.text).toBe('hi')
+    t.close()
+  })
 })

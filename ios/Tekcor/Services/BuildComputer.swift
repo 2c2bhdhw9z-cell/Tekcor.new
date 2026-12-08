@@ -45,6 +45,8 @@ final class BuildComputer {
         }
     }
     @ObservationIgnored let live = LiveBuilds()
+    /// Jobs whose end was already shown, so an end read back after a reconnect never shows twice.
+    @ObservationIgnored private var endedJobs: Set<String> = []
     /// Set by the app so the Lock Screen card shows the project's name.
     @ObservationIgnored var projectName: ((String) -> String?)?
     var models: [ProviderModel] = []
@@ -145,6 +147,7 @@ final class BuildComputer {
             connectSocket(app)
             startHeartbeat(e2b)
             status = .ready
+            await catchUp(app)
             buildHelpersInBackground()
         } catch {
             let f = error as? FriendlyError
@@ -385,15 +388,45 @@ final class BuildComputer {
                 case .failure:
                     // Reconnect after a short wait; jobs keep running on the build computer.
                     try? await Task.sleep(for: .seconds(3))
-                    if self.status == .ready { self.connectSocket(app) }
+                    if self.status == .ready {
+                        self.connectSocket(app)
+                        await self.catchUp(app)
+                    }
                 }
             }
+        }
+    }
+
+    /// Marks a job as this project's running one, unless it already ended (a quick job's end can arrive before its start reply).
+    func track(_ job: String, for slug: String) {
+        guard !endedJobs.contains(job) else { return }
+        runningJob[slug] = job
+    }
+
+    /// Ends sent while the connection was down (the phone asleep, a network change) are read back from the job itself,
+    /// so a finished run never leaves the chat on "Building…".
+    func catchUp(_ app: AppModel) async {
+        guard isReady else { return }
+        for (slug, job) in runningJob {
+            guard let r = try? await call("GET", "/jobs/\(job)") else { continue }
+            let status = r["status"] as? String ?? ""
+            guard ["done", "failed", "stopped"].contains(status), runningJob[slug] == job else { continue }
+            var obj = r
+            obj["slug"] = slug
+            obj["jobId"] = job
+            obj["type"] = status == "done" ? "done" : "failed"
+            if status == "done" { obj["status"] = r["result"] } else { obj["message"] = r["error"] as? String ?? "That didn't work." }
+            if let d = try? JSONSerialization.data(withJSONObject: obj), let s = String(data: d, encoding: .utf8) { handle(s, app) }
         }
     }
 
     private func handle(_ s: String, _ app: AppModel) {
         guard let obj = (try? JSONSerialization.jsonObject(with: Data(s.utf8))) as? [String: Any],
               let slug = obj["slug"] as? String, let jobId = obj["jobId"] as? String, let type = obj["type"] as? String else { return }
+        if type == "done" || type == "failed" {
+            guard !endedJobs.contains(jobId) else { return }
+            endedJobs.insert(jobId)
+        }
         // Jobs that belong to no project (watched-page notes): refresh their screen, no chat line.
         if slug.hasPrefix("_") {
             if type == "done" || type == "failed" { Task { await app.loadIntelligence() } }
@@ -423,7 +456,7 @@ final class BuildComputer {
                 app.askIfAway(slug: slug, requestId: r, actionHash: h, action: name, deletesData: Self.deletesData(a))
             }
         case "done":
-            runningJob[slug] = nil
+            if runningJob[slug] == jobId { runningJob[slug] = nil }
             ev.text = (obj["message"] as? String) ?? (obj["text"] as? String ?? "Done.")
             ev.commitSha = obj["commitSha"] as? String
             ev.costUsd = obj["costUsd"] as? Double
@@ -441,7 +474,7 @@ final class BuildComputer {
             let left = obj["remaining"] as? Int
             ev.text = "\(obj["status"] as? String == "passed" ? "✓" : "•") Step \(n.map(String.init) ?? ""): \(task)\(left.map { " · \($0) left" } ?? "")"
         case "failed":
-            runningJob[slug] = nil
+            if runningJob[slug] == jobId { runningJob[slug] = nil }
             ev.text = obj["message"] as? String ?? "That didn't work."
             app.finishChat(slug: slug, event: ev)
             app.notifyIfAway(slug: slug, job: jobId, done: false, text: ev.text)
@@ -457,11 +490,17 @@ final class BuildComputer {
         default: return
         }
         switch type {
-        case "done": live.finish(job: jobId, ok: true, line: ev.text)
-        case "failed": live.finish(job: jobId, ok: false, line: ev.text)
+        case "done", "failed":
+            live.finish(job: jobId, ok: type == "done", line: ev.text)
+            // The live lines were only for the working card; a finished job's lines go, so the list never grows without end.
+            events[slug]?.removeAll { $0.jobId == jobId }
+            return
         default: live.update(job: jobId, line: ev.text, needsYou: type == "needs_answer")
         }
-        events[slug, default: []].append(ev)
+        var list = events[slug, default: []]
+        list.append(ev)
+        if list.count > 400 { list.removeFirst(list.count - 400) }
+        events[slug] = list
     }
 
     /// The build computer's own rule for "deleting data can only be approved inside the app".

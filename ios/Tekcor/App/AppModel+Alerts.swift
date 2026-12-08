@@ -53,8 +53,9 @@ extension AppModel {
         for (slug, job) in buildComputer.runningJob {
             let r = try? await buildComputer.call("GET", "/jobs/\(job)")
             switch CheckIn.read(r) {
-            case .done(let text): notifyIfAway(slug: slug, job: job, done: true, text: text); buildComputer.runningJob[slug] = nil
-            case .failed(let text): notifyIfAway(slug: slug, job: job, done: false, text: text); buildComputer.runningJob[slug] = nil
+            // The run stays marked until tekcor is open again, when catch-up puts its reply in the chat.
+            case .done(let text): notifyIfAway(slug: slug, job: job, done: true, text: text)
+            case .failed(let text): notifyIfAway(slug: slug, job: job, done: false, text: text)
             case .waiting(let rid, let hash, let action, let deletes): askIfAway(slug: slug, requestId: rid, actionHash: hash, action: action, deletesData: deletes)
             case .running, .gone: break
             }

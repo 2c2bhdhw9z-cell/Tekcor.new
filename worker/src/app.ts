@@ -140,7 +140,7 @@ export interface AppDeps {
 
 /** What a job is waiting on (the phone's background check-in reads it to post "needs you"). */
 interface Waiting { requestId: string; actionHash: string; expiresAt: number; action: string; deletesData: boolean }
-interface RunningJob { id: string; slug: string; kind: string; status: string; waiting?: Waiting; contextTokens?: number; inbox?: string[]; threadId?: string; text?: string; commitSha?: string; costUsd?: number; error?: string; stop?: boolean }
+interface RunningJob { id: string; slug: string; kind: string; status: string; result?: string; waiting?: Waiting; contextTokens?: number; inbox?: string[]; threadId?: string; text?: string; commitSha?: string; costUsd?: number; error?: string; stop?: boolean }
 
 interface AiRequest {
   slug: string; capUsd?: number; spentUsd?: number; timeZone?: string; askFirst?: boolean
@@ -526,7 +526,8 @@ export function createApp(d: AppDeps): Handlers & { jobs: Map<string, RunningJob
       try {
         const out = await work({ job, emit, approve, onEvent, onLedger })
         if (data) await data.save(`tekcor: ${kind} ${slug}`, { force: true }).catch(() => undefined)
-        Object.assign(job, { status: 'done', ...out })
+        // The job itself is done; how the run ended (paused at a limit, out of turns…) rides as `result`, so GET /jobs/:id reads as finished.
+        Object.assign(job, { ...out, status: 'done', result: (out as any)?.status })
         emit({ type: 'done', ...out, ...(job.contextTokens ? { contextTokens: job.contextTokens } : {}) })
       } catch (e: any) {
         const status = e?.statusCode ?? e?.status
