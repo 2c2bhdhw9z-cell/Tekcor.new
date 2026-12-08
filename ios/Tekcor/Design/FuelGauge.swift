@@ -1,7 +1,7 @@
 import SwiftUI
 import TekcorCore
 
-/// A small fuel gauge for money (Part 1): how much of this month's cap is used.
+/// A small fuel gauge for money (Part 1): how much of the cap is left.
 struct FuelGauge: View {
     var spent: Double
     var cap: Double?
@@ -63,6 +63,6 @@ struct FuelGauge: View {
     private var label: String {
         guard let cap else { return "Set a monthly cap to start" }
         let left = max(0, cap - spent)
-        return String(format: "$%.2f left of $%.0f this month", left, cap)
+        return String(format: "$%.2f left of $%.0f", left, cap)
     }
 }

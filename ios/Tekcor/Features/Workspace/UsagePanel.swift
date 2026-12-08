@@ -1,7 +1,7 @@
 import SwiftUI
 import TekcorCore
 
-/// The meter left of Send: Plan Mode, fuel left this month, and the context window (tap through for detail).
+/// The meter left of Send: Plan Mode, fuel left, and the context window (tap through for detail).
 struct UsagePopover: View {
     let slug: String
     @Environment(AppModel.self) private var model
@@ -22,10 +22,7 @@ struct UsagePopover: View {
                 .tint(appearance.accentColor)
                 .accessibilityIdentifier("planModeToggle")
                 Divider()
-                VStack(alignment: .leading, spacing: 6) {
-                    FuelGauge(spent: model.spentThisMonth, cap: model.settings.monthlyCapUsd)
-                    Text(resetLine).tkFont(12).foregroundStyle(.secondary)
-                }
+                FuelGauge(spent: model.spentThisMonth, cap: model.settings.monthlyCapUsd)
                 Divider()
                 NavigationLink(value: "context") {
                     HStack {
@@ -43,22 +40,11 @@ struct UsagePopover: View {
             .navigationDestination(for: String.self) { _ in ContextDetail(slug: slug) }
             .toolbar(.hidden, for: .navigationBar)
         }
-        .frame(width: 310, height: path.isEmpty ? 250 : 520)
-    }
-
-    /// Fuel is a monthly cap: it fills again on the 1st (in the owner's time zone).
-    private var resetLine: String {
-        guard let cap = model.settings.monthlyCapUsd else { return "Set a monthly cap in Settings." }
-        var cal = Calendar(identifier: .gregorian)
-        cal.timeZone = TimeZone(identifier: model.settings.timeZone) ?? .current
-        let start = cal.date(from: cal.dateComponents([.year, .month], from: Date())) ?? Date()
-        let next = cal.date(byAdding: .month, value: 1, to: start) ?? Date()
-        let left = max(0, cap - model.spentThisMonth)
-        return "$\(String(format: "%.2f", left)) left of $\(String(format: "%.0f", cap)). Fills up again \(next.formatted(.dateTime.day().month(.abbreviated)))."
+        .frame(width: 310, height: path.isEmpty ? 200 : 430)
     }
 }
 
-/// Context Window: a big ring, what it means, tokens used of the window, when it compacts, and Compact Now.
+/// Context Window, kept small: a little ring, tokens used of the window, when it compacts, what takes the room, Compact Now.
 struct ContextDetail: View {
     let slug: String
     @Environment(AppModel.self) private var model
@@ -84,51 +70,55 @@ struct ContextDetail: View {
         let window = model.contextWindow
         let fraction = ChatContext.fraction(used: used.tokens, window: window)
         ScrollView {
-            VStack(spacing: 16) {
-                ZStack {
-                    ContextRing(fraction: fraction, size: 120, lineWidth: 10)
-                    Text("\(Int((fraction * 100).rounded()))%").tkFont(28, weight: .semibold).monospacedDigit()
+            VStack(spacing: 10) {
+                HStack(spacing: 12) {
+                    ZStack {
+                        ContextRing(fraction: fraction, size: 46, lineWidth: 5)
+                        Text("\(Int((fraction * 100).rounded()))%").tkFont(12, weight: .semibold).monospacedDigit()
+                    }
+                    .accessibilityElement(children: .ignore)
+                    .accessibilityLabel("\(Int((fraction * 100).rounded())) percent of the context window used")
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("\(ChatContext.short(used.tokens)) / \(ChatContext.short(window)) tokens").tkFont(14, weight: .semibold).monospacedDigit()
+                        Text("Compacts on its own at \(ChatContext.short(Int(Double(window) * ChatContext.autoCompactAt)))").tkFont(11).foregroundStyle(.secondary)
+                        Text(used.measured ? "Counted by OneProvider on the last reply." : "Estimated until the first reply comes back.").tkFont(10).foregroundStyle(.tertiary)
+                    }
+                    Spacer(minLength: 0)
                 }
-                .padding(.top, 6)
-                .accessibilityElement(children: .ignore)
-                .accessibilityLabel("\(Int((fraction * 100).rounded())) percent of the context window used")
                 Text("Everything the AI reads with each message: this chat, your rules and notes, the Canvas list and its tools. When it fills, older messages get summed up so the chat can go on.")
-                    .tkFont(13).foregroundStyle(.secondary).multilineTextAlignment(.center)
+                    .tkFont(11).foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
-                VStack(spacing: 4) {
-                    Text("\(ChatContext.short(used.tokens)) / \(ChatContext.short(window)) tokens").tkFont(15, weight: .semibold).monospacedDigit()
-                    Text("Compacts on its own at \(ChatContext.short(Int(Double(window) * ChatContext.autoCompactAt)))").tkFont(12).foregroundStyle(.secondary)
-                    Text(used.measured ? "Counted by OneProvider on the last reply." : "Estimated until the first reply comes back.").tkFont(11).foregroundStyle(.tertiary)
-                }
+                    .frame(maxWidth: .infinity, alignment: .leading)
                 if !groups.isEmpty {
                     let total = max(1, groups.reduce(0) { $0 + $1.tokens })
-                    VStack(alignment: .leading, spacing: 8) {
+                    VStack(alignment: .leading, spacing: 6) {
                         ForEach(groups) { g in
-                            VStack(alignment: .leading, spacing: 4) {
+                            VStack(alignment: .leading, spacing: 3) {
                                 HStack {
-                                    Text(g.id).tkFont(13)
+                                    Text(g.id).tkFont(12)
                                     Spacer()
-                                    Text(ChatContext.short(g.tokens)).tkFont(12).foregroundStyle(.secondary).monospacedDigit()
+                                    Text(ChatContext.short(g.tokens)).tkFont(11).foregroundStyle(.secondary).monospacedDigit()
                                 }
-                                FuelBar(fraction: Double(g.tokens) / Double(total), tint: appearance.accentColor, height: 4)
+                                FuelBar(fraction: Double(g.tokens) / Double(total), tint: appearance.accentColor, height: 3)
                             }
                             .accessibilityElement(children: .combine)
                         }
                     }
                 }
                 Button { Task { await model.compactChat(slug) } } label: { Text("Compact Now").frame(maxWidth: .infinity) }
-                    .buttonStyle(AccentPillStyle(height: 44))
+                    .buttonStyle(AccentPillStyle(height: 38))
                     .disabled(!model.canCompact(slug))
                     .accessibilityIdentifier("compactButton")
                 if !model.canCompact(slug) {
-                    Text("Compact needs more than \(ChatContext.keepRecent) messages.").tkFont(11).foregroundStyle(.tertiary)
+                    Text("Compact needs more than \(ChatContext.keepRecent) messages.").tkFont(10).foregroundStyle(.tertiary)
                 }
                 Button("Continue in a new chat") { Task { await model.continueInNewChat(slug) } }
-                    .tkFont(14, weight: .semibold).foregroundStyle(appearance.accentText)
-                    .frame(minHeight: 36)
+                    .tkFont(13, weight: .semibold).foregroundStyle(appearance.accentText)
+                    .frame(minHeight: 32)
             }
-            .padding(18)
+            .padding(.horizontal, 16).padding(.vertical, 10)
         }
+        .scrollBounceBehavior(.basedOnSize)
         .navigationTitle("Context Window")
         .navigationBarTitleDisplayMode(.inline)
         .toolbar(.visible, for: .navigationBar)

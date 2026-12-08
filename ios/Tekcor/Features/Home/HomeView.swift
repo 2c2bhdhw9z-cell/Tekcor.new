@@ -103,7 +103,7 @@ struct HomeView: View {
                 }
                 .tkFont(15, weight: .semibold)
             }
-            .accessibilityLabel("Fuel left this month: \(fuelLeft)")
+            .accessibilityLabel("Fuel left: \(fuelLeft)")
             Button { importing = true } label: { Image(systemName: "tray.and.arrow.down") }
                 .accessibilityLabel("Bring in a project")
             Button { settings = true } label: { Image(systemName: "ellipsis") }
@@ -241,7 +241,7 @@ struct FuelHeader: View {
         }
         .padding(.leading, 12)
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel(cap.map { String(format: "$%.2f left of $%.0f this month", max(0, $0 - model.spentThisMonth), $0) } ?? "Set a monthly cap to start")
+        .accessibilityLabel(cap.map { String(format: "$%.2f left of $%.0f", max(0, $0 - model.spentThisMonth), $0) } ?? "Set a monthly cap to start")
     }
 }
 
