@@ -91,8 +91,11 @@ describe('the model knows which model it is', () => {
     const t = await startApp({ model: () => scripted([(input: any) => { seen.push(input.system); return { text: 'GPT-6.2 Sol.' } }]) })
     const r = await t.call('POST', '/quick-build', { slug: 'demo', message: 'What model are you?', model: { id: 'gpt-6-2-sol', name: 'GPT-6.2 Sol' }, connection: { id: 'oneprovider-openai', preset: 'oneprovider', protocol: 'openai', baseURL: 'https://api.oneprovider.dev/v1' }, ...money })
     expect((await t.waitFor(r.body.jobId)).type).toBe('done')
-    expect(seen[0]).toContain('You are GPT-6.2 Sol (model id gpt-6-2-sol), reached through OneProvider')
+    expect(seen[0]).toContain('You are now GPT-6.2 Sol (model id gpt-6-2-sol), reached through OneProvider')
     expect(seen[0]).toContain('not Codex')
+    expect(seen[0]).toContain('You are now GPT-6.2 Sol')
+    expect(seen[0]).toContain('Earlier replies in this chat may have come from other models')
+    expect(seen[0]).toContain('never send the owner to another tool')
     expect(seen[0]).toContain('Always reply in the language the owner writes in')
     t.close()
   })
@@ -123,5 +126,27 @@ describe('switching from a GPT chat to Claude partway', () => {
     expect(results).toEqual(uses)
     for (const m of b.messages) expect(Array.isArray(m.content) ? m.content.length : String(m.content).length).toBeGreaterThan(0)
     expect(b.messages.map((m: any) => m.role)).toEqual(['user', 'assistant', 'user', 'assistant', 'user', 'assistant', 'user'])
+  })
+})
+
+describe('switching model mid-chat', () => {
+  it('each message goes out with the model picked for it, and the model is told its new name', async () => {
+    const sent: { model: string; system: string }[] = []
+    const fetch = (async (_u: any, init: any) => {
+      const b = JSON.parse(String(init.body))
+      sent.push({ model: b.model, system: typeof b.system === 'string' ? b.system : JSON.stringify(b.system ?? b.messages?.[0]) })
+      return new Response(['data: ' + JSON.stringify({ id: 'x', object: 'chat.completion.chunk', created: 0, model: 'm', choices: [{ index: 0, delta: { role: 'assistant', content: 'ok' }, finish_reason: null }] }) + '\n\n', 'data: ' + JSON.stringify({ id: 'x', object: 'chat.completion.chunk', created: 0, model: 'm', choices: [{ index: 0, delta: {}, finish_reason: 'stop' }], usage: { prompt_tokens: 1, completion_tokens: 1, total_tokens: 2 } }) + '\n\n', 'data: [DONE]\n\n'].join(''), { status: 200, headers: { 'content-type': 'text/event-stream' } })
+    }) as typeof globalThis.fetch
+    const t = await startApp({ model: () => { throw new Error('unused') }, makeModel: (c, id, p, ctx, effort) => aiSdkClient(c, id, p, ctx, effort, fetch) })
+    const openai = { id: 'oneprovider-openai', preset: 'oneprovider', protocol: 'openai', baseURL: 'https://api.oneprovider.dev/v1' }
+    for (const [id, name] of [['qwen3.8-max', 'Qwen 3.8 Max'], ['glm-5.4', 'GLM 5.4']]) {
+      const r = await t.call('POST', '/quick-build', { slug: 'demo', message: 'What model are you?', model: { id, name }, connection: openai, ...money })
+      expect((await t.waitFor(r.body.jobId)).type).toBe('done')
+    }
+    expect(sent.map((s) => s.model)).toEqual(['qwen3.8-max', 'glm-5.4'])
+    expect(sent[0].system).toContain('You are now Qwen 3.8 Max (model id qwen3.8-max)')
+    expect(sent[1].system).toContain('You are now GLM 5.4 (model id glm-5.4)')
+    expect(sent[1].system).not.toContain('Qwen')
+    t.close()
   })
 })
