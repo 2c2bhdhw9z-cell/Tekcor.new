@@ -150,8 +150,8 @@ public struct SpendCheck: Codable, Equatable, Sendable {
         let diff = dropped - ours
         guard abs(diff) > max(1, 0.1 * max(dropped, ours)) else { return nil }
         return diff > 0
-            ? String(format: "Your OneProvider balance dropped $%.2f since yesterday but tekcor recorded $%.2f. Something else may be using the key.", dropped, ours)
-            : String(format: "tekcor recorded $%.2f since yesterday but your OneProvider balance dropped only $%.2f.", ours, max(0, dropped))
+            ? String(format: "Your OneProvider balance dropped $%.2f since yesterday but Rocket recorded $%.2f. Something else may be using the key.", dropped, ours)
+            : String(format: "Rocket recorded $%.2f since yesterday but your OneProvider balance dropped only $%.2f.", ours, max(0, dropped))
     }
 }
 

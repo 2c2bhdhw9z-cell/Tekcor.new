@@ -23,7 +23,7 @@ struct SignInView: View {
                     VStack(alignment: .leading, spacing: 14) {
                         IconTile(systemName: "hammer.fill", size: 64)
                             .shadow(color: appearance.accentColor.opacity(0.45), radius: 20, y: 8)
-                        Text("Welcome to tekcor").font(.system(.largeTitle, design: .rounded, weight: .bold))
+                        Text("Welcome to Rocket").font(.system(.largeTitle, design: .rounded, weight: .bold))
                         Text("Describe an app, and your AI builder makes it. Your projects live in your own GitHub account, so they're always yours.")
                             .font(.body).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
                     }
@@ -37,7 +37,7 @@ struct SignInView: View {
                                 IconTile(systemName: "checkmark.seal.fill", size: 36, tint: .green)
                                 VStack(alignment: .leading, spacing: 2) {
                                     Text("Ready to sign in").font(.headline)
-                                    Text("Your tekcor GitHub App is already set up.").font(.subheadline).foregroundStyle(.secondary)
+                                    Text("Your Rocket GitHub App is already set up.").font(.subheadline).foregroundStyle(.secondary)
                                 }
                                 Spacer(minLength: 0)
                                 Button("Change") { showCustomId = true }
@@ -153,7 +153,7 @@ struct SignInView: View {
             }
             HStack(spacing: 8) {
                 ProgressView().controlSize(.small)
-                Text("Come back after you approve. tekcor finishes by itself.").font(.footnote).foregroundStyle(.secondary)
+                Text("Come back after you approve. Rocket finishes by itself.").font(.footnote).foregroundStyle(.secondary)
             }
             Text(model.signInLine).font(.caption).foregroundStyle(model.signInTrouble ? .orange : .secondary)
                 .accessibilityIdentifier("signInLine")
@@ -182,19 +182,19 @@ struct GitHubAppSetupSheet: View {
         "Tick “Enable Device Flow”.",
         "Under Webhook, untick “Active”.",
         "Repository permissions: Contents → Read and write. Pages → Read-only. Actions → Read-only. Leave Administration at No access.",
-        "Still under permissions, set “Repository creation” to Read and write. This is what lets tekcor make your private tekcor-data and project repos (without it GitHub says “Resource not accessible by integration”).",
+        "Still under permissions, set “Repository creation” to Read and write. This is what lets Rocket make your private tekcor-data and project repos (without it GitHub says “Resource not accessible by integration”).",
         "Where can this GitHub App be installed? Choose “Only on this account”.",
         "Tap “Create GitHub App”. Copy the Client ID near the top (it starts with Iv). Not the App ID (a number) and not a fingerprint (starts with SHA256:).",
-        "You don't need a private key or a client secret: skip “Generate a private key” and “Generate a new client secret”. tekcor signs in with device flow only.",
-        "Tap “Install App” on the left, choose your account, pick “Only select repositories”, choose any repo for now, and tap Install. tekcor adds its own repos to this list as it makes them.",
-        "Come back and paste the Client ID into tekcor, then tap Sign in with GitHub.",
+        "You don't need a private key or a client secret: skip “Generate a private key” and “Generate a new client secret”. Rocket signs in with device flow only.",
+        "Tap “Install App” on the left, choose your account, pick “Only select repositories”, choose any repo for now, and tap Install. Rocket adds its own repos to this list as it makes them.",
+        "Come back and paste the Client ID into Rocket, then tap Sign in with GitHub.",
     ]
 
     private let fixSteps: [String] = [
-        "Open Developer settings → GitHub Apps → your tekcor app → Permissions & events.",
+        "Open Developer settings → GitHub Apps → your Rocket app → Permissions & events.",
         "Set “Repository creation” to Read and write. Keep Administration at No access. Tap Save changes.",
-        "Open Settings → Applications → Installed GitHub Apps → your tekcor app → Configure, tap “Review request” and accept the new permission.",
-        "Back in tekcor, sign out and sign in again, so the new sign-in carries the permission.",
+        "Open Settings → Applications → Installed GitHub Apps → your Rocket app → Configure, tap “Review request” and accept the new permission.",
+        "Back in Rocket, sign out and sign in again, so the new sign-in carries the permission.",
     ]
 
     var body: some View {
@@ -210,7 +210,7 @@ struct GitHubAppSetupSheet: View {
                         .padding(.vertical, 4)
                     }
                 } footer: {
-                    Text("The client ID isn't secret. tekcor never asks for a client secret.")
+                    Text("The client ID isn't secret. Rocket never asks for a client secret.")
                 }
                 Section {
                     Button("Open GitHub") { openURL(URL(string: "https://github.com/settings/apps/new")!) }

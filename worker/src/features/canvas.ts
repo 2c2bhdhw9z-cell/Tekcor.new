@@ -178,7 +178,7 @@ export class CanvasToolbox {
   }
 
   private async addFile(title: string, bytes: Buffer, group: unknown): Promise<string> {
-    if (!this.io.upload) throw new Error('Canvas uploads need tekcor open on the phone')
+    if (!this.io.upload) throw new Error('Canvas uploads need Rocket open on the phone')
     if (bytes.length > MAX_FILE) throw new Error('that file is over 3 MB; the build computer can only add smaller files')
     const up = await this.io.upload(title, bytes)
     const same = this.current.items.find((i) => i.title === title && i.asset_ref)

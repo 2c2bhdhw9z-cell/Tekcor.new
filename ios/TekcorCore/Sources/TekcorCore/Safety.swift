@@ -10,7 +10,7 @@ public enum URLSafety {
             return FriendlyError("Only secure (https) addresses are allowed.", action: "Use an https address")
         }
         if isPrivateHost(host) {
-            return FriendlyError("That address points inside a private network, which tekcor doesn't allow.", action: "Use a public address")
+            return FriendlyError("That address points inside a private network, which Rocket doesn't allow.", action: "Use a public address")
         }
         return nil
     }

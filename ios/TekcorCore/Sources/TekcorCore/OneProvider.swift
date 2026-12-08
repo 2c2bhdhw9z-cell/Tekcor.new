@@ -16,7 +16,7 @@ public enum ProviderProblem: Equatable, Sendable {
         case .balanceEmpty:
             return FriendlyError("Your OneProvider balance is empty.", action: "Top up OneProvider")
         case .rateLimited:
-            return FriendlyError("OneProvider asked tekcor to wait a moment.", action: "Try again shortly")
+            return FriendlyError("OneProvider asked Rocket to wait a moment.", action: "Try again shortly")
         case .keyExpired:
             return FriendlyError("Your OneProvider key has expired. You can extend it in OneProvider's cabinet.", action: "Paste a new key")
         case .keyInvalid:

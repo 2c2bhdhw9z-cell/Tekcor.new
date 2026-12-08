@@ -178,7 +178,7 @@ extension AppModel {
         }
         guard !history.isEmpty else { throw FriendlyError("This chat is empty, so there's nothing to make a skill from yet.", action: "OK") }
         let r = try await buildComputer.call("POST", "/skills/draft", try aiBody(slug, ["history": history]))
-        guard let job = r["jobId"] as? String else { throw FriendlyError("tekcor couldn't start drafting.") }
+        guard let job = r["jobId"] as? String else { throw FriendlyError("Rocket couldn't start drafting.") }
         for _ in 0..<240 {
             try await Task.sleep(for: .seconds(1.5))
             let j = try await buildComputer.call("GET", "/jobs/\(job)")
@@ -435,7 +435,7 @@ extension AppModel {
     func importProject(name: String, zip: Data?, githubURL: String?) async -> Project? {
         if !demo {
             guard await buildComputer.ensureReady(self) else {
-                problem = FriendlyError("tekcor couldn't get ready to bring it in. Try again.", detail: buildComputer.failureDetail ?? "")
+                problem = FriendlyError("Rocket couldn't get ready to bring it in. Try again.", detail: buildComputer.failureDetail ?? "")
                 return nil
             }
         }
@@ -646,13 +646,13 @@ extension AppModel {
         let sb = SupabaseAPI(token: t)
         do {
             _ = try await sb.query(ref: ref, KeepAlive.functionSQL)
-            guard let key = try await sb.publishableKey(ref: ref) else { throw FriendlyError("Supabase didn't give tekcor the app key it needs for the check-in.") }
+            guard let key = try await sb.publishableKey(ref: ref) else { throw FriendlyError("Supabase didn't give Rocket the app key it needs for the check-in.") }
             _ = try await api.putFile(owner: login, repo: TekcorDataRepo.name, path: path, content: Data(KeepAlive.workflow(ref: ref, publishableKey: key).utf8),
                                   message: "tekcor: keep tekcor-apps awake", sha: existing?.sha)
         } catch let f as FriendlyError {
-            keepAliveProblem = f.message + ((f.detail + f.message).lowercased().contains("workflow") ? " tekcor's GitHub App needs the Workflows permission for this." : "")
+            keepAliveProblem = f.message + ((f.detail + f.message).lowercased().contains("workflow") ? " Rocket's GitHub App needs the Workflows permission for this." : "")
         } catch {
-            keepAliveProblem = "tekcor couldn't set up the check-in that keeps tekcor-apps awake. GitHub may need tekcor's app to have the Workflows permission. (\(error))"
+            keepAliveProblem = "Rocket couldn't set up the check-in that keeps tekcor-apps awake. GitHub may need Rocket's app to have the Workflows permission. (\(error))"
         }
     }
 

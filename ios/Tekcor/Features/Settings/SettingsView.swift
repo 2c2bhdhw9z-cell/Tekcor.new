@@ -54,7 +54,7 @@ struct SettingsSheet: View {
                         Text(String(format: "$%.2f", model.spentThisMonth)).foregroundStyle(t.secondary).monospacedDigit()
                     }
                 }
-                foot("tekcor warns at 80% and stops all AI at 100%. Month runs in \(model.settings.timeZone).")
+                foot("Rocket warns at 80% and stops all AI at 100%. Month runs in \(model.settings.timeZone).")
 
                 E2BCreditCard()
 
@@ -99,7 +99,7 @@ struct SettingsSheet: View {
                     .tkFont(15, weight: .medium).foregroundStyle(appearance.accentText)
                     .frame(minHeight: 36)
                 }
-                foot("tekcor starts on a mid-priced model. Plans and roadmaps use the planning model. It pauses itself when you're not building.")
+                foot("Rocket starts on a mid-priced model. Plans and roadmaps use the planning model. It pauses itself when you're not building.")
 
                 SupabaseSection()
 
@@ -147,7 +147,7 @@ struct SettingsSheet: View {
                         // Only a pasted token is refused for building; the GitHub App sign-in is fine as it is.
                         if model.token?.kind == "pat", perms.canAdministerRepos {
                             divider
-                            Label("This pasted token can administer repositories, so tekcor never uses it for building.",
+                            Label("This pasted token can administer repositories, so Rocket never uses it for building.",
                                   systemImage: "exclamationmark.shield.fill")
                                 .tkFont(13).foregroundStyle(Color.orange)
                         }
@@ -176,7 +176,7 @@ struct SettingsSheet: View {
                     }
                     .tkFont(15, weight: .medium).foregroundStyle(appearance.accentText).frame(minHeight: 36)
                 }
-                foot("Once a week tekcor saves an encrypted copy of your projects and Canvas list to Files or iCloud Drive, off the build computer.")
+                foot("Once a week Rocket saves an encrypted copy of your projects and Canvas list to Files or iCloud Drive, off the build computer.")
 
                 Button(role: .destructive) { showWipe = true } label: {
                     Text("Delete all my data").tkFont(15, weight: .semibold).foregroundStyle(.red)
@@ -185,7 +185,7 @@ struct SettingsSheet: View {
                 .accessibilityIdentifier("deleteAll")
                 .padding(.top, 14)
 
-                Text("tekcor \(Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "?") (\(Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? "?"))")
+                Text("Rocket \(Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "?") (\(Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? "?"))")
                     .tkFont(12).foregroundStyle(t.tertiary)
                     .frame(maxWidth: .infinity).padding(.vertical, 18)
             }

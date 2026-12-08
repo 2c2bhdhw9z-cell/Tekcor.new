@@ -76,7 +76,7 @@ struct KeysForm: View {
     var body: some View {
         VStack(spacing: 14) {
             KeyField(title: "OneProvider key", placeholder: "sk-…",
-                     help: "Your AI key. tekcor lists its models, then tests chat, tools, pictures and how much one model can read.",
+                     help: "Your AI key. Rocket lists its models, then tests chat, tools, pictures and how much one model can read.",
                      icon: "sparkles", value: $oneprovider, stored: Keychain.has(.oneproviderKey)) { key in
                 let models = try await ModelCatalog(baseURL: "https://api.oneprovider.dev/v1", key: key).fetch()
                 let conn = AIConnection(id: "oneprovider", preset: .custom, name: "OneProvider",
@@ -89,7 +89,7 @@ struct KeysForm: View {
                 return "Works: \(models.count) models"
             }
             KeyField(title: "E2B key: keys project", placeholder: "e2b_…",
-                     help: "From an E2B project called “keys”. Only this phone holds it. tekcor uses it to lock your other keys away as E2B Secrets and to start your build computer.",
+                     help: "From an E2B project called “keys”. Only this phone holds it. Rocket uses it to lock your other keys away as E2B Secrets and to start your build computer.",
                      icon: "lock.shield.fill", tint: .indigo, value: $e2bKeys, stored: Keychain.has(.e2bKeysProjectKey)) { key in
                 try await E2BAPI(apiKey: key).check()
                 return "Works"
@@ -174,7 +174,7 @@ struct SourceLimitsView: View {
                 VStack(alignment: .leading, spacing: 18) {
                     OnboardingProgress(step: 3)
                     ScreenHeader(icon: "shield.lefthalf.filled", title: "Hard limits",
-                                 subtitle: "Set two limits with the companies themselves. Then even a bug in tekcor can't spend more.")
+                                 subtitle: "Set two limits with the companies themselves. Then even a bug in Rocket can't spend more.")
                     limitCard(icon: "sparkles", tint: nil, title: "OneProvider key limit", steps: [
                         "Open OneProvider's cabinet and go to your API keys.",
                         "Tap your key, then set its spend limit.",
@@ -182,8 +182,8 @@ struct SourceLimitsView: View {
                     ], button: "Open OneProvider", url: "https://oneprovider.dev")
                     limitCard(icon: "lock.shield.fill", tint: .indigo, title: "E2B spending limit", steps: [
                         "Open the E2B dashboard and go to Billing (or Usage).",
-                        "Set a spending limit a little above what you expect tekcor to use, so tekcor's own stop always fires first.",
-                        "If E2B ever stops because of it, tekcor tells you and your build carries on once E2B works again.",
+                        "Set a spending limit a little above what you expect Rocket to use, so Rocket's own stop always fires first.",
+                        "If E2B ever stops because of it, Rocket tells you and your build carries on once E2B works again.",
                     ], button: "Open E2B", url: "https://e2b.dev/dashboard")
                     Button {
                         Task { await model.updateSettings("tekcor: source limits set") { $0.sourceLimitsConfirmed = true } }

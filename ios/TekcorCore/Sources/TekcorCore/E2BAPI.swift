@@ -164,7 +164,7 @@ public struct E2BAPI: Sendable {
         ]
         let r = try await call("POST", "/sandboxes", body: body)
         guard r.ok, let s = try? JSONDecoder().decode(E2BSandbox.self, from: r.body) else {
-            throw FriendlyError("tekcor couldn't start your build computer.", detail: "HTTP \(r.status): \(r.text.prefix(300))")
+            throw FriendlyError("Rocket couldn't start your build computer.", detail: "HTTP \(r.status): \(r.text.prefix(300))")
         }
         return s
     }
@@ -184,7 +184,7 @@ public struct E2BAPI: Sendable {
     /// Network updates replace everything (rule 2), so callers pass the whole config every time.
     public func updateNetwork(_ id: String, _ network: BuildComputerNetwork) async throws {
         let r = try await call("PUT", "/sandboxes/\(id)/network", body: network.json)
-        guard r.ok else { throw FriendlyError("tekcor couldn't update your build computer's internet rules.", detail: r.text) }
+        guard r.ok else { throw FriendlyError("Rocket couldn't update your build computer's internet rules.", detail: r.text) }
     }
 
     // MARK: Secrets (values are write-only; reads never return them)

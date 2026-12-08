@@ -138,7 +138,7 @@ extension AppModel {
             _ = try await api.putFile(owner: login, repo: TekcorDataRepo.name, path: Intelligence.workflowPath, content: Data(Intelligence.workflow().utf8),
                                       message: "tekcor: check watched pages daily", sha: existing?.sha)
         } catch let f as FriendlyError {
-            throw FriendlyError("tekcor saved the links but couldn't set up the daily check." + ((f.detail + f.message).lowercased().contains("workflow") ? " tekcor's GitHub App needs the Workflows permission for this." : ""), action: "OK", detail: f.detail)
+            throw FriendlyError("Rocket saved the links but couldn't set up the daily check." + ((f.detail + f.message).lowercased().contains("workflow") ? " Rocket's GitHub App needs the Workflows permission for this." : ""), action: "OK", detail: f.detail)
         }
     }
 

@@ -146,7 +146,7 @@ struct PointChangeSheet: View {
                     .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
                 VStack(alignment: .leading, spacing: 4) {
                     Text(part.label).tkFont(15, weight: .semibold).lineLimit(3)
-                    Text("tekcor sends this screenshot, with the part outlined, to the chat.").tkFont(12).foregroundStyle(.secondary)
+                    Text("Rocket sends this screenshot, with the part outlined, to the chat.").tkFont(12).foregroundStyle(.secondary)
                 }
             }
             TextField("What should change?", text: $text, axis: .vertical)

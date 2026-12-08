@@ -75,7 +75,7 @@ final class BuildComputer {
         // when the App itself may (Administration is needed by the phone to turn on GitHub Pages).
         // A pasted token isn't limited to the repositories you chose, so it still can't build.
         if token.kind == "pat" {
-            return "Building with AI needs the GitHub App sign-in. A pasted token reaches every repository you have, not just the ones you chose for tekcor. Sign out and sign in with the GitHub App."
+            return "Building with AI needs the GitHub App sign-in. A pasted token reaches every repository you have, not just the ones you chose for Rocket. Sign out and sign in with the GitHub App."
         }
         if !Keychain.has(.oneproviderKey) { return "Add your OneProvider key in Settings." }
         if !Keychain.has(.e2bKeysProjectKey) { return "Add your E2B keys-project key in Settings." }
@@ -170,7 +170,7 @@ final class BuildComputer {
 
     private func ensureTemplate(_ e2b: E2BAPI, force: Bool) async throws {
         if !force, (try? await e2b.templateExists(name: Self.templateID)) == true { return }
-        let first = "Building your build computer on E2B (once per tekcor update, about 3–6 minutes)…"
+        let first = "Building your build computer on E2B (once per Rocket update, about 3–6 minutes)…"
         status = .working(first)
         try await e2b.buildTemplate(name: Self.templateID, cpuCount: 1, memoryMB: 1024,
                                     template: E2BTemplates.worker(ref: Self.commit)) { [weak self] line in

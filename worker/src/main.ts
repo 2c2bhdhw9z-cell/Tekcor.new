@@ -35,7 +35,7 @@ const app = createApp({
   broadcast: (e) => broadcast(e),
   fetchModels: async () => {
     const r = await fetch('https://api.oneprovider.dev/v1/models', { headers: { authorization: 'Bearer injected-by-e2b-egress-proxy' }, signal: AbortSignal.timeout(30_000) })
-    if (r.status === 401) return { error: 'Your OneProvider key is missing on the build computer. Open tekcor so it can set it again.' }
+    if (r.status === 401) return { error: 'Your OneProvider key is missing on the build computer. Open Rocket so it can set it again.' }
     return r.json()
   },
 })
@@ -46,4 +46,4 @@ const srv = createServer(secrets, {
   },
 })
 broadcast = srv.broadcast
-srv.server.listen(port, () => console.log(`tekcor build computer ${VERSION} on ${port}`))
+srv.server.listen(port, () => console.log(`Rocket build computer ${VERSION} on ${port}`))

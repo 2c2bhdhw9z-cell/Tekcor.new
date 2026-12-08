@@ -78,10 +78,10 @@ public final class DeviceSignIn: @unchecked Sendable {
     /// GitHub's error codes in plain words.
     public static func plain(_ code: String) -> String {
         switch code {
-        case "device_flow_disabled": return "Device sign-in is switched off for the tekcor GitHub App. In the app's settings on GitHub, tick “Enable Device Flow”."
+        case "device_flow_disabled": return "Device sign-in is switched off for the Rocket GitHub App. In the app's settings on GitHub, tick “Enable Device Flow”."
         case "incorrect_client_credentials": return "GitHub doesn't recognise the Client ID. Check it in the GitHub App's page (it starts with Iv)."
         case "incorrect_device_code": return "This sign-in code is no longer valid. Get a new one."
-        case "unsupported_grant_type": return "GitHub didn't accept tekcor's sign-in request. Get a new code."
+        case "unsupported_grant_type": return "GitHub didn't accept Rocket's sign-in request. Get a new code."
         case "unreadable reply", "no token": return "GitHub's reply wasn't readable. Get a new code."
         default: return "GitHub said: \(code)"
         }

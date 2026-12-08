@@ -27,7 +27,7 @@ extension GitHubAPI {
             if moved.status != 422 { throw FriendlyError("GitHub couldn't remove the files.", detail: moved.text) }
             // Someone saved in between: start again from the new head.
         }
-        throw FriendlyError("Another save got there first and tekcor couldn't remove the files.", action: "Try again")
+        throw FriendlyError("Another save got there first and Rocket couldn't remove the files.", action: "Try again")
     }
 }
 

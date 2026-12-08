@@ -45,7 +45,7 @@ extension GitHubAPI {
         let r = try await request("GET", "/repos/\(owner)/\(repo)/releases/tags/canvas")
         if r.ok { return try Self.decode(GitHubRelease.self, r, "read the canvas release") }
         let c = try await request("POST", "/repos/\(owner)/\(repo)/releases", body: [
-            "tag_name": "canvas", "name": "Canvas", "body": "Files on this project's tekcor Canvas. Not part of the app.",
+            "tag_name": "canvas", "name": "Canvas", "body": "Files on this project's Rocket Canvas. Not part of the app.",
             "draft": false, "prerelease": true,
         ])
         return try Self.decode(GitHubRelease.self, c, "make the canvas release")

@@ -112,7 +112,7 @@ async function inspectVideo(file: string, bytes: number, dir: string): Promise<I
     } catch { /* no frame */ }
   }
   return {
-    text: `Video, ${kb(bytes)}${Number.isFinite(dur) && dur > 0 ? `, ${dur.toFixed(1)} s` : ''}. ${images.length ? 'Still frames are attached so you can look at it.' : "Still frames couldn't be taken (ffmpeg isn't available, or the file isn't a video tekcor can read)."}`,
+    text: `Video, ${kb(bytes)}${Number.isFinite(dur) && dur > 0 ? `, ${dur.toFixed(1)} s` : ''}. ${images.length ? 'Still frames are attached so you can look at it.' : "Still frames couldn't be taken (ffmpeg isn't available, or the file isn't a video Rocket can read)."}`,
     images: images.length ? images : undefined,
   }
 }
@@ -276,7 +276,7 @@ export async function fetchPublicPage(url: string, get: typeof fetch = fetch): P
     if (r.status >= 300 && r.status < 400) {
       const loc = r.headers.get('location') ?? ''
       const next = loc.startsWith('https://') ? loc : new URL(loc, url).toString()
-      if (checkPublicHttps(next)) throw new Error('the page redirected to an address tekcor will not fetch')
+      if (checkPublicHttps(next)) throw new Error('the page redirected to an address Rocket will not fetch')
       return fetchPublicPage(next, get)
     }
     if (!r.ok) throw new Error(`the page answered ${r.status}`)

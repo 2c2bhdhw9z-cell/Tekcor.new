@@ -44,8 +44,8 @@ struct PlanTab: View {
                 RunModePicker()
             } footer: {
                 Text(model.settings.runMode == .askFirst
-                     ? "Ask First: tekcor asks before changing Rules or plans, deleting files or adding add-ons."
-                     : "Auto-Run: tekcor works through on its own. Deleting data and paying still always ask.")
+                     ? "Ask First: Rocket asks before changing Rules or plans, deleting files or adding add-ons."
+                     : "Auto-Run: Rocket works through on its own. Deleting data and paying still always ask.")
             }
             if let m {
                 Section {
@@ -65,8 +65,8 @@ struct PlanTab: View {
                         HStack(alignment: .top, spacing: 12) {
                             Image(systemName: "doc.text.magnifyingglass").font(.title2).foregroundStyle(appearance.accentText)
                             Text(project.mode == .guided
-                                 ? "Tap ▶ on this milestone in the Roadmap. tekcor writes What It Does first, then How It Looks & Works, then the Build Checklist; you approve each one."
-                                 : "Tap ▶ on this milestone in the Roadmap. tekcor writes a short checklist of 1 to 3 items, each with its test, then waits for you to start building.")
+                                 ? "Tap ▶ on this milestone in the Roadmap. Rocket writes What It Does first, then How It Looks & Works, then the Build Checklist; you approve each one."
+                                 : "Tap ▶ on this milestone in the Roadmap. Rocket writes a short checklist of 1 to 3 items, each with its test, then waits for you to start building.")
                                 .font(.subheadline).foregroundStyle(.secondary)
                         }
                     } header: { Label("Plan", systemImage: "checklist").textCase(nil) }
@@ -101,7 +101,7 @@ struct PlanTab: View {
             }
             Button("Cancel", role: .cancel) {}
         } message: {
-            Text("tekcor works through every step on its own and pauses when this job has spent this much.")
+            Text("Rocket works through every step on its own and pauses when this job has spent this much.")
         }
     }
 
@@ -114,7 +114,7 @@ struct PlanTab: View {
         } header: {
             Label(spec.kind == "bugfix" ? "Bug fix plan" : "Plan", systemImage: "checklist").textCase(nil)
         } footer: {
-            Text("Each part is approved in order. Approving one has tekcor write the next.")
+            Text("Each part is approved in order. Approving one has Rocket write the next.")
         }
         if spec.allApproved {
             Section {
@@ -167,7 +167,7 @@ struct PlanTab: View {
         } header: {
             Label("Quick Build checklist · \(list.filter(\.done).count) of \(list.count)", systemImage: "list.bullet.clipboard").textCase(nil)
         } footer: {
-            Text("Each item has a test you can see. tekcor turns the card green only after every test passes.")
+            Text("Each item has a test you can see. Rocket turns the card green only after every test passes.")
         }
     }
 

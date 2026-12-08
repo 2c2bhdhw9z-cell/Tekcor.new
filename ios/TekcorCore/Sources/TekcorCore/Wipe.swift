@@ -26,10 +26,10 @@ public struct WipePlan: Equatable, Sendable {
     /// What the confirmation lists, in plain words.
     public var lines: [String] {
         var l = ["\(allRepos.count) GitHub \(allRepos.count == 1 ? "repository" : "repositories") with their files and versions: " + allRepos.joined(separator: ", ")]
-        if siteRepo != nil { l.append("Your published apps (the github.io site tekcor made)") }
+        if siteRepo != nil { l.append("Your published apps (the github.io site Rocket made)") }
         if supabaseRef != nil { l.append("The tekcor-apps database and everything in it") }
-        l.append("\(secrets.count) locked \(secrets.count == 1 ? "key" : "keys") on E2B and every tekcor computer there")
-        l.append("Everything tekcor keeps on this iPhone: keys, settings and the offline copy")
+        l.append("\(secrets.count) locked \(secrets.count == 1 ? "key" : "keys") on E2B and every Rocket computer there")
+        l.append("Everything Rocket keeps on this iPhone: keys, settings and the offline copy")
         return l
     }
 

@@ -22,7 +22,7 @@ public struct TekcorDataRepo: Sendable {
             try await fillNewRepo()
             return .created
         }
-        let repo = try await api.createPrivateRepo(name: Self.name, description: "tekcor's private data: settings, projects, chats, roadmaps, usage.")
+        let repo = try await api.createPrivateRepo(name: Self.name, description: "Rocket's private data: settings, projects, chats, roadmaps, usage.")
         try? await api.addRepoToInstallations(repoId: repo.id)
         try await fillNewRepo()
         return .created
@@ -86,7 +86,7 @@ public struct TekcorDataRepo: Sendable {
         let branch = "project/\(slug)"
         if try await !api.branchExists(owner: owner, repo: Self.name, branch: branch) {
             try await api.createOrphanBranch(owner: owner, repo: Self.name, branch: branch,
-                                             files: ["README.md": "# \(name)\n\nA tekcor project.\n"],
+                                             files: ["README.md": "# \(name)\n\nA Rocket project.\n"],
                                              message: "tekcor: start \(name)")
         }
         let project = Project(slug: slug, name: name, repo: Self.name, branch: branch)

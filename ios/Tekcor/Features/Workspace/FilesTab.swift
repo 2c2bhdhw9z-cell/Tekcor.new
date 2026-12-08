@@ -42,7 +42,7 @@ struct FilesTab: View {
                         Text(problem).tkFont(14).foregroundStyle(t.secondary).padding(18)
                             .frame(maxWidth: .infinity, alignment: .leading)
                     } else if entries.isEmpty {
-                        Text("No files yet. Ask for a change in Chat and tekcor writes them here.")
+                        Text("No files yet. Ask for a change in Chat and Rocket writes them here.")
                             .tkFont(14).foregroundStyle(t.secondary).padding(18)
                             .frame(maxWidth: .infinity, alignment: .leading)
                     }
@@ -202,6 +202,6 @@ struct FileViewer: View {
             try await model.saveFile(project, path: file.path, text: text, sha: file.sha)
             saved = true
         } catch let e as FriendlyError { problem = e.message }
-        catch { problem = "tekcor couldn't save that file. Try again." }
+        catch { problem = "Rocket couldn't save that file. Try again." }
     }
 }

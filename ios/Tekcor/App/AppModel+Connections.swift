@@ -17,7 +17,7 @@ extension AppModel {
             switch AIConnection.readTest(status: (resp as? HTTPURLResponse)?.statusCode ?? 0, body: data) {
             case .ok(let ids): models = ids
             case .refused: throw FriendlyError("\(c.name) didn't accept that key. Check it and try again.")
-            case .failed(let why): throw FriendlyError("\(c.name) didn't list its models, so tekcor didn't save the key.", detail: why)
+            case .failed(let why): throw FriendlyError("\(c.name) didn't list its models, so Rocket didn't save the key.", detail: why)
             }
             if let first = models.first {
                 let listed = ProviderModel(id: first)

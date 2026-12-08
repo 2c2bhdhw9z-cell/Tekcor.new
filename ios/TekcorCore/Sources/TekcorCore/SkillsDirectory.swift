@@ -93,7 +93,7 @@ extension GitHubAPI {
             throw FriendlyError("GitHub couldn't list \(hit.source).", detail: t.text)
         }
         guard let folder = SkillsDirectory.folder(in: tree.tree.filter { $0.type == "blob" }.map(\.path), skillId: hit.skillId, repoName: parts[1]) else {
-            throw FriendlyError("tekcor couldn't find \(hit.name)'s SKILL.md in \(hit.source).")
+            throw FriendlyError("Rocket couldn't find \(hit.name)'s SKILL.md in \(hit.source).")
         }
         return folder.isEmpty ? "https://github.com/\(hit.source)" : "https://github.com/\(hit.source)/tree/\(branch)/\(folder)"
     }

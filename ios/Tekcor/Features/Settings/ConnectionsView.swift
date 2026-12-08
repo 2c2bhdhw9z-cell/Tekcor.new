@@ -34,7 +34,7 @@ struct ConnectionsView: View {
                 .foregroundStyle(appearance.accentText)
                 .accessibilityIdentifier("addConnection")
             } header: { Text("Connections") } footer: {
-                Text("tekcor checks each key by listing the service's models, then locks it away. The build computer never sees it.")
+                Text("Rocket checks each key by listing the service's models, then locks it away. The build computer never sees it.")
             }
 
             if !model.settings.connections.isEmpty {
@@ -57,7 +57,7 @@ struct ConnectionsView: View {
                         }
                     }
                 } header: { Text("Backup") } footer: {
-                    Text("When OneProvider is down, busy or out of balance, tekcor carries on with the backup and says so in the chat.")
+                    Text("When OneProvider is down, busy or out of balance, Rocket carries on with the backup and says so in the chat.")
                 }
             }
         }
@@ -155,7 +155,7 @@ struct E2BCreditCard: View {
         .background(RoundedRectangle(cornerRadius: 22, style: .continuous).fill(t.raised))
         .overlay(RoundedRectangle(cornerRadius: 22, style: .continuous).strokeBorder(t.hairline))
         .onAppear { startText = String(format: "%.0f", l.startingCredit) }
-        Text("An estimate: tekcor adds up the time your build computers run at E2B's prices. Setting a new starting amount starts the count again. It warns below $20.")
+        Text("An estimate: Rocket adds up the time your build computers run at E2B's prices. Setting a new starting amount starts the count again. It warns below $20.")
             .tkFont(12).foregroundStyle(.secondary).padding(.horizontal, 6).fixedSize(horizontal: false, vertical: true)
     }
 }

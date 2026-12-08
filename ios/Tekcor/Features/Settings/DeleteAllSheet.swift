@@ -15,7 +15,7 @@ struct DeleteAllSheet: View {
         NavigationStack {
             Form {
                 if let outcome {
-                    Section { Text(outcome.summary) } footer: { Text("When you close this, tekcor clears this iPhone and goes back to sign-in.") }
+                    Section { Text(outcome.summary) } footer: { Text("When you close this, Rocket clears this iPhone and goes back to sign-in.") }
                     if !outcome.left.isEmpty {
                         Section("Still there") {
                             ForEach(outcome.left, id: \.what) { l in
@@ -31,7 +31,7 @@ struct DeleteAllSheet: View {
                     Section {
                         ForEach(plan.lines, id: \.self) { Label($0, systemImage: "trash").font(.subheadline) }
                     } header: { Text("This deletes") } footer: {
-                        Text("It can't be undone. Your GitHub, E2B, OneProvider and Supabase accounts stay; only what tekcor made in them goes. Keys you made at those services stay valid until you remove them there.")
+                        Text("It can't be undone. Your GitHub, E2B, OneProvider and Supabase accounts stay; only what Rocket made in them goes. Keys you made at those services stay valid until you remove them there.")
                     }
                     Section {
                         TextField("Type \(WipePlan.confirmWord) to confirm", text: $typed)
@@ -45,7 +45,7 @@ struct DeleteAllSheet: View {
                 } else if let problem {
                     Section { Label(problem, systemImage: "exclamationmark.triangle.fill").foregroundStyle(.orange) }
                 } else {
-                    Section { HStack { ProgressView(); Text("Finding everything tekcor made…").foregroundStyle(.secondary) } }
+                    Section { HStack { ProgressView(); Text("Finding everything Rocket made…").foregroundStyle(.secondary) } }
                 }
             }
             .navigationTitle("Delete all my data")

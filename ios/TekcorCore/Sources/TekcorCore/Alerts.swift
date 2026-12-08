@@ -25,13 +25,13 @@ public struct AlertPlan: Equatable, Sendable {
 
     public static func needsYou(project: String, slug: String, requestId: String, action: String, deletesData: Bool) -> AlertPlan {
         AlertPlan(kind: .needsYou, title: "\(project) needs you", body: deletesData
-                  ? "tekcor wants to \(action). Deleting data can only be approved inside tekcor."
-                  : "tekcor wants to \(action). Approve or not now.", thread: slug, id: "ask-\(requestId)")
+                  ? "Rocket wants to \(action). Deleting data can only be approved inside Rocket."
+                  : "Rocket wants to \(action). Approve or not now.", thread: slug, id: "ask-\(requestId)")
     }
 
     public static func approvedFollowUp(project: String, slug: String, requestId: String, ok: Bool, approved: Bool) -> AlertPlan {
-        let body = ok ? (approved ? "Approved, building again." : "Not now. tekcor skipped that and carries on.")
-                      : "Couldn't reach your build computer: open tekcor to approve."
+        let body = ok ? (approved ? "Approved, building again." : "Not now. Rocket skipped that and carries on.")
+                      : "Couldn't reach your build computer: open Rocket to approve."
         return AlertPlan(kind: .followUp, title: project, body: body, thread: slug, id: "answer-\(requestId)")
     }
 

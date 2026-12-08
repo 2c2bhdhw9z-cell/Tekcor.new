@@ -46,7 +46,7 @@ export function setLinks(all: WatchLink[], slug: string, urls: string[], now: st
     mine.push(old ?? { id: randomUUID().slice(0, 8), url: c.url, slug, added_at: now })
   }
   const others = all.filter((l) => l.slug !== slug)
-  if (others.length + mine.length > WATCH_LIMIT) return { error: `tekcor watches up to ${WATCH_LIMIT} pages in total.` }
+  if (others.length + mine.length > WATCH_LIMIT) return { error: `Rocket watches up to ${WATCH_LIMIT} pages in total.` }
   return { links: [...others, ...mine] }
 }
 

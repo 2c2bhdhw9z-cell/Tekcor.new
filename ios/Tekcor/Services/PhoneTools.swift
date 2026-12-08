@@ -147,7 +147,7 @@ enum PhoneTools {
         f.locale = Locale(identifier: "en_GB")
         switch r.tool {
         case "phone_calendar_events":
-            guard EKEventStore.authorizationStatus(for: .event) == .fullAccess else { return (false, nil, "Calendar access is off in iOS Settings for tekcor.") }
+            guard EKEventStore.authorizationStatus(for: .event) == .fullAccess else { return (false, nil, "Calendar access is off in iOS Settings for Rocket.") }
             guard let range = calendarRange(r) else { return (false, nil, "Those dates didn't make sense.") }
             let (a, b) = range
             let events = store.events(matching: store.predicateForEvents(withStart: a, end: b, calendars: nil))
@@ -156,7 +156,7 @@ enum PhoneTools {
             }
             return (true, lines.isEmpty ? "No events in that range." : lines.joined(separator: "\n"), nil)
         case "phone_calendar_add":
-            guard EKEventStore.authorizationStatus(for: .event) == .fullAccess else { return (false, nil, "Calendar access is off in iOS Settings for tekcor.") }
+            guard EKEventStore.authorizationStatus(for: .event) == .fullAccess else { return (false, nil, "Calendar access is off in iOS Settings for Rocket.") }
             guard let s = date(r.input["start"]), let e = date(r.input["end"]) else { return (false, nil, "Those dates didn't make sense.") }
             let ev = EKEvent(eventStore: store)
             ev.title = r.input["title"]; ev.startDate = s; ev.endDate = e; ev.isAllDay = r.inputBools["all_day"] ?? false
@@ -165,7 +165,7 @@ enum PhoneTools {
             do { try store.save(ev, span: .thisEvent); return (true, "Added “\(ev.title ?? "")” on \(f.string(from: s)) to \(ev.calendar?.title ?? "your calendar").", nil) }
             catch { return (false, nil, "iOS didn't save the event: \(error.localizedDescription)") }
         case "phone_reminders_list":
-            guard EKEventStore.authorizationStatus(for: .reminder) == .fullAccess else { return (false, nil, "Reminders access is off in iOS Settings for tekcor.") }
+            guard EKEventStore.authorizationStatus(for: .reminder) == .fullAccess else { return (false, nil, "Reminders access is off in iOS Settings for Rocket.") }
             let includeDone = r.inputBools["include_done"] ?? false
             let pred = includeDone ? store.predicateForReminders(in: nil)
                 : store.predicateForIncompleteReminders(withDueDateStarting: nil, ending: nil, calendars: nil)
@@ -178,7 +178,7 @@ enum PhoneTools {
             }
             return (true, lines.isEmpty ? "No reminders." : lines.joined(separator: "\n"), nil)
         case "phone_reminders_add":
-            guard EKEventStore.authorizationStatus(for: .reminder) == .fullAccess else { return (false, nil, "Reminders access is off in iOS Settings for tekcor.") }
+            guard EKEventStore.authorizationStatus(for: .reminder) == .fullAccess else { return (false, nil, "Reminders access is off in iOS Settings for Rocket.") }
             let m = EKReminder(eventStore: store)
             m.title = r.input["title"]
             if let d = date(r.input["due"]) { m.dueDateComponents = Calendar.current.dateComponents([.year, .month, .day, .hour, .minute], from: d) }

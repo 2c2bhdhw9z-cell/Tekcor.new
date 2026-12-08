@@ -129,7 +129,7 @@ struct CanvasTab: View {
             }
             Button("Cancel", role: .cancel) {}
         } message: {
-            Text("tekcor's AI renames, sums up and groups the items, and asks before removing anything you added. It costs a little fuel, like a chat message.")
+            Text("Rocket's AI renames, sums up and groups the items, and asks before removing anything you added. It costs a little fuel, like a chat message.")
         }
     }
 
@@ -216,7 +216,7 @@ struct CanvasCard: View {
             }
             Spacer(minLength: 0)
             HStack(spacing: 4) {
-                Text(item.addedBy == .agent ? "Added by tekcor" : "Added by you").font(.caption2)
+                Text(item.addedBy == .agent ? "Added by Rocket" : "Added by you").font(.caption2)
                 if !item.versions.isEmpty { Text("· v\(item.versions.count + 1)").font(.caption2) }
             }
             .foregroundStyle(.tertiary)
@@ -285,7 +285,7 @@ struct CanvasItemSheet: View {
                     if let u = item.url.flatMap(URL.init(string:)) { Link(destination: u) { Label(u.absoluteString, systemImage: "safari") } }
                 }
                 if let t = item.text, !t.isEmpty { Section("Note") { Text(t).textSelection(.enabled) } }
-                if let s = item.summary { Section("What tekcor noted") { Text(s).font(.subheadline) } }
+                if let s = item.summary { Section("What Rocket noted") { Text(s).font(.subheadline) } }
                 Section {
                     Toggle(isOn: Binding(get: { model.canvases[slug]?.items.first { $0.id == item.id }?.remember ?? item.remember },
                                          set: { _ in model.toggleRemember(slug, item) })) {

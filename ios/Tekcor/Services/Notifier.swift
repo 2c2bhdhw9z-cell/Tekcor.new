@@ -22,7 +22,7 @@ final class Notifier: NSObject, UNUserNotificationCenterDelegate {
         // Approve needs the phone unlocked (Face ID) first; the system asks before tekcor gets the tap.
         let approve = UNNotificationAction(identifier: Action.approve.rawValue, title: "Approve", options: [.authenticationRequired])
         let notNow = UNNotificationAction(identifier: Action.notNow.rawValue, title: "Not now", options: [])
-        let open = UNNotificationAction(identifier: Action.open.rawValue, title: "Open tekcor", options: [.foreground])
+        let open = UNNotificationAction(identifier: Action.open.rawValue, title: "Open Rocket", options: [.foreground])
         c.setNotificationCategories([
             UNNotificationCategory(identifier: AlertPlan.Kind.done.rawValue, actions: [preview], intentIdentifiers: []),
             UNNotificationCategory(identifier: AlertPlan.Kind.failed.rawValue, actions: [back], intentIdentifiers: []),

@@ -52,7 +52,7 @@ struct FuelGauge: View {
     }
 
     private var label: String {
-        guard let l = fuel.label else { return "Your OneProvider balance shows here once tekcor can read it." }
+        guard let l = fuel.label else { return "Your OneProvider balance shows here once Rocket can read it." }
         return l + " on OneProvider"
     }
 }

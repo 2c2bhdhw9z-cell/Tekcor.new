@@ -29,7 +29,7 @@ struct IntegrationsView: View {
                     item("GitHub", "Projects, history and files", "chevron.left.forwardslash.chevron.right",
                          on: model.user != nil, value: model.user.map { "@\($0.login)" })
                     item("AI models", "OneProvider key", "sparkles", on: model.demo || Keychain.has(.oneproviderKey))
-                    item("Building", "Where tekcor writes and runs your code", "hammer",
+                    item("Building", "Where Rocket writes and runs your code", "hammer",
                          on: model.demo || Keychain.has(.e2bSandboxesProjectKey), value: model.buildComputer.isReady ? "Running" : nil)
                     item("Supabase", "Logins and saved data", "cylinder.split.1x2",
                          on: model.demo || Keychain.has(.supabaseToken), last: true)
@@ -37,7 +37,7 @@ struct IntegrationsView: View {
 
                 TKCaps("Connected tools")
                 services(t, .mcp, "server.rack", add: "Connect a tool…")
-                footnote(t, "Services that offer tools for AI, like Linear or Notion. tekcor asks before using anything that changes things.")
+                footnote(t, "Services that offer tools for AI, like Linear or Notion. Rocket asks before using anything that changes things.")
 
                 TKCaps("Web services")
                 services(t, .webapi, "network", add: "Add a web service…")
@@ -81,7 +81,7 @@ struct IntegrationsView: View {
                 if let phoneProblem {
                     Text(phoneProblem).tkFont(12).foregroundStyle(.orange).padding(.horizontal, 4)
                 }
-                footnote(t, "tekcor's AI can use these only while tekcor is open on this iPhone. Reads show you what's shared first; adding anything asks first.")
+                footnote(t, "Rocket's AI can use these only while Rocket is open on this iPhone. Reads show you what's shared first; adding anything asks first.")
             }
             .padding(.horizontal, 18)
         }
@@ -192,7 +192,7 @@ struct IntegrationsView: View {
     private func setPhone(_ g: PhoneGroup, _ on: Bool) async {
         phoneProblem = nil
         if on, !model.demo, !(await PhoneTools.requestAccess(g)) {
-            phoneProblem = "iOS didn't give tekcor \(g.title) access. Turn it on in the iPhone's Settings › tekcor."
+            phoneProblem = "iOS didn't give Rocket \(g.title) access. Turn it on in the iPhone's Settings › Rocket."
             return
         }
         var s = PhoneGroup.on

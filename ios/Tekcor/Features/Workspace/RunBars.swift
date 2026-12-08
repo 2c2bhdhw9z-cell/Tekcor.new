@@ -37,7 +37,7 @@ struct RunModePicker: View {
     @Environment(AppModel.self) private var model
 
     var body: some View {
-        Picker("How tekcor works", selection: Binding(get: { model.settings.runMode }, set: { m in
+        Picker("How Rocket works", selection: Binding(get: { model.settings.runMode }, set: { m in
             Task { await model.updateSettings("tekcor: \(m.title)") { $0.runMode = m } }
         })) {
             Text(RunMode.askFirst.title).tag(RunMode.askFirst)

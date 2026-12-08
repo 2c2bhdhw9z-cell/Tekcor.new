@@ -65,7 +65,7 @@ struct WatchSitesSheet: View {
                             .disabled(busy || !(newLink.hasPrefix("https://") || newLink.hasPrefix("http://")))
                     }
                 } header: { Text("Pages you watch") } footer: {
-                    Text("Once a day, a job in your private tekcor-data repository checks these public pages (it follows each site's robots.txt). Your AI key never goes to GitHub: tekcor writes the notes on your build computer when you open the app. Page text is treated as information, never as instructions.")
+                    Text("Once a day, a job in your private tekcor-data repository checks these public pages (it follows each site's robots.txt). Your AI key never goes to GitHub: Rocket writes the notes on your build computer when you open the app. Page text is treated as information, never as instructions.")
                 }
                 if let problem { Section { Label(problem, systemImage: "exclamationmark.triangle.fill").foregroundStyle(.orange).tkFont(14) } }
             }

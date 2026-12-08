@@ -71,7 +71,7 @@ final class AppModel {
         didSet { UserDefaults.standard.set(try? JSONEncoder().encode(e2bCredit), forKey: "e2bCredit") }
     }
     var spendGap: String? = LaunchOptions.screen == "home-e2b-low"
-        ? "Your OneProvider balance dropped $6.40 since yesterday but tekcor recorded $2.10. Something else may be using the key." : nil
+        ? "Your OneProvider balance dropped $6.40 since yesterday but Rocket recorded $2.10. Something else may be using the key." : nil
     /// Things already notified (one notification each).
     var notified: Set<String> = []
     var busy = false
@@ -492,7 +492,7 @@ final class AppModel {
             return
         }
         guard let repo = dataRepo, let api, let login = user?.login else {
-            problem = FriendlyError("tekcor couldn't delete “\(due[0].name)” yet: it isn't connected to GitHub.",
+            problem = FriendlyError("Rocket couldn't delete “\(due[0].name)” yet: it isn't connected to GitHub.",
                                     action: "OK")
             return
         }
@@ -515,7 +515,7 @@ final class AppModel {
         saveCache()
         if let first = result.errors.first {
             let (d, e) = first
-            problem = FriendlyError("tekcor couldn't delete “\(d.name)” from GitHub. It stays hidden here and tekcor tries again the next time it opens.",
+            problem = FriendlyError("Rocket couldn't delete “\(d.name)” from GitHub. It stays hidden here and Rocket tries again the next time it opens.",
                                     action: "OK", detail: e.localizedDescription)
         }
     }
@@ -865,7 +865,7 @@ extension AppModel {
             return
         }
         guard let data = try? Data(contentsOf: url) else {
-            problem = FriendlyError("tekcor couldn't read that file.", action: "OK")
+            problem = FriendlyError("Rocket couldn't read that file.", action: "OK")
             return
         }
         incomingFile = IncomingFile(name: url.lastPathComponent, data: data)

@@ -28,8 +28,8 @@ struct RepoHelpSheet: View {
                         }
                     }
 
-                    StepCard(number: 1, title: "Let tekcor see \(error.name)",
-                             text: "On GitHub, open Installed GitHub Apps, tap Configure next to tekcor, make sure \(error.name) is ticked under “Only select repositories”, and tap Save. If GitHub shows “Review request”, accept it too.")
+                    StepCard(number: 1, title: "Let Rocket see \(error.name)",
+                             text: "On GitHub, open Installed GitHub Apps, tap Configure next to Rocket, make sure \(error.name) is ticked under “Only select repositories”, and tap Save. If GitHub shows “Review request”, accept it too.")
                     Button { openURL(URL(string: "https://github.com/settings/installations")!) } label: {
                         Label("Open Installed GitHub Apps", systemImage: "arrow.up.right.square")
                     }.buttonStyle(SecondaryButtonStyle())

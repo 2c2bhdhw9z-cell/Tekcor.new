@@ -220,7 +220,7 @@ enum DemoData {
     }
 
     static func fileText(_ path: String) -> String {
-        if path.hasSuffix("README.md") { return "# Club Scores\n\nA home screen listing this season's matches with the score of each.\n\nBuilt with tekcor." }
+        if path.hasSuffix("README.md") { return "# Club Scores\n\nA home screen listing this season's matches with the score of each.\n\nBuilt with Rocket." }
         return "export default function App() {\n  return <MatchList />\n}\n"
     }
 

@@ -39,7 +39,7 @@ struct ChatTab: View {
                     let msgs = model.visibleThread(project.slug)
                     let lastReply = msgs.last(where: { $0.role == .assistant })?.id
                     if msgs.isEmpty {
-                        Text("Describe what you want, and tekcor plans and builds it here.")
+                        Text("Describe what you want, and Rocket plans and builds it here.")
                             .font(.subheadline).foregroundStyle(.secondary).padding(.top, 40).frame(maxWidth: .infinity)
                     }
                     ForEach(msgs) { m in
@@ -191,7 +191,7 @@ struct ChatTab: View {
             }
             .padding(.horizontal, 12).padding(.bottom, 8)
         }
-        .confirmationDialog("tekcor is still working", isPresented: $choosingSend, titleVisibility: .visible) {
+        .confirmationDialog("Rocket is still working", isPresented: $choosingSend, titleVisibility: .visible) {
             Button("Steer: tell it now") { send { text, _, _ in await model.steer(project.slug, text: text) } }
             Button("Queue: send when it's done") { send { text, photos, files in model.queueChat(project.slug, text: text, images: photos, files: files) } }
             Button("Stop & send", role: .destructive) { send { text, photos, files in await model.stopAndSend(project.slug, text: text, images: photos, files: files) } }

@@ -29,7 +29,7 @@ targets:
     info:
       path: Tekcor/Resources/Info.plist
       properties:
-        CFBundleDisplayName: tekcor
+        CFBundleDisplayName: Rocket
         CFBundleShortVersionString: $(MARKETING_VERSION)
         CFBundleVersion: $(CURRENT_PROJECT_VERSION)
         TekcorCommit: $(TEKCOR_COMMIT)
@@ -42,20 +42,20 @@ targets:
         BGTaskSchedulerPermittedIdentifiers:
           - $(PRODUCT_BUNDLE_IDENTIFIER).build.*
           - $(PRODUCT_BUNDLE_IDENTIFIER).refresh
-        NSPhotoLibraryUsageDescription: tekcor lets you attach screenshots and pictures you pick.
-        NSCameraUsageDescription: tekcor lets you take a photo to put on a project's Canvas.
-        NSFaceIDUsageDescription: tekcor asks for Face ID before approving a build step from the Lock Screen.
-        NSCalendarsFullAccessUsageDescription: With Calendar switched on under On this iPhone, tekcor's AI can read the events you approve and add events after asking you.
-        NSLocationWhenInUseUsageDescription: With Location switched on under On this iPhone, tekcor shares where you are only when you tap "Share my location now".
-        NSRemindersFullAccessUsageDescription: With Reminders switched on under On this iPhone, tekcor's AI can read the reminders you approve and add reminders after asking you.
+        NSPhotoLibraryUsageDescription: Rocket lets you attach screenshots and pictures you pick.
+        NSCameraUsageDescription: Rocket lets you take a photo to put on a project's Canvas.
+        NSFaceIDUsageDescription: Rocket asks for Face ID before approving a build step from the Lock Screen.
+        NSCalendarsFullAccessUsageDescription: With Calendar switched on under On this iPhone, Rocket's AI can read the events you approve and add events after asking you.
+        NSLocationWhenInUseUsageDescription: With Location switched on under On this iPhone, Rocket shares where you are only when you tap "Share my location now".
+        NSRemindersFullAccessUsageDescription: With Reminders switched on under On this iPhone, Rocket's AI can read the reminders you approve and add reminders after asking you.
         NSSupportsLiveActivities: true
-        # "Copy to tekcor" in share sheets, without a share extension (rule 45: sideload-safe).
+        # "Copy to Rocket" in share sheets, without a share extension (rule 45: sideload-safe).
         CFBundleDocumentTypes:
           - CFBundleTypeName: Any file
             LSHandlerRank: Alternate
             LSItemContentTypes: [public.item, public.data, public.content]
         # The weekly encrypted backup lives in Documents; these two keys make it show in the Files app
-        # (On My iPhone > tekcor). Opening in place is safe: receive(file:) only deletes its own Inbox copies.
+        # (On My iPhone > Rocket). Opening in place is safe: receive(file:) only deletes its own Inbox copies.
         UIFileSharingEnabled: true
         LSSupportsOpeningDocumentsInPlace: true
         CFBundleURLTypes:
@@ -79,7 +79,7 @@ targets:
     info:
       path: TekcorWidgets/Info.plist
       properties:
-        CFBundleDisplayName: tekcor
+        CFBundleDisplayName: Rocket
         CFBundleShortVersionString: $(MARKETING_VERSION)
         CFBundleVersion: $(CURRENT_PROJECT_VERSION)
         NSExtension:

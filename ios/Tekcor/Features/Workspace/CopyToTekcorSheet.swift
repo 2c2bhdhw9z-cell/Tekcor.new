@@ -45,7 +45,7 @@ struct CopyToTekcorSheet: View {
                     }
                 }
             }
-            .navigationTitle("Copy to tekcor")
+            .navigationTitle("Copy to Rocket")
             .tkOpaqueSheet()
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {

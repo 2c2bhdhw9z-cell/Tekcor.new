@@ -99,7 +99,7 @@ export async function exportSite(appDir: string, base: string): Promise<{ built:
     for (const dir of ['dist', 'build', 'out']) {
       try { await fsp.access(path.join(appDir, dir, 'index.html')); await collect(path.join(appDir, dir), /^$/); hash(); return { built: true, files: out, log: r.output } } catch { /* next */ }
     }
-    throw new Error('The app built, but tekcor found no index.html in dist/, build/ or out/.')
+    throw new Error('The app built, but Rocket found no index.html in dist/, build/ or out/.')
   }
   try { await fsp.access(path.join(appDir, 'index.html')) } catch { throw new Error('This app has no index.html and no build script, so there is nothing to publish yet.') }
   await collect(appDir, /^(node_modules|\.git)(\/|$)|^package(-lock)?\.json$/)
@@ -132,5 +132,5 @@ if (process.argv[1] && process.argv[1].endsWith('previewAgent.js')) {
     get: () => secret,
     claim: (s) => { fs.writeFileSync(secretFile, s, { mode: 0o600 }); secret = s },
   })
-  srv.server.listen(Number(process.env.AGENT_PORT ?? 8081), () => console.log('tekcor preview agent on 8081'))
+  srv.server.listen(Number(process.env.AGENT_PORT ?? 8081), () => console.log('Rocket preview agent on 8081'))
 }

@@ -92,7 +92,7 @@ public struct GitHubAPI: Sendable {
             throw FriendlyError("GitHub says your sign-in is no longer valid.", action: "Sign in to GitHub again", detail: r.text)
         }
         if r.status == 403 || r.status == 429, r.header("retry-after") != nil || r.header("x-ratelimit-remaining") == "0" {
-            throw FriendlyError("GitHub asked tekcor to slow down for a moment.", action: "Try again in a minute", detail: r.text)
+            throw FriendlyError("GitHub asked Rocket to slow down for a moment.", action: "Try again in a minute", detail: r.text)
         }
         return r
     }
@@ -134,10 +134,10 @@ public struct GitHubAPI: Sendable {
         public var friendly: FriendlyError {
             switch reason {
             case .notAllowed:
-                return FriendlyError("GitHub won't let tekcor create \(name) (HTTP \(status): \(githubMessage)). Your GitHub App needs the “Repository creation” permission set to Read and write, and you need to accept the updated permissions.",
+                return FriendlyError("GitHub won't let Rocket create \(name) (HTTP \(status): \(githubMessage)). Your GitHub App needs the “Repository creation” permission set to Read and write, and you need to accept the updated permissions.",
                                      action: "Show me how", detail: "HTTP \(status): \(githubMessage)")
             case .nameTaken:
-                return FriendlyError("\(name) already exists on your GitHub account, but tekcor's GitHub App can't see it (HTTP \(status): \(githubMessage)). Add it to the app's repository list.",
+                return FriendlyError("\(name) already exists on your GitHub account, but Rocket's GitHub App can't see it (HTTP \(status): \(githubMessage)). Add it to the app's repository list.",
                                      action: "Show me how", detail: "HTTP \(status): \(githubMessage)")
             case .other:
                 return FriendlyError("GitHub couldn't create \(name) (HTTP \(status): \(githubMessage)).", action: "Try again", detail: "HTTP \(status): \(githubMessage)")
@@ -296,7 +296,7 @@ public struct GitHubAPI: Sendable {
                 continue
             }
         }
-        throw FriendlyError("Another save got there first and tekcor couldn't merge it.", action: "Try again")
+        throw FriendlyError("Another save got there first and Rocket couldn't merge it.", action: "Try again")
     }
 
     // MARK: Permission check (rule 50)
@@ -311,7 +311,7 @@ public struct GitHubAPI: Sendable {
         }
         let ir = try await request("GET", "/user/installations")
         struct I: Decodable { struct Inst: Decodable { var permissions: [String: String] }; var installations: [Inst] }
-        let inst = try Self.decode(I.self, ir, "check tekcor's GitHub App")
+        let inst = try Self.decode(I.self, ir, "check Rocket's GitHub App")
         var perms: [String: String] = [:]
         for i in inst.installations { for (k, v) in i.permissions { perms[k] = v } }
         let admin = perms["administration"] == "write"

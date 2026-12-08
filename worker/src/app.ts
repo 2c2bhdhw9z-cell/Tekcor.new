@@ -104,7 +104,7 @@ const CLONE_REPO_TOOL: ToolSpec = {
 const LIST_REPOS_TOOL: ToolSpec = {
   name: 'list_repos',
   write: false,
-  description: "List the owner's GitHub repositories that tekcor can reach (their own, ones they collaborate on, and their organisations'), optionally only those matching query (any case, close spellings). Use it whenever a repository name is unclear or a clone fails, before asking the owner.",
+  description: "List the owner's GitHub repositories that Rocket can reach (their own, ones they collaborate on, and their organisations'), optionally only those matching query (any case, close spellings). Use it whenever a repository name is unclear or a clone fails, before asking the owner.",
   input: { type: 'object', properties: { query: { type: 'string' } }, additionalProperties: false },
 }
 /** OneProvider's dearest text model today (Claude Fable: $10 in / $50 out per 1M). */
@@ -177,7 +177,7 @@ export function createApp(d: AppDeps): Handlers & { jobs: Map<string, RunningJob
     const requestId = randomUUID()
     const timer = setTimeout(() => {
       phoneCalls.delete(requestId)
-      resolve({ ok: false, error: "tekcor wasn't open on the owner's phone, so this phone step couldn't run. Tell the owner to keep tekcor open and ask again." })
+      resolve({ ok: false, error: "Rocket wasn't open on the owner's phone, so this phone step couldn't run. Tell the owner to keep Rocket open and ask again." })
     }, waitMs)
     phoneCalls.set(requestId, (a) => { clearTimeout(timer); phoneCalls.delete(requestId); resolve(a) })
     emit({ type: 'phone_request', requestId, tool, input, expiresAt: now() + PHONE_TIMEOUT_MS })
@@ -340,10 +340,10 @@ export function createApp(d: AppDeps): Handlers & { jobs: Map<string, RunningJob
     tools.push(LIST_REPOS_TOOL)
     handlers.set('list_repos', async (input) => {
       const all = await reposFromPhone()
-      if (!all) return "tekcor couldn't get the repository list from the owner's phone just now."
+      if (!all) return "Rocket couldn't get the repository list from the owner's phone just now."
       const q = String(input.query ?? '').trim()
       const shown = q ? matchRepos(q, all) : all
-      if (!shown.length) return q ? `None of the ${all.length} repositories tekcor can reach is called anything like "${q}". They are: ${all.slice(0, 80).join(', ')}` : 'tekcor can reach no repositories yet.'
+      if (!shown.length) return q ? `None of the ${all.length} repositories Rocket can reach is called anything like "${q}". They are: ${all.slice(0, 80).join(', ')}` : 'Rocket can reach no repositories yet.'
       return `${shown.length} repositor${shown.length === 1 ? 'y' : 'ies'}${q ? ` matching "${q}"` : ''}: ${shown.slice(0, 80).join(', ')}`
     })
     tools.push(CLONE_REPO_TOOL)
@@ -374,9 +374,9 @@ export function createApp(d: AppDeps): Handlers & { jobs: Map<string, RunningJob
         return `Copied ${o}/${r} into ${folder}/ (${count} files and folders). Its GitHub workflows are switched off inside this project. Read its files with paths that start with ${folder}/ (for example ${folder}/README.md); list_files with dir "${folder}" lists them.`
       } catch (e) {
         const near = all ? matchRepos(r, all).filter((h) => h.toLowerCase() !== `${o}/${r}`.toLowerCase()).slice(0, 8) : []
-        if ((e as any)?.httpStatus === 404 || /didn't let tekcor open/.test(String((e as any)?.friendly ?? ''))) {
-          return `GitHub wouldn't give tekcor ${o}/${r}${all && !all.some((h) => h.toLowerCase() === `${o}/${r}`.toLowerCase()) ? ' (it is not among the repositories tekcor can reach)' : ''}.` +
-            (near.length ? ` Close matches tekcor can reach: ${near.join(', ')}. Clone the right one yourself, or ask the owner which one if several fit.` : ' Call list_repos to see every repository tekcor can reach and pick the right one.')
+        if ((e as any)?.httpStatus === 404 || /didn't let Rocket open/.test(String((e as any)?.friendly ?? ''))) {
+          return `GitHub wouldn't give Rocket ${o}/${r}${all && !all.some((h) => h.toLowerCase() === `${o}/${r}`.toLowerCase()) ? ' (it is not among the repositories Rocket can reach)' : ''}.` +
+            (near.length ? ` Close matches Rocket can reach: ${near.join(', ')}. Clone the right one yourself, or ask the owner which one if several fit.` : ' Call list_repos to see every repository Rocket can reach and pick the right one.')
         }
         return (e as any)?.friendly ? `${(e as any).friendly}` : `Couldn't copy ${o}/${r}: ${scrub((e as Error).message).slice(0, 300)}`
       } finally { await fs.rm(tmp, { recursive: true, force: true }) }
@@ -643,7 +643,7 @@ export function createApp(d: AppDeps): Handlers & { jobs: Map<string, RunningJob
     const rules = await fs.readFile(path.join(dir, '.tekcor', 'rules.md'), 'utf8').catch(() => '')
     const ctx = await turnContext(b.slug, b.message, b, c.emit)
     for (const n of ctx.notices) c.emit({ type: 'progress', event: { type: 'text', text: n } })
-    const { model, cheap } = models(b, 'build', (w) => c.emit({ type: 'progress', event: { type: 'text', text: `The main AI connection had a problem, so tekcor switched to your backup. (${w})` } }))
+    const { model, cheap } = models(b, 'build', (w) => c.emit({ type: 'progress', event: { type: 'text', text: `The main AI connection had a problem, so Rocket switched to your backup. (${w})` } }))
     const before = await git(dir, ['rev-parse', 'HEAD'], opt).catch(() => undefined)
     const r = await quickBuild({
       projectDir: dir, message: b.message, history: cleanHistory(b.history), images: (b as any).images, rules, projectNotes: b.projectNotes ?? '',
@@ -1001,7 +1001,7 @@ export function createApp(d: AppDeps): Handlers & { jobs: Map<string, RunningJob
           const budget = await budgetFor(b)
           // keep=1 with a closing marker: everything the owner and AI said goes into the summary.
           const c = await compact([...hist, { role: 'user', provenance: 'owner', text: '(continue in a new chat)' }], cheap ?? model, model, budget, 1)
-          if (!c.summary) return { status: 502, body: { error: "tekcor couldn't sum up this chat. Try again.", detail: budget.cap !== null && budget.spent >= budget.cap ? 'The spending limit is reached.' : 'The summing-up model gave no answer.' } }
+          if (!c.summary) return { status: 502, body: { error: "Rocket couldn't sum up this chat. Try again.", detail: budget.cap !== null && budget.spent >= budget.cap ? 'The spending limit is reached.' : 'The summing-up model gave no answer.' } }
           summary = c.summary
           if (data) await data.apply({ kind: 'usage', month: monthKey(new Date(now()), b.timeZone ?? 'America/New_York'), entry: { at: isoNow(now()), job: 'continue-chat', model: (cheap ?? model).id, usd: c.usd, approximate: false } })
         }
@@ -1027,7 +1027,7 @@ export function createApp(d: AppDeps): Handlers & { jobs: Map<string, RunningJob
         const { model, cheap } = models(b)
         const budget = await budgetFor(b)
         const c = await compact([...hist, { role: 'user', provenance: 'owner', text: '(the chat goes on from here)' }], cheap ?? model, model, budget, 1)
-        if (!c.summary) return { status: 502, body: { error: "tekcor couldn't sum up this chat. Try again.", detail: budget.cap !== null && budget.spent >= budget.cap ? 'The spending limit is reached.' : 'The summing-up model gave no answer.' } }
+        if (!c.summary) return { status: 502, body: { error: "Rocket couldn't sum up this chat. Try again.", detail: budget.cap !== null && budget.spent >= budget.cap ? 'The spending limit is reached.' : 'The summing-up model gave no answer.' } }
         if (data) await data.apply({ kind: 'usage', month: monthKey(new Date(now()), b.timeZone ?? 'America/New_York'), entry: { at: isoNow(now()), job: 'compact-chat', model: (cheap ?? model).id, usd: c.usd, approximate: false } })
         const f = await chatsOf(slug)
         const has = f.chats.some((x) => x.id === thread)
@@ -1072,7 +1072,7 @@ export function createApp(d: AppDeps): Handlers & { jobs: Map<string, RunningJob
           if (old.branch !== 'main' && FORK_BRANCH.test(old.branch)) { await git(dir, ['fetch', '-q', 'origin', old.branch], opt); base = 'FETCH_HEAD' }
           let sha = await git(dir, ['rev-list', '-1', `--before=${at}`, base], opt).catch(() => '')
           if (!sha) sha = (await git(dir, ['rev-list', '--max-parents=0', base], opt)).split('\n').pop() ?? ''
-          if (!/^[0-9a-f]{40}$/.test(sha)) return { status: 500, body: { error: "tekcor couldn't find the app's state at that message.", detail: sha } }
+          if (!/^[0-9a-f]{40}$/.test(sha)) return { status: 500, body: { error: "Rocket couldn't find the app's state at that message.", detail: sha } }
           branch = forkBranch(id)
           await git(dir, ['push', '-q', 'origin', `${sha}:refs/heads/${branch}`], opt)
         }
@@ -1102,7 +1102,7 @@ export function createApp(d: AppDeps): Handlers & { jobs: Map<string, RunningJob
           const box = new MilestoneToolbox(await roadmapOf(b.slug), now)
           const files = new FileTools(projectDir(b.slug))
           const ctx = await turnContext(b.slug, message, b, c.emit)
-          const { model, cheap } = models(b, 'plan', (w) => c.emit({ type: 'progress', event: { type: 'text', text: `The main AI connection had a problem, so tekcor switched to your backup. (${w})` } }))
+          const { model, cheap } = models(b, 'plan', (w) => c.emit({ type: 'progress', event: { type: 'text', text: `The main AI connection had a problem, so Rocket switched to your backup. (${w})` } }))
           const rules = await fs.readFile(path.join(projectDir(b.slug), '.tekcor', 'rules.md'), 'utf8').catch(() => '')
           const r = await runTurn({
             system: PLAN_SYSTEM, protectedParts: [rules ? `Owner's Rules:\n${rules}` : '', ...ctx.extraProtected].filter(Boolean),
@@ -1165,8 +1165,8 @@ export function createApp(d: AppDeps): Handlers & { jobs: Map<string, RunningJob
             await data!.apply({ kind: 'roadmap', slug: b.slug, ops: [{ op: 'mockup', id, paths: [file] }] })
             saved = file
           } })
-        if (r.capped) return { status: 402, body: { error: 'The spending limit is reached, so tekcor stopped before drawing.' } }
-        if (!saved) return { status: 502, body: { error: "tekcor couldn't draw the picture. Try again." } }
+        if (r.capped) return { status: 402, body: { error: 'The spending limit is reached, so Rocket stopped before drawing.' } }
+        if (!saved) return { status: 502, body: { error: "Rocket couldn't draw the picture. Try again." } }
         await data.save(`tekcor: redraw ${b.slug}`, { force: true }).catch(() => undefined)
         return { status: 200, body: { path: saved } }
       }
@@ -1193,7 +1193,7 @@ export function createApp(d: AppDeps): Handlers & { jobs: Map<string, RunningJob
         const id = startJob(b.slug, 'quick', b, async (c) => {
           const dir = projectDir(b.slug)
           const ctx = await turnContext(b.slug, ms.title, b, c.emit)
-          const { model, cheap } = models(b, 'build', (w) => c.emit({ type: 'progress', event: { type: 'text', text: `The main AI connection had a problem, so tekcor switched to your backup. (${w})` } }))
+          const { model, cheap } = models(b, 'build', (w) => c.emit({ type: 'progress', event: { type: 'text', text: `The main AI connection had a problem, so Rocket switched to your backup. (${w})` } }))
           const before = await git(dir, ['rev-parse', 'HEAD'], opt)
           const r = await runQuickChecklist({
             projectDir: dir, rules: await fs.readFile(path.join(dir, '.tekcor', 'rules.md'), 'utf8').catch(() => ''), projectNotes: '',
@@ -1232,7 +1232,7 @@ export function createApp(d: AppDeps): Handlers & { jobs: Map<string, RunningJob
         const id = startJob(b.slug, guided ? 'spec' : 'quick', b, async (c) => {
           if (guided) {
             await startSpec(projectDir(b.slug), slugForSpec!, b.bugfix ? 'bugfix' : 'feature')
-            const { model, cheap } = models(b, 'plan', (w) => c.emit({ type: 'progress', event: { type: 'text', text: `The main AI connection had a problem, so tekcor switched to your backup. (${w})` } }))
+            const { model, cheap } = models(b, 'plan', (w) => c.emit({ type: 'progress', event: { type: 'text', text: `The main AI connection had a problem, so Rocket switched to your backup. (${w})` } }))
             const r = await writeSpecPart({ projectDir: projectDir(b.slug), milestone: { ...ms, thread_id: threadId }, slug: slugForSpec!, model, cheap, budget: await budgetFor(b), onEvent: c.onEvent, onLedger: c.onLedger, allowFileProtocol: d.allowFileProtocol })
             if (r.commitSha) { await pushProject(b.slug); await saveRoadmap(b.slug, [{ op: 'commit', id: ms.id, sha: r.commitSha }], 'tekcor: spec commit') }
             await recordMessage(threadId, { role: 'assistant', provenance: 'agent', text: r.text || `I wrote ${r.part}.md. Read it in the Plan tab and approve it, or tell me what to change.` })
@@ -1240,7 +1240,7 @@ export function createApp(d: AppDeps): Handlers & { jobs: Map<string, RunningJob
           }
           const existing = await readQuickChecklist(projectDir(b.slug), ms.id)
           if (!existing.length) {
-            const { model, cheap } = models(b, 'plan', (w) => c.emit({ type: 'progress', event: { type: 'text', text: `The main AI connection had a problem, so tekcor switched to your backup. (${w})` } }))
+            const { model, cheap } = models(b, 'plan', (w) => c.emit({ type: 'progress', event: { type: 'text', text: `The main AI connection had a problem, so Rocket switched to your backup. (${w})` } }))
             const r = await writeQuickChecklist({ projectDir: projectDir(b.slug), milestone: { ...ms, thread_id: threadId }, model, cheap, budget: await budgetFor(b), onEvent: c.onEvent, onLedger: c.onLedger, allowFileProtocol: d.allowFileProtocol })
             if (r.commitSha) { await pushProject(b.slug); await saveRoadmap(b.slug, [{ op: 'commit', id: ms.id, sha: r.commitSha }], 'tekcor: quick checklist') }
             await recordMessage(threadId, { role: 'assistant', provenance: 'agent', text: r.text, commitSha: r.commitSha })
@@ -1303,7 +1303,7 @@ export function createApp(d: AppDeps): Handlers & { jobs: Map<string, RunningJob
         const threadId = ms.thread_id ?? b.slug
         if (p === '/specs/write') {
           const id = startJob(b.slug, 'spec', b, async (c) => {
-            const { model, cheap } = models(b, 'plan', (w) => c.emit({ type: 'progress', event: { type: 'text', text: `The main AI connection had a problem, so tekcor switched to your backup. (${w})` } }))
+            const { model, cheap } = models(b, 'plan', (w) => c.emit({ type: 'progress', event: { type: 'text', text: `The main AI connection had a problem, so Rocket switched to your backup. (${w})` } }))
             const r = await writeSpecPart({ projectDir: dir, milestone: ms, slug: ms.spec_slug!, feedback: b.feedback, model, cheap, budget: await budgetFor(b), onEvent: c.onEvent, onLedger: c.onLedger, allowFileProtocol: d.allowFileProtocol })
             if (r.commitSha) { await pushProject(b.slug); await saveRoadmap(b.slug, [{ op: 'commit', id: ms.id, sha: r.commitSha }], 'tekcor: spec commit') }
             await recordMessage(threadId, { role: 'assistant', provenance: 'agent', text: r.text || `Updated ${r.part}.md.` })
@@ -1315,7 +1315,7 @@ export function createApp(d: AppDeps): Handlers & { jobs: Map<string, RunningJob
         if (p === '/specs/build-all' && !(limit > 0)) return { status: 400, body: { error: 'Set a spending limit for this Build All first.' } }
         const id = startJob(b.slug, p === '/specs/build-all' ? 'build_all' : 'next_step', b, async (c) => {
           const ctx = await turnContext(b.slug, ms.title, b, c.emit)
-          const { model, cheap } = models(b, 'build', (w) => c.emit({ type: 'progress', event: { type: 'text', text: `The main AI connection had a problem, so tekcor switched to your backup. (${w})` } }))
+          const { model, cheap } = models(b, 'build', (w) => c.emit({ type: 'progress', event: { type: 'text', text: `The main AI connection had a problem, so Rocket switched to your backup. (${w})` } }))
           const before = await git(dir, ['rev-parse', 'HEAD'], opt)
           const input = {
             projectDir: dir, rules: await fs.readFile(path.join(dir, '.tekcor', 'rules.md'), 'utf8').catch(() => ''), projectNotes: '',
@@ -1431,7 +1431,7 @@ export function createApp(d: AppDeps): Handlers & { jobs: Map<string, RunningJob
       if (method === 'POST' && p === '/skills/draft') {
         if (!SLUG.test(b.slug ?? '')) return { status: 400, body: { error: 'bad request' } }
         const id = startJob(b.slug, 'skill_draft', b, async (c) => {
-          const { model, cheap } = models(b, 'build', (w) => c.emit({ type: 'progress', event: { type: 'text', text: `The main AI connection had a problem, so tekcor switched to your backup. (${w})` } }))
+          const { model, cheap } = models(b, 'build', (w) => c.emit({ type: 'progress', event: { type: 'text', text: `The main AI connection had a problem, so Rocket switched to your backup. (${w})` } }))
           const transcript = cleanHistory(b.history).map((x) => `${x.role}: ${(x as any).text}`).join('\n').slice(-40_000)
           const r = await runTurn({ system: DRAFT_SKILL_SYSTEM, protectedParts: [], history: [{ role: 'user', provenance: 'owner', text: transcript || 'Draft a skill.' }], tools: [], model, cheap, budget: await budgetFor(b), execute: async () => '', onEvent: c.onEvent, onLedger: c.onLedger })
           const text = r.text.replace(/^```(?:markdown|md)?\n|\n```$/g, '')

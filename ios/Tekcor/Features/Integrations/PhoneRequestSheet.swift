@@ -69,21 +69,21 @@ struct PhoneRequestSheet: View {
         switch request.tool {
         case "phone_calendar_events": return "Share your calendar?"
         case "phone_reminders_list": return "Share your reminders?"
-        case "phone_contacts_pick": return "Pick contacts for tekcor"
+        case "phone_contacts_pick": return "Pick contacts for Rocket"
         case "phone_location_now": return "Share my location now?"
-        case "phone_files_pick": return "Pick files for tekcor"
-        default: return "Pick photos for tekcor"
+        case "phone_files_pick": return "Pick files for Rocket"
+        default: return "Pick photos for Rocket"
         }
     }
 
     private var detail: String {
         switch request.tool {
         case "phone_calendar_events":
-            guard let range = PhoneTools.calendarRange(request) else { return "tekcor wants to read your calendar." }
+            guard let range = PhoneTools.calendarRange(request) else { return "Rocket wants to read your calendar." }
             let (a, b) = range
-            return "tekcor wants to read your events from \(a.formatted(date: .abbreviated, time: .omitted)) to \(b.addingTimeInterval(-1).formatted(date: .abbreviated, time: .omitted))."
+            return "Rocket wants to read your events from \(a.formatted(date: .abbreviated, time: .omitted)) to \(b.addingTimeInterval(-1).formatted(date: .abbreviated, time: .omitted))."
         case "phone_reminders_list":
-            return (request.inputBools["include_done"] ?? false) ? "tekcor wants to read all your reminders, including done ones." : "tekcor wants to read the reminders you haven't done yet."
+            return (request.inputBools["include_done"] ?? false) ? "Rocket wants to read all your reminders, including done ones." : "Rocket wants to read the reminders you haven't done yet."
         case "phone_contacts_pick":
             return "For \(request.input["reason"] ?? "your app"). Pick up to \(request.limit)."
         default:
@@ -125,7 +125,7 @@ struct PhoneRequestSheet: View {
             if let l = await LocationOnce.shared.current(precise: precise) {
                 answer(true, await LocationOnce.describe(l, precise: precise), nil, nil)
             } else {
-                answer(false, nil, "The iPhone couldn't get a location (Location may be off for tekcor in Settings).", nil)
+                answer(false, nil, "The iPhone couldn't get a location (Location may be off for Rocket in Settings).", nil)
             }
         } else {
             let r = await PhoneTools.run(request)

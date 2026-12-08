@@ -32,7 +32,7 @@ export function checkSchemaScope(sql: string, schema: string): string | null {
     if (name === 'private' && /private\.is_member/.test(s)) continue
     return `uses the schema "${name}", but this app may only change ${schema}`
   }
-  if (/\b(create|alter|drop)\s+(role|user|database|extension)\b/i.test(s)) return 'creates roles, databases or extensions, which only tekcor does'
+  if (/\b(create|alter|drop)\s+(role|user|database|extension)\b/i.test(s)) return 'creates roles, databases or extensions, which only Rocket does'
   if (/\bsecurity\s+definer\b/i.test(s)) return 'uses SECURITY DEFINER, which could get around the member check'
   return null
 }

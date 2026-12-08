@@ -50,8 +50,8 @@ struct AddServiceSheet: View {
                             .keyboardType(.URL).textInputAutocapitalization(.never).autocorrectionDisabled()
                     }
                 } footer: {
-                    Text(kind == .mcp ? "Paste the address the service gives for connecting AI tools, or pick one below. tekcor asks before any tool that changes things." :
-                            "tekcor can read from it freely and asks you before anything that changes data.")
+                    Text(kind == .mcp ? "Paste the address the service gives for connecting AI tools, or pick one below. Rocket asks before any tool that changes things." :
+                            "Rocket can read from it freely and asks you before anything that changes data.")
                 }
                 if kind == .mcp, tools == nil {
                     Section("Ready-made") {
@@ -82,7 +82,7 @@ struct AddServiceSheet: View {
                         TextField("Before the key", text: $draft.keyPrefix).textInputAutocapitalization(.never).autocorrectionDisabled()
                     }
                 } footer: {
-                    Text("The key is locked away for your build computer and only ever sent to \(draft.host ?? "this site"). tekcor can't read it back.")
+                    Text("The key is locked away for your build computer and only ever sent to \(draft.host ?? "this site"). Rocket can't read it back.")
                 }
                 .disabled(tools != nil)
                 if let tools {
@@ -136,7 +136,7 @@ struct AddServiceSheet: View {
 
     /// An address a tool or its sign-in server gave: a bad one is a plain error, never a crash.
     private static func address(_ s: String) throws -> URL {
-        guard let u = URL(string: s), u.scheme != nil, u.host != nil else { throw FriendlyError("That tool gave an address tekcor can't open.") }
+        guard let u = URL(string: s), u.scheme != nil, u.host != nil else { throw FriendlyError("That tool gave an address Rocket can't open.") }
         return u
     }
 
@@ -308,7 +308,7 @@ struct AddSkillSheet: View {
                             Text(md).font(.footnote.monospaced()).lineLimit(14)
                         }
                     } header: { Text("Drafted from this chat") } footer: {
-                        Text("tekcor wrote this from what you settled on in the chat. It's checked like any other skill before it's added.")
+                        Text("Rocket wrote this from what you settled on in the chat. It's checked like any other skill before it's added.")
                     }
                 } else {
                 Section {
@@ -317,7 +317,7 @@ struct AddSkillSheet: View {
                     }
                     .disabled(busy)
                 } footer: {
-                    Text("Find a skill in the public skills.sh directory. tekcor reads it before anything is added.")
+                    Text("Find a skill in the public skills.sh directory. Rocket reads it before anything is added.")
                 }
                 Section {
                     TextField("github.com link to a skill folder", text: $link)
@@ -327,7 +327,7 @@ struct AddSkillSheet: View {
                         .disabled(!link.hasPrefix("https://github.com/") || busy)
                     Button { picking = true } label: { Label("Pick from Files", systemImage: "folder") }.disabled(busy)
                 } footer: {
-                    Text("A skill is a folder with a SKILL.md that teaches tekcor how to do something. Pick the folder, a .zip of it, or just the SKILL.md.")
+                    Text("A skill is a folder with a SKILL.md that teaches Rocket how to do something. Pick the folder, a .zip of it, or just the SKILL.md.")
                 }
                 }
                 if let r = review {
@@ -338,7 +338,7 @@ struct AddSkillSheet: View {
                         }
                         if r.hasScripts { Label("It includes scripts. They only run on your build computer.", systemImage: "terminal").tkFont(13) }
                         if r.verdict == "cannot" {
-                            Label(r.reasons.first ?? "tekcor can't use this skill.", systemImage: "xmark.octagon.fill").foregroundStyle(.red).tkFont(13)
+                            Label(r.reasons.first ?? "Rocket can't use this skill.", systemImage: "xmark.octagon.fill").foregroundStyle(.red).tkFont(13)
                         } else if r.verdict == "partly" {
                             ForEach(r.reasons, id: \.self) { Label($0, systemImage: "exclamationmark.circle").foregroundStyle(.orange).tkFont(13) }
                         }
@@ -356,7 +356,7 @@ struct AddSkillSheet: View {
                     Section { Label(problem, systemImage: "exclamationmark.triangle.fill").foregroundStyle(.orange).tkFont(14) }
                 }
                 if review == nil, !busy, draftFrom == nil {
-                    Section { Text("Add turns on once tekcor has read a skill. Search skills.sh, paste a GitHub link, or pick one from Files.").tkFont(13).foregroundStyle(.secondary) }
+                    Section { Text("Add turns on once Rocket has read a skill. Search skills.sh, paste a GitHub link, or pick one from Files.").tkFont(13).foregroundStyle(.secondary) }
                 } else if busy, review == nil {
                     Section { HStack(spacing: 10) { ProgressView(); Text("Reading the skill…").tkFont(14).foregroundStyle(.secondary) } }
                 }
@@ -375,7 +375,7 @@ struct AddSkillSheet: View {
             }
             .fileImporter(isPresented: $picking, allowedContentTypes: [.folder, .item]) { result in
                 guard case .success(let url) = result else { return }
-                do { let s = try Self.load(url); Task { await read(s) } } catch { problem = "tekcor couldn't open that." }
+                do { let s = try Self.load(url); Task { await read(s) } } catch { problem = "Rocket couldn't open that." }
             }
         }
     }

@@ -64,11 +64,11 @@ export interface WorksResult { verdict: 'works' | 'partly' | 'cannot'; reasons: 
 
 /** Rule 74, the static part: what tekcor can't do (Linux E2B sandboxes, a web preview, no Mac/Xcode, no GPU). */
 export const CANNOT = [
-  { re: /\bxcodebuild\b|\bxcrun\b|\bswift build\b|\bXcode\b/i, why: 'needs a Mac with Xcode, and tekcor builds on Linux' },
+  { re: /\bxcodebuild\b|\bxcrun\b|\bswift build\b|\bXcode\b/i, why: 'needs a Mac with Xcode, and Rocket builds on Linux' },
   { re: /\bosascript\b|\bAppleScript\b|\bbrew install\b/i, why: 'uses macOS-only tools' },
   { re: /\bpowershell\b|\.exe\b|\bWindows Registry\b/i, why: 'uses Windows-only tools' },
   { re: /\bCUDA\b|\bnvidia-smi\b|\bGPU\b/i, why: 'needs a GPU' },
-  { re: /\bstdio\b.*\bMCP\b|\bMCP\b.*\bstdio\b/i, why: 'needs a local stdio MCP server, which tekcor can\'t run' },
+  { re: /\bstdio\b.*\bMCP\b|\bMCP\b.*\bstdio\b/i, why: 'needs a local stdio MCP server, which Rocket can\'t run' },
   { re: /\b(open|launch) (Chrome|Safari|a desktop browser)\b/i, why: 'needs a desktop browser' },
 ]
 
@@ -104,7 +104,7 @@ export function openSkill(skills: Skill[], name: string): string {
   const s = skills.find((x) => x.meta.name === name)
   if (!s) throw new Error('no enabled skill with that name')
   const text = `${s.body}\n\nFiles: ${s.files.join(', ') || 'none'}`
-  return s.trust === 'owner' ? `Skill ${name} (owner level):\n${text}` : asData(`skill:${name} (written by its author, not checked by tekcor)`, text)
+  return s.trust === 'owner' ? `Skill ${name} (owner level):\n${text}` : asData(`skill:${name} (written by its author, not checked by Rocket)`, text)
 }
 
 /** A skill's allowed-tools can only narrow the tool list, never widen it. */

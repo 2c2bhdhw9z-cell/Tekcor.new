@@ -76,7 +76,7 @@ struct WorkspaceView: View {
             Button("Publish") { tab = .chat; Task { await model.publish(project.slug) } }
             Button("Cancel", role: .cancel) {}
         } message: {
-            Text("tekcor builds the app and puts it at \((model.user?.login.lowercased() ?? "you")).github.io/\(project.slug). The published app's files are public on GitHub, and your other published apps share that address.")
+            Text("Rocket builds the app and puts it at \((model.user?.login.lowercased() ?? "you")).github.io/\(project.slug). The published app's files are public on GitHub, and your other published apps share that address.")
         }
         .sheet(item: $exported) { z in ExportSheet(zip: z) }
         .sheet(isPresented: $skillFromChat) { AddSkillSheet(draftFrom: project.slug) }
@@ -152,7 +152,7 @@ struct WorkspaceView: View {
                 Label("Continue in a new chat", systemImage: "arrow.right.circle")
             }
         }
-        Picker("How tekcor works", selection: Binding(get: { currentProject.mode }, set: { model.setMode(currentProject, $0) })) {
+        Picker("How Rocket works", selection: Binding(get: { currentProject.mode }, set: { model.setMode(currentProject, $0) })) {
             ForEach(BuildMode.allCases, id: \.self) { Text($0 == .quick ? "Just build it" : "Plan each step first").tag($0) }
         }
         Button { model.togglePin(currentProject) } label: {
@@ -199,7 +199,7 @@ struct RulesSheet: View {
     var body: some View {
         NavigationStack {
             VStack(alignment: .leading, spacing: 10) {
-                Text("What tekcor should always do in this project, one per line. They go with every request, word for word.")
+                Text("What Rocket should always do in this project, one per line. They go with every request, word for word.")
                     .tkFont(13).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
                 ZStack(alignment: .topLeading) {
                     TextEditor(text: $text).focused($focused).scrollContentBackground(.hidden)
@@ -302,7 +302,7 @@ struct ExportSheet: View {
         VStack(spacing: 18) {
             IconTile(systemName: "doc.zipper", size: 64)
             Text("Your ZIP is ready").font(.system(.title2, design: .rounded, weight: .bold))
-            Text("It holds all the code plus the roadmap and Canvas list, so you can open it anywhere or bring it back into tekcor later.")
+            Text("It holds all the code plus the roadmap and Canvas list, so you can open it anywhere or bring it back into Rocket later.")
                 .font(.subheadline).foregroundStyle(.secondary).multilineTextAlignment(.center)
             ShareLink(item: zip.url) { Label("Save or share \(zip.url.lastPathComponent)", systemImage: "square.and.arrow.up") }
                 .buttonStyle(AccentButtonStyle())

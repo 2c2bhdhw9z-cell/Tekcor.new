@@ -42,7 +42,7 @@ export interface Unpacked { dir: string; files: number; skipped: number; roadmap
 export async function unpackZip(zipFile: string): Promise<Unpacked> {
   const st = await fs.stat(zipFile)
   if (st.size > MAX_ZIP_BYTES) throw new Error('That ZIP is bigger than 100 MB.')
-  const { stdout } = await run('unzip', ['-Z', '-l', zipFile], { maxBuffer: 64 * 1024 * 1024 }).catch(() => { throw new Error('That file isn\'t a ZIP tekcor can read.') })
+  const { stdout } = await run('unzip', ['-Z', '-l', zipFile], { maxBuffer: 64 * 1024 * 1024 }).catch(() => { throw new Error('That file isn\'t a ZIP Rocket can read.') })
   const entries: { name: string; size: number; link: boolean }[] = []
   for (const line of stdout.split('\n')) {
     // perms  version os  size  type  csize  method  date  time  name
@@ -53,7 +53,7 @@ export async function unpackZip(zipFile: string): Promise<Unpacked> {
   if (entries.length > MAX_FILES) throw new Error('That ZIP has too many files.')
   if (entries.reduce((a, e) => a + e.size, 0) > MAX_UNPACKED_BYTES) throw new Error('That ZIP unpacks to more than 300 MB.')
   for (const e of entries) {
-    if (e.link) throw new Error('That ZIP contains links, which tekcor doesn\'t import.')
+    if (e.link) throw new Error('That ZIP contains links, which Rocket doesn\'t import.')
     if (e.name.startsWith('/') || e.name.split('/').includes('..') || e.name.includes('\\')) throw new Error('That ZIP has unsafe file names.')
   }
   const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'tekcor-import-'))

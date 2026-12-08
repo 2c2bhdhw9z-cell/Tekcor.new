@@ -269,7 +269,7 @@ struct RoadmapBoard: View {
                 IconTile(systemName: "map.fill", size: 44)
                 VStack(alignment: .leading, spacing: 2) {
                     Text("Plan with AI").font(.title3.weight(.semibold)).foregroundStyle(.white)
-                    Text("Say what the app should do. tekcor drafts the milestones; you edit any of them.")
+                    Text("Say what the app should do. Rocket drafts the milestones; you edit any of them.")
                         .font(.subheadline).foregroundStyle(.white.opacity(0.65))
                 }
             }

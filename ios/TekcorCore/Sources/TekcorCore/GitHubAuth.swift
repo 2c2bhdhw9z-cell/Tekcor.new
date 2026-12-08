@@ -58,7 +58,7 @@ public struct GitHubDeviceFlow: Sendable {
         req.httpBody = FormEncoding.encode([("client_id", clientId)])
         let r = try await transport.send(req)
         guard r.ok, let code = try? JSONCoding.decoder.decode(DeviceCode.self, from: r.body) else {
-            throw FriendlyError("GitHub didn't accept tekcor's sign-in request. Check the GitHub App's client ID and that device flow is switched on.",
+            throw FriendlyError("GitHub didn't accept Rocket's sign-in request. Check the GitHub App's client ID and that device flow is switched on.",
                                 action: "Try again", detail: r.text)
         }
         return code

@@ -182,7 +182,7 @@ extension AppModel {
     private func canvasFileForBuildComputer(_ r: PhoneRequest) async {
         guard let api, let login = user?.login, r.input["owner"] == login,
               let repo = r.input["repo"], projects.projects.contains(where: { $0.repo == repo }) else {
-            answerPhone(r, ok: false, result: nil, error: "That isn't one of your tekcor projects.", files: nil); return
+            answerPhone(r, ok: false, result: nil, error: "That isn't one of your Rocket projects.", files: nil); return
         }
         do {
             if r.tool == "canvas_file_get" {
@@ -249,14 +249,14 @@ struct ContextPart: Identifiable, Equatable {
     var label: String {
         switch id {
         case "messages": return "This chat"
-        case "instructions": return "tekcor's instructions"
+        case "instructions": return "Rocket's instructions"
         case "rules": return "Your Rules"
         case "canvas": return "Canvas list"
         case "notes": return "Project notes"
         case "remember": return "Remembered items"
         case "skills": return "Skills list"
         case "database": return "Database layout"
-        case "tools": return "Tools tekcor can use"
+        case "tools": return "Tools Rocket can use"
         default: return id
         }
     }

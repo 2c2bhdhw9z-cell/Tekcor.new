@@ -9,7 +9,7 @@ describe('getting repos from GitHub', () => {
     const t = await startApp({ model: () => scripted([]) })
     const r = await t.call('POST', '/projects/open', { owner: 'me', repo: 'tekcor-p-nope', slug: 'nope' })
     expect(r.status).toBe(404)
-    expect(r.body.error).toMatch(/GitHub didn't let tekcor open tekcor-p-nope/)
+    expect(r.body.error).toMatch(/GitHub didn't let Rocket open tekcor-p-nope/)
     expect(String(r.body.detail)).toMatch(/does not exist|not found|not appear to be a git repository/i)
     t.close()
   })

@@ -62,7 +62,7 @@ final class ConnectionsTests: XCTestCase {
         XCTAssertNil(c.gap(balanceNow: 80, recordedNow: 10))            // a top-up
         XCTAssertNil(c.gap(balanceNow: 40, recordedNow: 2))             // a new month
         XCTAssertTrue(c.gap(balanceNow: 40, recordedNow: 12)!.hasPrefix("Your OneProvider balance dropped $10.00"))
-        XCTAssertTrue(c.gap(balanceNow: 49.5, recordedNow: 15)!.hasPrefix("tekcor recorded $5.00"))
+        XCTAssertTrue(c.gap(balanceNow: 49.5, recordedNow: 15)!.hasPrefix("Rocket recorded $5.00"))
     }
 }
 

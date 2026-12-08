@@ -70,7 +70,7 @@ struct HistorySheet: View {
         defer { loading = false }
         do { items = try await model.history(slug) }
         catch let e as FriendlyError { problem = e.message }
-        catch { problem = "tekcor couldn't load the history." }
+        catch { problem = "Rocket couldn't load the history." }
     }
 
     private func restore(_ c: Checkpoint) async {
@@ -80,7 +80,7 @@ struct HistorySheet: View {
             try await model.restoreCheckpoint(slug, sha: c.sha)
             dismiss()
         } catch let e as FriendlyError { problem = e.message }
-        catch { problem = "tekcor couldn't go back to that point." }
+        catch { problem = "Rocket couldn't go back to that point." }
     }
 
     private static let fmt: DateFormatter = {
@@ -138,7 +138,7 @@ struct ProblemsSheet: View {
                 defer { loading = false }
                 do { items = try await model.problems(slug: slug) }
                 catch let e as FriendlyError { problem = e.message }
-                catch { problem = "tekcor couldn't load the problems list." }
+                catch { problem = "Rocket couldn't load the problems list." }
             }
         }
     }

@@ -8,7 +8,7 @@ final class AlertsTests: XCTestCase {
         let f = AlertPlan.failed(project: "Club Scores", slug: "club-scores", job: "j2", text: "")
         XCTAssertTrue(f.body.contains("last working version"))
         let a = AlertPlan.needsYou(project: "P", slug: "p", requestId: "r", action: "delete table", deletesData: true)
-        XCTAssertTrue(a.body.contains("only be approved inside tekcor"))
+        XCTAssertTrue(a.body.contains("only be approved inside Rocket"))
         XCTAssertEqual(AlertPlan.approvedFollowUp(project: "P", slug: "p", requestId: "r", ok: true, approved: true).body, "Approved, building again.")
         XCTAssertTrue(AlertPlan.approvedFollowUp(project: "P", slug: "p", requestId: "r", ok: false, approved: true).body.hasPrefix("Couldn't reach your build computer"))
         XCTAssertEqual(AlertPlan.done(project: "P", slug: "p", job: "j", text: String(repeating: "x", count: 300)).body.count, 158)

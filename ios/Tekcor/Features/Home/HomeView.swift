@@ -42,7 +42,7 @@ struct HomeView: View {
                     .padding(.top, 10).padding(.horizontal, 4)
                 let list = model.projects.visible.filter(\.pinned) + model.projects.visible.filter { !$0.pinned }
                 if list.isEmpty {
-                    Text("Tap New and describe an app. tekcor plans it, builds it and keeps it on your GitHub.")
+                    Text("Tap New and describe an app. Rocket plans it, builds it and keeps it on your GitHub.")
                         .tkFont(15).foregroundStyle(t.secondary)
                         .padding(.top, 14).padding(.leading, 13).padding(.trailing, 40)
                         .fixedSize(horizontal: false, vertical: true)
@@ -78,7 +78,7 @@ struct HomeView: View {
             Button("Delete project", role: .destructive) { if let p = deleting { model.delete(p) }; deleting = nil }
             Button("Cancel", role: .cancel) { deleting = nil }
         } message: {
-            Text("Its chats, roadmap and Canvas are removed from tekcor. The app's own GitHub repository is archived, not deleted, so the code is never lost.")
+            Text("Its chats, roadmap and Canvas are removed from Rocket. The app's own GitHub repository is archived, not deleted, so the code is never lost.")
         }
         .onAppear(perform: openDemoScreen)
         .task {
@@ -234,7 +234,7 @@ struct FuelHeader: View {
             }
             VStack(alignment: .leading, spacing: 2) {
                 Text("Fuel").tkFont(13, weight: .semibold)
-                Text(fuel.label.map { "\($0) on OneProvider" } ?? "Your OneProvider balance shows here once tekcor can read it.")
+                Text(fuel.label.map { "\($0) on OneProvider" } ?? "Your OneProvider balance shows here once Rocket can read it.")
                     .tkFont(12).foregroundStyle(.secondary).monospacedDigit()
             }
         }
