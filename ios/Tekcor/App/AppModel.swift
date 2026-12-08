@@ -201,6 +201,73 @@ final class AppModel {
         if changed { Task { await buildComputer.updateGitHubSecret(t.accessToken) } }
     }
 
+    // MARK: GitHub sign-in (device flow). It lives here, not in the screen, so leaving to approve in Safari can never end it.
+
+    var deviceCode: DeviceCode?
+    var signInLine = ""
+    var signInTrouble = false
+    /// A plain reason the last sign-in ended, shown with Try again.
+    var signInProblem = ""
+    /// The token arrived; tekcor is setting up the owner's data.
+    var finishingSignIn = false
+    @ObservationIgnored private var deviceSession: DeviceSignIn?
+    @ObservationIgnored private var deviceTask: Task<Void, Never>?
+
+    func beginSignIn() async {
+        signInProblem = ""
+        let clientId: String
+        switch GitHubClientID.validate(githubClientId) {
+        case .success(let c): clientId = c; githubClientId = c
+        case .failure(let e): signInProblem = e.message; return
+        }
+        cancelSignIn()
+        let flow = GitHubDeviceFlow(clientId: clientId)
+        let code: DeviceCode
+        do { code = try await flow.start() } catch { show(error); return }
+        deviceCode = code
+        signInLine = "Waiting for you to approve on GitHub…"
+        signInTrouble = false
+        let session = DeviceSignIn(flow: flow, code: code)
+        deviceSession = session
+        deviceTask = Task { [weak self] in
+            let out = await session.run(progress: { p in Task { @MainActor [weak self] in
+                guard let self, self.deviceSession === session else { return }
+                self.signInLine = p.line; self.signInTrouble = p.trouble
+            } })
+            await self?.finishSignIn(out, session)
+        }
+    }
+
+    private func finishSignIn(_ out: DeviceSignIn.Outcome, _ session: DeviceSignIn) async {
+        guard deviceSession === session else { return }
+        switch out {
+        case .token(let t):
+            deviceCode = nil
+            finishingSignIn = true
+            await signedIn(with: t)
+            finishingSignIn = false
+            deviceSession = nil
+        case .cancelled: break
+        case .expired: end(session, "The code ran out. Tap Sign in to get a new one.")
+        case .denied: end(session, "Sign-in was cancelled on GitHub. Tap Sign in to try again.")
+        case .failed(let why): end(session, why)
+        }
+    }
+
+    private func end(_ session: DeviceSignIn, _ message: String) {
+        deviceCode = nil; deviceSession = nil; signInProblem = message
+    }
+
+    func cancelSignIn() {
+        deviceSession?.stop()
+        deviceTask?.cancel()
+        deviceSession = nil
+        deviceCode = nil
+    }
+
+    /// Back from Safari (or the app came to the front): ask GitHub right now.
+    func checkSignInNow() { deviceSession?.nudge() }
+
     func signedIn(with t: GitHubToken) async {
         storeToken(t)
         await afterSignIn()

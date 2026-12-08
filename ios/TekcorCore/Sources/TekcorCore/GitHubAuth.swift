@@ -67,6 +67,7 @@ public struct GitHubDeviceFlow: Sendable {
     public func poll(deviceCode: String, currentInterval: Int, now: Date = Date()) async throws -> DevicePollResult {
         var req = URLRequest(url: URL(string: "https://github.com/login/oauth/access_token")!)
         req.httpMethod = "POST"
+        req.timeoutInterval = 15   // a stuck request is dropped and asked again, never waited on for a minute
         req.setValue("application/json", forHTTPHeaderField: "Accept")
         req.setValue("application/x-www-form-urlencoded", forHTTPHeaderField: "Content-Type")
         req.httpBody = FormEncoding.encode([
@@ -74,6 +75,8 @@ public struct GitHubDeviceFlow: Sendable {
             ("grant_type", "urn:ietf:params:oauth:grant-type:device_code"),
         ])
         let r = try await transport.send(req)
+        // GitHub itself having a bad moment (a 5xx page, not its JSON) is a missed check, not the end of sign-in.
+        if r.status >= 500 || r.status == 429 { throw FriendlyError("GitHub didn't answer just now.", detail: "HTTP \(r.status)") }
         return Self.parsePoll(r.body, currentInterval: currentInterval, now: now)
     }
 

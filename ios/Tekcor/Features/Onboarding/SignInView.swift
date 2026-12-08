@@ -7,9 +7,6 @@ struct SignInView: View {
     @Environment(Appearance.self) private var appearance
     @Environment(\.openURL) private var openURL
 
-    @State private var code: DeviceCode?
-    @State private var status = ""
-    @State private var polling: Task<Void, Never>?
     @State private var showSetup = false
     @State private var showToken = false
     @State private var pastedToken = ""
@@ -32,7 +29,7 @@ struct SignInView: View {
                     }
                     .padding(.top, 24)
 
-                    if let code {
+                    if let code = model.deviceCode {
                         codeCard(code)
                     } else {
                         if model.githubClientId == AppModel.builtInClientId && !showCustomId {
@@ -72,7 +69,7 @@ struct SignInView: View {
                         }
 
                         Button {
-                            Task { await start() }
+                            Task { await model.beginSignIn() }
                         } label: {
                             Label("Sign in with GitHub", systemImage: "person.badge.key.fill")
                         }
@@ -80,8 +77,13 @@ struct SignInView: View {
                         .disabled(!idValid || model.busy)
                     }
 
-                    if !status.isEmpty {
-                        Label(status, systemImage: "info.circle.fill").font(.footnote).foregroundStyle(.secondary)
+                    if !model.signInProblem.isEmpty {
+                        Label(model.signInProblem, systemImage: "exclamationmark.triangle.fill").font(.footnote).foregroundStyle(.orange)
+                            .accessibilityIdentifier("signInProblem")
+                    }
+                    if model.finishingSignIn && !model.busy {
+                        HStack(spacing: 10) { ProgressView(); Text("Signed in. Finishing up…").font(.subheadline) }
+                            .card(padding: 14)
                     }
 
                     if model.busy {
@@ -121,7 +123,6 @@ struct SignInView: View {
             .background(GlowBackground())
             .sheet(isPresented: $showSetup) { GitHubAppSetupSheet() }
         }
-        .onDisappear { polling?.cancel() }
     }
 
     private var idValid: Bool {
@@ -154,56 +155,16 @@ struct SignInView: View {
                 ProgressView().controlSize(.small)
                 Text("Come back after you approve. tekcor finishes by itself.").font(.footnote).foregroundStyle(.secondary)
             }
-            Button("Cancel") { polling?.cancel(); self.code = nil; status = "" }
+            Text(model.signInLine).font(.caption).foregroundStyle(model.signInTrouble ? .orange : .secondary)
+                .accessibilityIdentifier("signInLine")
+            Button("I've approved it: check now") { model.checkSignInNow() }
+                .buttonStyle(SecondaryButtonStyle())
+                .accessibilityIdentifier("checkNow")
+            Button("Cancel") { model.cancelSignIn() }
                 .font(.subheadline).frame(minHeight: 44)
         }
         .frame(maxWidth: .infinity)
         .card(padding: 22)
-    }
-
-    private func start() async {
-        status = ""
-        do {
-            let clientId: String
-            switch GitHubClientID.validate(model.githubClientId) {
-            case .success(let c): clientId = c; model.githubClientId = c
-            case .failure(let e): status = e.message; return
-            }
-            let flow = GitHubDeviceFlow(clientId: clientId)
-            let c = try await flow.start()
-            code = c
-            copied = false
-            polling?.cancel()
-            polling = Task { await poll(flow, c) }
-        } catch {
-            model.show(error)
-        }
-    }
-
-    /// Follows GitHub's poll interval, slows down when asked, and stops when the code expires (15 min).
-    private func poll(_ flow: GitHubDeviceFlow, _ c: DeviceCode) async {
-        var interval = max(5, c.interval)
-        let deadline = Date().addingTimeInterval(TimeInterval(c.expiresIn))
-        while !Task.isCancelled && Date() < deadline {
-            try? await Task.sleep(for: .seconds(interval))
-            guard let r = try? await flow.poll(deviceCode: c.deviceCode, currentInterval: interval) else { continue }
-            switch r {
-            case .pending: continue
-            case .slowDown(let n): interval = n
-            case .token(let t):
-                code = nil
-                status = ""
-                await model.signedIn(with: t)
-                return
-            case .expired:
-                code = nil; status = "The code ran out. Tap Sign in to get a new one."; return
-            case .denied:
-                code = nil; status = "Sign-in was cancelled on GitHub."; return
-            case .failed(let why):
-                code = nil; status = "GitHub said: \(why)"; return
-            }
-        }
-        if Date() >= deadline { code = nil; status = "The code ran out. Tap Sign in to get a new one." }
     }
 }
 

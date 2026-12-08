@@ -34,6 +34,8 @@ struct TekcorApp: App {
                 .onChange(of: scenePhase) { _, phase in
                     // Leaving with a build running: ask iOS for a check-in later (it decides when).
                     if phase == .background, !model.buildComputer.runningJob.isEmpty { BackgroundWork.schedule() }
+                    // Back from approving in Safari: ask GitHub for the token right away.
+                    if phase == .active { model.checkSignInNow() }
                     // Back from the background: pick up any run that ended while the connection was asleep.
                     if phase == .active, !model.demo, !model.buildComputer.runningJob.isEmpty { Task { await model.buildComputer.catchUp(model) } }
                 }
