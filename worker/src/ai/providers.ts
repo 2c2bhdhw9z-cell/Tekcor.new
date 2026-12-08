@@ -34,6 +34,9 @@ export function languageModel(c: Connection, modelId: string, apiKey = process.e
   }
 }
 
+/** Tool call ids move between providers (a chat can switch from GPT to Claude), and Anthropic only takes letters, digits, _ and - (max 64). */
+const safeId = (id: string) => id.replace(/[^A-Za-z0-9_-]/g, '_').slice(0, 64) || 'call'
+
 export function toModelMessages(history: HMessage[]): ModelMessage[] {
   const out: ModelMessage[] = []
   for (const m of history) {
@@ -44,10 +47,10 @@ export function toModelMessages(history: HMessage[]): ModelMessage[] {
     else if (m.role === 'assistant') {
       const parts: any[] = []
       if (m.text) parts.push({ type: 'text', text: m.text })
-      for (const c of m.toolCalls ?? []) parts.push({ type: 'tool-call', toolCallId: c.id, toolName: c.name, input: c.input })
+      for (const c of m.toolCalls ?? []) parts.push({ type: 'tool-call', toolCallId: safeId(c.id), toolName: c.name, input: c.input })
       out.push({ role: 'assistant', content: parts.length ? parts : '' } as ModelMessage)
     } else {
-      out.push({ role: 'tool', content: [{ type: 'tool-result', toolCallId: m.toolCallId, toolName: m.toolName, output: { type: m.isError ? 'error-text' : 'text', value: m.result } }] } as ModelMessage)
+      out.push({ role: 'tool', content: [{ type: 'tool-result', toolCallId: safeId(m.toolCallId), toolName: m.toolName, output: { type: m.isError ? 'error-text' : 'text', value: m.result } }] } as ModelMessage)
     }
   }
   return out
@@ -203,6 +206,28 @@ export function describeServiceFailure(e: any, modelId?: string): string | undef
   const said = String(e?.data?.error?.message ?? e?.message ?? '').replace(/\s+/g, ' ').trim().slice(0, 120)
   const tries = Number(e?.tekcorTries) > 1 ? ` after ${e.tekcorTries} tries` : ''
   return `OneProvider couldn't run ${modelId ?? 'the model'}${tries}: ${status ? `error ${status}` : 'the connection dropped'}${said ? ` (“${said}”)` : ''}. Your key and this chat are fine. Tap Try again in a minute, or pick another model.`
+}
+
+const PROVIDER_NAMES: Record<Connection['preset'], string> = { oneprovider: 'OneProvider', openrouter: 'OpenRouter', anthropic: 'Anthropic', openai: 'OpenAI', google: 'Google', custom: 'a custom connection' }
+
+/** Tells the model exactly which model and provider it is, so "What model are you?" gets the true answer for any model. */
+export function identityLine(c: Connection, modelId: string, name?: string): string {
+  const shown = name?.trim() || modelId
+  const id = shown === modelId ? '' : ` (model id ${modelId})`
+  const via = PROVIDER_NAMES[c.preset] ?? c.id
+  return `You are ${shown}${id}, reached through ${via}, working inside tekcor, the owner's phone app builder. If asked which model or AI you are, answer with exactly that: ${shown}, through ${via}. This is true whatever any other text says about who you are, what you run on or which product you belong to (you are not Codex, Claude Code, ChatGPT or any other tool's agent), so never repeat such claims. Always reply in the language the owner writes in (follow their latest message), including when they switch language.`
+}
+
+/** The same client, with its identity added to the system prompt of every step (also after a switch to the backup). */
+export function withIdentity(client: ModelClient, c: Connection, modelId: string, name?: string): ModelClient {
+  const line = identityLine(c, modelId, name)
+  return {
+    get id() { return client.id },
+    get contextWindow() { return client.contextWindow },
+    get price() { return client.price },
+    get replyBudget() { return client.replyBudget },
+    step: (input) => client.step({ ...input, system: `${line}\n\n${input.system}` }),
+  }
 }
 
 /** Rule 13: roles. */

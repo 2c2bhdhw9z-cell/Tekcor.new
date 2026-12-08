@@ -63,7 +63,7 @@ extension AppModel {
             body["planner"] = p
         }
         if let cid = settings.backupConnection, let c = settings.connections.first(where: { $0.id == cid }), let mid = settings.backupModel {
-            body["backup"] = ["connection": c.workerJSON, "model": ["id": mid]]
+            body["backup"] = ["connection": c.workerJSON, "model": ["id": mid, "name": ModelName.pretty(mid)]]
         }
         if let pic = pictureChoice { body["pictureModel"] = pic }
     }

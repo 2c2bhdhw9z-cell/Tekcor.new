@@ -68,7 +68,9 @@ struct ChatTab: View {
                 g.contentSize.height - (g.contentOffset.y + g.containerSize.height) < 120
             } action: { _, near in nearBottom = near }
             .overlay(alignment: .bottom) {
-                if !nearBottom {
+                // The arrow animates on its own: an animation on the whole ScrollView also animated the messages' layout
+                // whenever the Building card came or went (it moves "near the bottom" on and off), leaving empty gaps.
+                Group { if !nearBottom {
                     Button { withAnimation(.snappy) { scroll.scrollTo(edge: .bottom) } } label: {
                         Image(systemName: "arrow.down").font(.system(size: 14, weight: .semibold)).foregroundStyle(.primary)
                             .frame(width: 36, height: 36)
@@ -79,9 +81,9 @@ struct ChatTab: View {
                     .padding(.bottom, 8)
                     .transition(.opacity.combined(with: .scale(scale: 0.8)))
                     .accessibilityLabel("Scroll to the latest message")
-                }
+                } }
+                .animation(.snappy, value: nearBottom)
             }
-            .animation(.snappy, value: nearBottom)
             if let milestone {
                 Text(milestone.description)
                     .font(.footnote).lineLimit(2)

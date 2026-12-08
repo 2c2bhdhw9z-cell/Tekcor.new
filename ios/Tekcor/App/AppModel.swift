@@ -673,7 +673,7 @@ final class AppModel {
 
     func modelPayload(_ id: String?) -> [String: Any]? {
         guard let id else { return nil }
-        var m: [String: Any] = ["id": id]
+        var m: [String: Any] = ["id": id, "name": ModelName.pretty(id)]
         if let found = buildComputer.models.first(where: { $0.id == id }) {
             if let p = found.price {
                 var price: [String: Any] = ["input": p.input, "output": p.output]

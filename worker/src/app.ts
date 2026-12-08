@@ -7,7 +7,7 @@ import { quickBuild, history, restoreTo, QUICK_SYSTEM, type QuickBuildInput } fr
 import { writeQuickChecklist, runQuickChecklist, readQuickChecklist } from './features/quickChecklist.js'
 import { runTurn, asData, BASE_RULES, type HarnessEvent, type HMessage, type ModelClient } from './ai/harness.js'
 import { Budget, monthKey, type Price, type Usage } from './ai/spending.js'
-import { aiSdkClient, ONEPROVIDER_ANTHROPIC, type Connection, type Effort, effortFor, classifyProviderError, describeServiceFailure, PLAIN_PROBLEM } from './ai/providers.js'
+import { aiSdkClient, ONEPROVIDER_ANTHROPIC, type Connection, type Effort, effortFor, classifyProviderError, describeServiceFailure, withIdentity, PLAIN_PROBLEM } from './ai/providers.js'
 import { FileTools, toolsFor, type ToolSpec } from './ai/tools.js'
 import { actionHash, checkApproval, type ApprovalRequest } from './auth.js'
 import type { Handlers } from './server.js'
@@ -147,11 +147,11 @@ interface AiRequest {
   /** Plan Mode: a plan only, no changes (the owner taps Implement next). */
   planOnly?: boolean
   /** effort: OpenAI `reasoning_effort` or Claude `output_config.effort`; the phone only sends a level the model takes. */
-  model?: { id: string; price?: Price; context?: number; effort?: string }; cheap?: { id: string; price?: Price; context?: number }
+  model?: { id: string; name?: string; price?: Price; context?: number; effort?: string }; cheap?: { id: string; name?: string; price?: Price; context?: number }
   /** The planning model (plans, roadmaps, Guided documents); the builder when not set. */
-  planner?: { id: string; price?: Price; context?: number; connection?: Connection }
+  planner?: { id: string; name?: string; price?: Price; context?: number; connection?: Connection }
   /** The backup AI connection and its model, used when the main one has a service problem. */
-  backup?: { connection: Connection; model: { id: string; price?: Price; context?: number } }
+  backup?: { connection: Connection; model: { id: string; name?: string; price?: Price; context?: number } }
   /** The picture model for card pictures (gpt-image-2 when not set). */
   pictureModel?: { id: string; price?: { input: number; output: number } }
   connection?: Connection; threadId?: string; messageId?: string; parentId?: string; skill?: string
@@ -458,9 +458,9 @@ export function createApp(d: AppDeps): Handlers & { jobs: Map<string, RunningJob
     const conn: Connection = b.connection ?? ONEPROVIDER_ANTHROPIC
     // No price from the phone: reserve as if it were the dearest text model, so the cap holds.
     const main = role === 'plan' && b.planner
-      ? makeModel(b.planner.connection ?? conn, b.planner.id, b.planner.price ?? UNKNOWN_PRICE, b.planner.context)
-      : makeModel(conn, b.model?.id ?? 'claude-sonnet-5', b.model?.price ?? UNKNOWN_PRICE, b.model?.context, effortFor(conn, b.model?.effort))
-    const backup = b.backup ? makeModel(b.backup.connection, b.backup.model.id, b.backup.model.price ?? UNKNOWN_PRICE, b.backup.model.context) : undefined
+      ? withIdentity(makeModel(b.planner.connection ?? conn, b.planner.id, b.planner.price ?? UNKNOWN_PRICE, b.planner.context), b.planner.connection ?? conn, b.planner.id, b.planner.name)
+      : withIdentity(makeModel(conn, b.model?.id ?? 'claude-sonnet-5', b.model?.price ?? UNKNOWN_PRICE, b.model?.context, effortFor(conn, b.model?.effort)), conn, b.model?.id ?? 'claude-sonnet-5', b.model?.name)
+    const backup = b.backup ? withIdentity(makeModel(b.backup.connection, b.backup.model.id, b.backup.model.price ?? UNKNOWN_PRICE, b.backup.model.context), b.backup.connection, b.backup.model.id, b.backup.model.name) : undefined
     const model = withBackup(main, backup, onSwitch)
     const cheap = b.cheap ? makeModel(conn, b.cheap.id, b.cheap.price ?? UNKNOWN_PRICE, b.cheap.context) : undefined
     return { model, cheap }

@@ -1,4 +1,5 @@
 import { describe, it, expect } from 'vitest'
+import * as fs from 'node:fs'
 import { aiSdkClient, describeServiceFailure, isTransientError, ONEPROVIDER_ANTHROPIC } from '../src/ai/providers.js'
 import { startApp, scripted, bareRepo, show, money } from './helpers.js'
 
@@ -81,5 +82,46 @@ describe('cloning "Continuum-"', () => {
     expect(done.type).toBe('done')
     expect(show(t.projBare, 'HEAD:Continuum-/README.md')).toContain('# Continuum')
     t.close()
+  })
+})
+
+describe('the model knows which model it is', () => {
+  it('puts the chosen model name and provider in the system prompt, whatever the model', async () => {
+    const seen: string[] = []
+    const t = await startApp({ model: () => scripted([(input: any) => { seen.push(input.system); return { text: 'GPT-6.2 Sol.' } }]) })
+    const r = await t.call('POST', '/quick-build', { slug: 'demo', message: 'What model are you?', model: { id: 'gpt-6-2-sol', name: 'GPT-6.2 Sol' }, connection: { id: 'oneprovider-openai', preset: 'oneprovider', protocol: 'openai', baseURL: 'https://api.oneprovider.dev/v1' }, ...money })
+    expect((await t.waitFor(r.body.jobId)).type).toBe('done')
+    expect(seen[0]).toContain('You are GPT-6.2 Sol (model id gpt-6-2-sol), reached through OneProvider')
+    expect(seen[0]).toContain('not Codex')
+    expect(seen[0]).toContain('Always reply in the language the owner writes in')
+    t.close()
+  })
+})
+
+describe('switching from a GPT chat to Claude partway', () => {
+  it('sends the earlier tool calls and results as valid Anthropic blocks', async () => {
+    const bodies: any[] = []
+    const fetch = (async (_u: any, init: any) => { bodies.push(JSON.parse(String(init.body))); return ok() }) as typeof globalThis.fetch
+    const history = [
+      { role: 'user', provenance: 'owner', text: 'Clone my Continuum- repo.' },
+      { role: 'assistant', text: '', toolCalls: [{ id: 'call_Zq81XyAbC', name: 'list_repos', input: { query: 'Continuum-' } }] },
+      { role: 'tool', toolCallId: 'call_Zq81XyAbC', toolName: 'list_repos', result: '1 repository: me/Continuum-', isError: false },
+      { role: 'assistant', text: 'Found it.', toolCalls: [{ id: 'fc_0a1b|call_2', name: 'clone_repo', input: { repo: 'Continuum-' } }] },
+      { role: 'tool', toolCallId: 'fc_0a1b|call_2', toolName: 'clone_repo', result: 'Copied me/Continuum-', isError: false },
+      { role: 'assistant', text: 'Cloned.' },
+      { role: 'user', provenance: 'owner', text: 'What model are you?' },
+    ]
+    const tools = [{ name: 'list_repos', description: 'd', input: { type: 'object', properties: {} } }, { name: 'clone_repo', description: 'd', input: { type: 'object', properties: { repo: { type: 'string' } } } }]
+    await aiSdkClient(ONEPROVIDER_ANTHROPIC, 'claude-opus-5-5', price, undefined, 'medium', fetch).step({ system: 's', messages: history as any, tools: tools as any, maxTokens: 8000 })
+    const b = bodies[0]
+    fs.writeFileSync('/tmp/switch-body.json', JSON.stringify(b, null, 1))
+    // Anthropic: every tool_use id must match ^[a-zA-Z0-9_-]+$ and be answered by a tool_result with the same id in the next user turn.
+    const uses: string[] = []; const results: string[] = []
+    for (const m of b.messages) for (const c of Array.isArray(m.content) ? m.content : []) { if (c.type === 'tool_use') uses.push(c.id); if (c.type === 'tool_result') results.push(c.tool_use_id) }
+    expect(uses.length).toBe(2)
+    for (const id of uses) expect(id).toMatch(/^[a-zA-Z0-9_-]+$/)
+    expect(results).toEqual(uses)
+    for (const m of b.messages) expect(Array.isArray(m.content) ? m.content.length : String(m.content).length).toBeGreaterThan(0)
+    expect(b.messages.map((m: any) => m.role)).toEqual(['user', 'assistant', 'user', 'assistant', 'user', 'assistant', 'user'])
   })
 })
