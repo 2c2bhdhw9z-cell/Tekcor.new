@@ -10,7 +10,7 @@ Of the 22 that were Missing, 22 are now Built and 0 are still Missing. Of the 17
 
 Closed in the 7 Dec batch (0a0497f / grok-build-70): Problems list; Quick Build 1–3 item checklist; code editor with checkpoint on save; History sheet; MCP ready-made short list; Settings list to revoke tool allowances.
 
-Closed in the following 7 Dec batch (Point & Change, model test, weekly backup, Live database, Canvas inspect/search/compare, sealed inspector, old-message search, MCP sign-in, whole-site publish, security tests). SHA filled in after CI.
+Closed in the following 7 Dec batch (Point & Change, model test, weekly backup, Live database, Canvas inspect/search/compare, sealed inspector, old-message search, MCP sign-in, whole-site publish, security tests). Green at f40d687 (Build iOS run 47976878038), published as grok-build-71.
 
 ## Still Missing
 
@@ -42,7 +42,7 @@ Closed in the following 7 Dec batch (Point & Change, model test, weekly backup, 
 - Problems list in tekcor-data (`errors/*.jsonl`, GET /problems), shown in the project menu. (Part 5G)
 - Point & Change: tap or circle an element in the preview and say what to change. (Part 3 Step 4; Step 7 prompt)
 - Model test when a key is added: chat, tools, pictures, and how much it can read. A model that fails the tool test is remembered and may plan but not build. (Part 5E item 6)
-- Weekly encrypted backup of tekcor-data, projects and the Canvas list to Files or iCloud Drive. (Part 5B)
+- Weekly encrypted backup of tekcor-data, projects and the Canvas list to Files (On My iPhone > tekcor) or iCloud Drive. (Part 5B)
 - Live database: `_live` is created at first Publish, a dump is encrypted and stored as a time-limited release asset, then pending migrations are applied. `schema(..., live:)` is used; the test `is_member` helper is not overwritten. (Part 3 Step 5; Part 5H; VERSION 2)
 
 ## Now Built (were Partial)
