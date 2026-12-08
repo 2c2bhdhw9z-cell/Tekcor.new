@@ -28,10 +28,9 @@ export class Budget {
   reserved = 0
   constructor(public spent: number, public cap: number | null, public jobLimit = Infinity, public jobSpent = 0) {}
 
-  /** Returns false when the next call doesn't fit: the job then pauses with "Raise cap and carry on". */
+  /** Returns false when the next call doesn't fit a cap (an old app's monthly cap, or a run's own limit): the job then pauses. */
   reserve(amount: number): boolean {
-    if (!this.cap) return false
-    if (this.spent + this.reserved + amount > this.cap) return false
+    if (this.cap && this.spent + this.reserved + amount > this.cap) return false
     if (this.jobSpent + amount > this.jobLimit) return false
     this.reserved += amount
     return true

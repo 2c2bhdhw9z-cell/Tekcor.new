@@ -20,7 +20,6 @@ extension AppModel {
         user = GitHubUser(login: "2c2bhdhw9z-cell", id: 1, name: "Brett", avatarUrl: nil)
         token = GitHubToken(accessToken: "demo", kind: "app")
         var s = Settings()
-        s.monthlyCapUsd = 50
         s.builderModel = "claude-sonnet-5"
         s.sourceLimitsConfirmed = true
         if LaunchOptions.screen == "settings-connections" {
@@ -124,7 +123,7 @@ extension AppModel {
             ]
             failedReplies.insert("demo-failed")
             finishedReplies.insert("demo-finished")
-            capPaused["club-scores"] = PausedRun(path: "/specs/build-all", extra: [:])
+            limitPaused["club-scores"] = PausedRun(path: "/specs/build-all", extra: [:])
             liveStopped["club-scores"] = "demo-job"
         }
         if LaunchOptions.screen == "workspace-continued" {
@@ -182,7 +181,6 @@ extension AppModel {
         switch LaunchOptions.phase {
         case "signIn": phase = .signIn
         case "keys": phase = .keys
-        case "cap": settings.monthlyCapUsd = nil; phase = .cap
         case "limits": phase = .limits
         default: phase = .ready
         }

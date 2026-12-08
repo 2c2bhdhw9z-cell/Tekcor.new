@@ -144,7 +144,7 @@ extension AppModel {
 
     /// When the app opens: turn any new page changes into notes (on the build computer, inside the cap).
     func writeIntelligenceNotes() async {
-        guard !demo, bcReady, settings.monthlyCapUsd != nil, let body = try? aiBody("_intelligence") else { return }
+        guard !demo, bcReady, let body = try? aiBody("_intelligence") else { return }
         _ = try? await buildComputer.call("POST", "/intelligence/notes", body)
         await loadIntelligence()
     }

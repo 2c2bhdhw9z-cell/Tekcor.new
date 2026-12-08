@@ -40,7 +40,6 @@ extension AppModel {
             setChat(slug, key) { $0.compactSummary = "Goals: a five-a-side score app. Decided: green buttons, a scoreboard first."; $0.compactedThrough = part.throughId }
             return
         }
-        guard let cap = settings.monthlyCapUsd else { problem = FriendlyError("Set your monthly cap first.", action: "OK"); return }
         guard await buildComputer.ensureReady(self) else { return }
         busy = true; defer { busy = false }
         do {
@@ -49,7 +48,7 @@ extension AppModel {
                 m.role == .owner ? ["role": "user", "content": m.text] : ["role": "assistant", "content": m.text]
             }
             var body: [String: Any] = ["slug": slug, "threadId": key, "throughId": part.throughId, "history": history,
-                                       "capUsd": cap, "spentUsd": spentThisMonth, "timeZone": settings.timeZone]
+                                       "spentUsd": spentThisMonth, "timeZone": settings.timeZone]
             if let c = modelPayload(settings.cheapModel) { body["cheap"] = c }
             addBuilder(slug, to: &body)
             let r = try await buildComputer.call("POST", "/chats/compact", body)

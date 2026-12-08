@@ -128,7 +128,7 @@ struct KeysOnboardingView: View {
                     OnboardingProgress(step: 2)
                     if model.welcomeBack {
                         ScreenHeader(icon: "hand.wave.fill", title: "Welcome back",
-                                     subtitle: "Enter your OneProvider and E2B keys again. Everything else (projects, roadmaps, chats and your spending cap) comes back from your private tekcor-data.")
+                                     subtitle: "Enter your OneProvider and E2B keys again. Everything else (projects, roadmaps and chats) comes back from your private tekcor-data.")
                     } else {
                         ScreenHeader(icon: "key.fill", title: "Your keys",
                                      subtitle: "They go into this phone's Keychain and never into any repository, chat or log.")
@@ -147,7 +147,7 @@ struct KeysOnboardingView: View {
 /// "Step 2 of 4" dots at the top of each first-launch screen.
 struct OnboardingProgress: View {
     var step: Int
-    var total = 4
+    var total = 3
     @Environment(Appearance.self) private var appearance
 
     var body: some View {
@@ -162,63 +162,7 @@ struct OnboardingProgress: View {
     }
 }
 
-/// First launch, step 3: the monthly cap has no default (rule 7).
-struct CapOnboardingView: View {
-    @Environment(AppModel.self) private var model
-    @Environment(Appearance.self) private var appearance
-    @State private var text = ""
-    @FocusState private var focused: Bool
-
-    var body: some View {
-        NavigationStack {
-            ScrollView {
-                VStack(alignment: .leading, spacing: 18) {
-                    OnboardingProgress(step: 3)
-                    ScreenHeader(icon: "gauge.with.dots.needle.67percent", title: "Monthly cap",
-                                 subtitle: "No AI runs until you set this. You can change it any time in Settings.")
-                    VStack(alignment: .leading, spacing: 14) {
-                        HStack(alignment: .firstTextBaseline, spacing: 4) {
-                            Text("$").font(.system(size: 40, weight: .bold, design: .rounded)).foregroundStyle(.secondary)
-                            TextField("50", text: $text)
-                                .keyboardType(.decimalPad)
-                                .font(.system(size: 60, weight: .bold, design: .rounded))
-                                .focused($focused)
-                                .accessibilityIdentifier("capField")
-                            Text("a month").font(.title3.weight(.medium)).foregroundStyle(.secondary)
-                        }
-                        HStack(spacing: 8) {
-                            ForEach([20.0, 50, 100], id: \.self) { v in
-                                Button("$\(Int(v))") { text = String(Int(v)) }
-                                    .buttonStyle(PillButtonStyle(prominent: value == v))
-                            }
-                        }
-                    }
-                    .card(padding: 22)
-                    Label("A good start is $50. The builder starts on a mid-priced model; a top model is something you choose per job.", systemImage: "lightbulb.fill")
-                        .font(.footnote).foregroundStyle(.secondary)
-                    Button {
-                        guard let v = value else { return }
-                        Task { await model.updateSettings("tekcor: monthly cap") { $0.monthlyCapUsd = v } }
-                    } label: { Label("Set my cap", systemImage: "checkmark") }
-                    .buttonStyle(AccentButtonStyle(enabled: value != nil))
-                    .disabled(value == nil)
-                    .padding(.top, 6)
-                }
-                .padding(20)
-            }
-            .scrollDismissesKeyboard(.interactively)
-            .background(GlowBackground())
-            .toolbarVisibility(.hidden, for: .navigationBar)
-        }
-    }
-
-    private var value: Double? {
-        guard let v = Double(text.replacingOccurrences(of: ",", with: ".")), v > 0, v < 100_000 else { return nil }
-        return v
-    }
-}
-
-/// First launch, step 4: hard limits at the source, tap by tap (rule 55).
+/// First launch, step 3: hard limits at the source, tap by tap (rule 55).
 struct SourceLimitsView: View {
     @Environment(AppModel.self) private var model
     @Environment(Appearance.self) private var appearance
@@ -228,13 +172,13 @@ struct SourceLimitsView: View {
         NavigationStack {
             ScrollView {
                 VStack(alignment: .leading, spacing: 18) {
-                    OnboardingProgress(step: 4)
+                    OnboardingProgress(step: 3)
                     ScreenHeader(icon: "shield.lefthalf.filled", title: "Hard limits",
                                  subtitle: "Set two limits with the companies themselves. Then even a bug in tekcor can't spend more.")
                     limitCard(icon: "sparkles", tint: nil, title: "OneProvider key limit", steps: [
                         "Open OneProvider's cabinet and go to your API keys.",
                         "Tap your key, then set its spend limit.",
-                        "This limit is for the key's whole life, not each month. tekcor's monthly cap is the real monthly control, so set this a bit above a few months of your cap.",
+                        "This limit is for the key's whole life, not each month, so set it a bit above what you expect to spend over a few months.",
                     ], button: "Open OneProvider", url: "https://oneprovider.dev")
                     limitCard(icon: "lock.shield.fill", tint: .indigo, title: "E2B spending limit", steps: [
                         "Open the E2B dashboard and go to Billing (or Usage).",

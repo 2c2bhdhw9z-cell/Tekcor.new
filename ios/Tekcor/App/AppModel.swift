@@ -21,7 +21,7 @@ struct PendingUndo: Identifiable {
 @MainActor
 @Observable
 final class AppModel {
-    enum Phase: Equatable { case loading, signIn, keys, cap, limits, ready }
+    enum Phase: Equatable { case loading, signIn, keys, limits, ready }
 
     var phase: Phase = .loading
     let demo: Bool
@@ -53,9 +53,8 @@ final class AppModel {
     // Running and alerts (AppModel+Alerts.swift)
     /// The workspace tab a notification asked for when it opened a project.
     var openTabRequest: WorkspaceTab?
-    /// "Paused: monthly cap reached" per project, with what to resume.
-    var capPaused: [String: PausedRun] = [:]
-    var showRaiseCap = false
+    /// A run that stopped at its own spending limit (Build all), waiting for Carry on.
+    var limitPaused: [String: PausedRun] = [:]
     /// The Lock Screen banner ended while the build carries on: slug -> job.
     var liveStopped: [String: String] = [:]
     /// The last job each project started (what "carry on" re-runs).
@@ -246,13 +245,11 @@ final class AppModel {
     func decidePhase() {
         if demo {
             // Demo mode has no keys or token; only walk forward through the onboarding screens.
-            if phase == .cap, settings.monthlyCapUsd != nil { phase = .limits }
-            else if phase == .limits, settings.sourceLimitsConfirmed { phase = .ready }
+            if phase == .limits, settings.sourceLimitsConfirmed { phase = .ready }
             return
         }
         if token == nil { phase = .signIn }
         else if !Keychain.has(.oneproviderKey) || !Keychain.has(.e2bKeysProjectKey) { phase = .keys }
-        else if settings.monthlyCapUsd == nil { phase = .cap }
         else if !settings.sourceLimitsConfirmed { phase = .limits }
         else { phase = .ready }
     }
@@ -569,7 +566,6 @@ final class AppModel {
     /// Sets the build computer up if needed (progress shows in the chat), then sends.
     func deliver(_ send: PendingSend, slug: String) async {
         guard let p = projects.projects.first(where: { $0.slug == slug }) else { return }
-        guard let cap = settings.monthlyCapUsd else { problem = FriendlyError("Set your monthly cap first.", action: "OK"); return }
         let bc = buildComputer
         guard await bc.ensureReady(self) else { pendingSends[slug] = send; return }
         pendingSends[slug] = nil
@@ -601,7 +597,7 @@ final class AppModel {
                 openedProjects.insert(slug)
             }
             var body: [String: Any] = [
-                "slug": slug, "message": send.text, "capUsd": cap, "spentUsd": spentThisMonth,
+                "slug": slug, "message": send.text, "spentUsd": spentThisMonth,
                 "timeZone": settings.timeZone, "askFirst": settings.runMode == .askFirst, "history": history,
                 "phoneTools": PhoneGroup.on.map(\.rawValue),
             ]
@@ -665,10 +661,8 @@ final class AppModel {
             finishedReplies.insert(reply.id)
             UserDefaults.standard.set(Array(finishedReplies.suffix(200)), forKey: "finishedReplies")
         }
-        if event.status == "paused_cap" { capPaused[slug] = lastJobs[slug] ?? PausedRun(path: "/quick-build", extra: [:]) }
-        let before = spentThisMonth
+        if event.status == "paused_cap" { limitPaused[slug] = lastJobs[slug] ?? PausedRun(path: "/quick-build", extra: [:]) }
         if let c = event.costUsd { spentThisMonth += c }
-        spendAlertIfCrossed(before: before)
         jobTick[slug, default: 0] += 1
         Task { await self.afterJob(slug) }
         saveCache()

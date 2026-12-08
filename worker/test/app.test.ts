@@ -61,8 +61,8 @@ describe('build computer API', () => {
     ws.on('message', (m) => events.push(JSON.parse(String(m))))
 
     expect((await call('POST', '/projects/open', { owner: 'me', repo: 'tekcor-p-demo', slug: 'demo' })).status).toBe(200)
-    expect((await call('POST', '/quick-build', { slug: 'demo', message: 'Make the heading bigger' })).status).toBe(400) // no cap
-    const started = await call('POST', '/quick-build', { slug: 'demo', message: 'Make the heading bigger', capUsd: 50, model: { id: 'fake' } })
+    // No monthly cap: the OneProvider balance is the limit.
+    const started = await call('POST', '/quick-build', { slug: 'demo', message: 'Make the heading bigger', model: { id: 'fake' } })
     expect(started.status).toBe(202)
     for (let i = 0; i < 100 && !events.some((e) => e.type === 'done' || e.type === 'failed'); i++) await new Promise((r) => setTimeout(r, 50))
     const done = events.find((e) => e.type === 'done')

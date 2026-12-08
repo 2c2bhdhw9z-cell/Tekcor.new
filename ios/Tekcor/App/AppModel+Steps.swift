@@ -79,8 +79,7 @@ extension AppModel {
 
     /// The common money and model fields every AI job carries (rule 7).
     func aiBody(_ slug: String, _ extra: [String: Any] = [:]) throws -> [String: Any] {
-        guard let cap = settings.monthlyCapUsd else { throw FriendlyError("Set your monthly cap first.", action: "OK") }
-        var body: [String: Any] = ["slug": slug, "capUsd": cap, "spentUsd": spentThisMonth, "timeZone": settings.timeZone,
+        var body: [String: Any] = ["slug": slug, "spentUsd": spentThisMonth, "timeZone": settings.timeZone,
                                    "askFirst": settings.runMode == .askFirst, "phoneTools": PhoneGroup.on.map(\.rawValue)]
         addBuilder(slug, to: &body)
         if let c = modelPayload(settings.cheapModel) { body["cheap"] = c }
@@ -121,10 +120,10 @@ extension AppModel {
 
     /// Draws a changed card's picture again (only when asked; about two cents).
     func redrawPicture(_ slug: String, _ m: Milestone) async {
-        guard !demo, let cap = settings.monthlyCapUsd, await buildComputer.ensureReady(self) else { return }
+        guard !demo, await buildComputer.ensureReady(self) else { return }
         do {
             try await ensureOpen(slug)
-            var body: [String: Any] = ["slug": slug, "id": m.id, "capUsd": cap, "spentUsd": spentThisMonth, "timeZone": settings.timeZone]
+            var body: [String: Any] = ["slug": slug, "id": m.id, "spentUsd": spentThisMonth, "timeZone": settings.timeZone]
             if let pic = pictureChoice { body["pictureModel"] = pic }
             _ = try await buildComputer.call("POST", "/milestones/redraw", body)
             await loadRoadmap(slug)
@@ -313,8 +312,8 @@ extension AppModel {
     /// The cheap helper writes a one-or-two-sentence summary of what was just added (skipped when the
     /// build computer isn't up: summaries are a nicety, never a reason to start it).
     func summarizeCanvas(_ slug: String, id: String, text: String? = nil, data: Data? = nil) async {
-        guard !demo, bcReady, let cap = settings.monthlyCapUsd else { return }
-        var body: [String: Any] = ["slug": slug, "id": id, "capUsd": cap, "spentUsd": spentThisMonth, "timeZone": settings.timeZone]
+        guard !demo, bcReady else { return }
+        var body: [String: Any] = ["slug": slug, "id": id, "spentUsd": spentThisMonth, "timeZone": settings.timeZone]
         addBuilder(slug, to: &body)
         if let c = modelPayload(settings.cheapModel) { body["cheap"] = c }
         if let text { body["text"] = String(text.prefix(30_000)) }
@@ -527,13 +526,12 @@ extension AppModel {
     /// Sums this chat up (cheap model) and opens a fresh chat that starts from that summary.
     func continueInNewChat(_ slug: String) async -> Bool {
         guard !demo else { return false }
-        guard let cap = settings.monthlyCapUsd else { problem = FriendlyError("Set your monthly cap first.", action: "OK"); return false }
         guard await buildComputer.ensureReady(self) else { return false }
         let key = chatKey(slug)
         busy = true; defer { busy = false }
         do {
             try await ensureOpen(slug)
-            var body: [String: Any] = ["slug": slug, "fromThread": key, "history": chatHistory(key), "capUsd": cap,
+            var body: [String: Any] = ["slug": slug, "fromThread": key, "history": chatHistory(key),
                                        "spentUsd": spentThisMonth, "timeZone": settings.timeZone]
             if let c = modelPayload(settings.cheapModel) { body["cheap"] = c }
             addBuilder(slug, to: &body)

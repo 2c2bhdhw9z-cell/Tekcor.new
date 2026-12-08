@@ -11,7 +11,7 @@ final class Notifier: NSObject, UNUserNotificationCenterDelegate {
     static let shared = Notifier()
     weak var model: AppModel?
 
-    enum Action: String { case openPreview = "open_preview", goBack = "go_back", approve, notNow = "not_now", raiseCap = "raise_cap", open }
+    enum Action: String { case openPreview = "open_preview", goBack = "go_back", approve, notNow = "not_now", open }
 
     func setUp(_ model: AppModel) {
         self.model = model
@@ -23,13 +23,11 @@ final class Notifier: NSObject, UNUserNotificationCenterDelegate {
         let approve = UNNotificationAction(identifier: Action.approve.rawValue, title: "Approve", options: [.authenticationRequired])
         let notNow = UNNotificationAction(identifier: Action.notNow.rawValue, title: "Not now", options: [])
         let open = UNNotificationAction(identifier: Action.open.rawValue, title: "Open tekcor", options: [.foreground])
-        let raise = UNNotificationAction(identifier: Action.raiseCap.rawValue, title: "Raise cap", options: [.foreground])
         c.setNotificationCategories([
             UNNotificationCategory(identifier: AlertPlan.Kind.done.rawValue, actions: [preview], intentIdentifiers: []),
             UNNotificationCategory(identifier: AlertPlan.Kind.failed.rawValue, actions: [back], intentIdentifiers: []),
             UNNotificationCategory(identifier: AlertPlan.Kind.needsYou.rawValue, actions: [approve, notNow], intentIdentifiers: []),
             UNNotificationCategory(identifier: "needs_you_in_app", actions: [open], intentIdentifiers: []),
-            UNNotificationCategory(identifier: AlertPlan.Kind.spend.rawValue, actions: [raise], intentIdentifiers: []),
         ])
     }
 
@@ -81,7 +79,6 @@ final class Notifier: NSObject, UNUserNotificationCenterDelegate {
         case .approve, .notNow:
             guard let rid = info["requestId"], let hash = info["actionHash"] else { return }
             await model.answerFromLockScreen(slug: slug, requestId: rid, actionHash: hash, approve: action == Action.approve.rawValue)
-        case .raiseCap: model.showRaiseCap = true
         case .open, .none:
             if slug != "fuel" { model.open(slug, tab: info["tab"].flatMap(WorkspaceTab.init(rawValue:)) ?? .chat) }
         }

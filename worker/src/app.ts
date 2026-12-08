@@ -143,7 +143,7 @@ interface Waiting { requestId: string; actionHash: string; expiresAt: number; ac
 interface RunningJob { id: string; slug: string; kind: string; status: string; waiting?: Waiting; contextTokens?: number; inbox?: string[]; threadId?: string; text?: string; commitSha?: string; costUsd?: number; error?: string; stop?: boolean }
 
 interface AiRequest {
-  slug: string; capUsd: number; spentUsd?: number; timeZone?: string; askFirst?: boolean
+  slug: string; capUsd?: number; spentUsd?: number; timeZone?: string; askFirst?: boolean
   /** Plan Mode: a plan only, no changes (the owner taps Implement next). */
   planOnly?: boolean
   /** effort: OpenAI `reasoning_effort` or Claude `output_config.effort`; the phone only sends a level the model takes. */
@@ -469,7 +469,8 @@ export function createApp(d: AppDeps): Handlers & { jobs: Map<string, RunningJob
   async function budgetFor(b: AiRequest, jobLimit = Infinity) {
     const tz = b.timeZone ?? 'America/New_York'
     const spent = Math.max(Number(b.spentUsd) || 0, await spentThisMonth(tz))
-    return new Budget(spent, b.capUsd, jobLimit)
+    // No monthly cap any more (the owner's OneProvider balance is the limit); an old app may still send one.
+    return new Budget(spent, typeof b.capUsd === 'number' && b.capUsd > 0 ? b.capUsd : null, jobLimit)
   }
 
   // ---- Threads in tekcor-data (rule 5, 43) ----
@@ -704,7 +705,6 @@ export function createApp(d: AppDeps): Handlers & { jobs: Map<string, RunningJob
       }
       if (method === 'POST' && p === '/intelligence/notes') {
         if (!data) return { status: 503, body: { error: 'tekcor-data is not open yet.' } }
-        if (typeof b.capUsd !== 'number' || b.capUsd <= 0) return { status: 400, body: { error: 'Set a monthly cap first.' } }
         await data.refresh().catch(() => undefined)
         const links = (await data.readJson<{ links: WatchLink[] }>(`${WATCH_DIR}/watch.json`, { links: [] })).links ?? []
         const prior = await data.readJson<Notes>(`${WATCH_DIR}/notes.json`, { cursor: null, notes: [] })
@@ -938,7 +938,6 @@ export function createApp(d: AppDeps): Handlers & { jobs: Map<string, RunningJob
       // ---- Quick Build (step 3) ----
       if (method === 'POST' && p === '/quick-build') {
         if (!SLUG.test(b.slug ?? '') || typeof b.message !== 'string' || !b.message.trim()) return { status: 400, body: { error: 'bad request' } }
-        if (typeof b.capUsd !== 'number' || b.capUsd <= 0) return { status: 400, body: { error: 'Set a monthly spending cap first.' } }
         const threadId = ID.test(b.threadId ?? '') ? b.threadId : b.slug
         const images = cleanImages(b.images)
         if (images === null) return { status: 400, body: { error: 'Attach up to 6 photos, each under 5 MB.' } }
@@ -977,7 +976,7 @@ export function createApp(d: AppDeps): Handlers & { jobs: Map<string, RunningJob
       if (method === 'GET' && m) return { status: 200, body: await chatsOf(m[1]) }
 
       if (method === 'POST' && p === '/chats/continue') {
-        if (!SLUG.test(b.slug ?? '') || typeof b.capUsd !== 'number' || b.capUsd <= 0) return { status: 400, body: { error: 'bad request' } }
+        if (!SLUG.test(b.slug ?? '')) return { status: 400, body: { error: 'bad request' } }
         const slug = b.slug
         const from = ID.test(b.fromThread ?? '') ? b.fromThread : slug
         const f = await chatsOf(slug)
@@ -1007,7 +1006,7 @@ export function createApp(d: AppDeps): Handlers & { jobs: Map<string, RunningJob
 
       // Compact: sum up the older part of a chat in place (the phone sends that part; the recent turns stay as they are).
       if (method === 'POST' && p === '/chats/compact') {
-        if (!SLUG.test(b.slug ?? '') || typeof b.capUsd !== 'number' || b.capUsd <= 0 || !ID.test(b.throughId ?? '')) return { status: 400, body: { error: 'bad request' } }
+        if (!SLUG.test(b.slug ?? '') || !ID.test(b.throughId ?? '')) return { status: 400, body: { error: 'bad request' } }
         const slug = b.slug
         const thread = ID.test(b.threadId ?? '') ? b.threadId : slug
         const hist = cleanHistory(b.history)
@@ -1081,7 +1080,7 @@ export function createApp(d: AppDeps): Handlers & { jobs: Map<string, RunningJob
 
       // ---- Roadmap planning (step 4) ----
       if (method === 'POST' && p === '/plan') {
-        if (!SLUG.test(b.slug ?? '') || typeof b.capUsd !== 'number' || b.capUsd <= 0) return { status: 400, body: { error: 'bad request' } }
+        if (!SLUG.test(b.slug ?? '')) return { status: 400, body: { error: 'bad request' } }
         const message = b.moreIdeas ? MORE_IDEAS : String(b.message ?? '').trim()
         if (!message) return { status: 400, body: { error: 'Say what the app should do.' } }
         const threadId = ID.test(b.threadId ?? '') ? b.threadId : `${b.slug}-plan`
@@ -1139,7 +1138,7 @@ export function createApp(d: AppDeps): Handlers & { jobs: Map<string, RunningJob
         return { status: 202, body: { jobId: id } }
       }
       if (method === 'POST' && p === '/milestones/redraw') {
-        if (!SLUG.test(b.slug ?? '') || !ID.test(b.id ?? '') || typeof b.capUsd !== 'number' || b.capUsd <= 0) return { status: 400, body: { error: 'bad request' } }
+        if (!SLUG.test(b.slug ?? '') || !ID.test(b.id ?? '')) return { status: 400, body: { error: 'bad request' } }
         if (!d.drawPicture || !data) return { status: 503, body: { error: "Pictures can't be drawn on this build computer." } }
         const ms = (await roadmapOf(b.slug)).milestones.find((x) => x.id === b.id)
         if (!ms) return { status: 404, body: { error: 'That milestone is gone.' } }
@@ -1172,7 +1171,7 @@ export function createApp(d: AppDeps): Handlers & { jobs: Map<string, RunningJob
         return { status: 200, body: { tasks: await readQuickChecklist(projectDir(m[1]), m[2]) } }
       }
       if (method === 'POST' && p === '/milestones/quick-build') {
-        if (!SLUG.test(b.slug ?? '') || !ID.test(b.id ?? '') || typeof b.capUsd !== 'number' || b.capUsd <= 0) return { status: 400, body: { error: 'bad request' } }
+        if (!SLUG.test(b.slug ?? '') || !ID.test(b.id ?? '')) return { status: 400, body: { error: 'bad request' } }
         const ms = (await roadmapOf(b.slug)).milestones.find((x) => x.id === b.id)
         if (!ms) return { status: 404, body: { error: 'That milestone is gone.' } }
         const tasks = await readQuickChecklist(projectDir(b.slug), ms.id)
@@ -1204,7 +1203,7 @@ export function createApp(d: AppDeps): Handlers & { jobs: Map<string, RunningJob
 
       // ---- Play a milestone (rule 23) ----
       if (method === 'POST' && p === '/milestones/play') {
-        if (!SLUG.test(b.slug ?? '') || !ID.test(b.id ?? '') || typeof b.capUsd !== 'number' || b.capUsd <= 0) return { status: 400, body: { error: 'bad request' } }
+        if (!SLUG.test(b.slug ?? '') || !ID.test(b.id ?? '')) return { status: 400, body: { error: 'bad request' } }
         const ms = (await roadmapOf(b.slug)).milestones.find((x) => x.id === b.id)
         if (!ms) return { status: 404, body: { error: 'That milestone is gone.' } }
         const threadId = ms.thread_id ?? `m-${ms.id.slice(0, 8)}-${randomUUID().slice(0, 8)}`
@@ -1288,7 +1287,6 @@ export function createApp(d: AppDeps): Handlers & { jobs: Map<string, RunningJob
             return { status: 200, body: { ok: true, sha } }
           } catch (e) { return { status: 409, body: { error: (e as Error).message } } }
         }
-        if (typeof b.capUsd !== 'number' || b.capUsd <= 0) return { status: 400, body: { error: 'Set a monthly spending cap first.' } }
         const threadId = ms.thread_id ?? b.slug
         if (p === '/specs/write') {
           const id = startJob(b.slug, 'spec', b, async (c) => {
@@ -1418,7 +1416,7 @@ export function createApp(d: AppDeps): Handlers & { jobs: Map<string, RunningJob
         return { status: 200, body: { ok: true, name: parsed.meta.name, works } }
       }
       if (method === 'POST' && p === '/skills/draft') {
-        if (!SLUG.test(b.slug ?? '') || typeof b.capUsd !== 'number' || b.capUsd <= 0) return { status: 400, body: { error: 'bad request' } }
+        if (!SLUG.test(b.slug ?? '')) return { status: 400, body: { error: 'bad request' } }
         const id = startJob(b.slug, 'skill_draft', b, async (c) => {
           const { model, cheap } = models(b, 'build', (w) => c.emit({ type: 'progress', event: { type: 'text', text: `The main AI connection had a problem, so tekcor switched to your backup. (${w})` } }))
           const transcript = cleanHistory(b.history).map((x) => `${x.role}: ${(x as any).text}`).join('\n').slice(-40_000)
@@ -1433,7 +1431,7 @@ export function createApp(d: AppDeps): Handlers & { jobs: Map<string, RunningJob
 
       // Canvas: a short summary by the cheap helper when something is added (the phone sends what it added).
       if (method === 'POST' && p === '/canvas/summarize') {
-        if (!SLUG.test(b.slug ?? '') || !ID.test(b.id ?? '') || typeof b.capUsd !== 'number' || b.capUsd <= 0 || !data) return { status: 400, body: { error: 'bad request' } }
+        if (!SLUG.test(b.slug ?? '') || !ID.test(b.id ?? '') || !data) return { status: 400, body: { error: 'bad request' } }
         let item = (await canvasOf(b.slug)).items.find((i) => i.id === b.id)
         // Just added on the phone: fetch the newest tekcor-data once.
         if (!item) { await data.refresh(); item = (await canvasOf(b.slug)).items.find((i) => i.id === b.id) }

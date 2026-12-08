@@ -19,7 +19,6 @@ final class PublicAPITests: XCTestCase {
         _ = E2BAPI(apiKey: "k")
         _ = GitHubDeviceFlow(clientId: "c")
         _ = TekcorDataRepo(api: GitHubAPI(token: "t"), owner: "me")
-        _ = Spending.capState(spent: 1, cap: 2)
         _ = Accent.textColor(on: .black)
         XCTAssertTrue(true)
     }

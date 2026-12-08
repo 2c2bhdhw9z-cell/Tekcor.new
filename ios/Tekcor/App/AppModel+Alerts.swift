@@ -47,16 +47,6 @@ extension AppModel {
                              category: ok ? nil : "needs_you_in_app")
     }
 
-    /// The 80% fuel alert, once a month.
-    func spendAlertIfCrossed(before: Double) {
-        guard !demo, SpendAlert.crossed(before: before, after: spentThisMonth, cap: settings.monthlyCapUsd), let cap = settings.monthlyCapUsd else { return }
-        let month = String(ISO8601DateFormatter().string(from: Date()).prefix(7))
-        let key = "spendAlert-\(month)"
-        guard !UserDefaults.standard.bool(forKey: key) else { return }
-        UserDefaults.standard.set(true, forKey: key)
-        Notifier.shared.post(.spend(spent: spentThisMonth, cap: cap, month: month))
-    }
-
     /// Background check-in (iOS decides when): reads each running job and posts done / didn't work / needs you.
     func checkIn() async {
         guard !demo, !buildComputer.runningJob.isEmpty else { return }
@@ -86,10 +76,9 @@ extension AppModel {
         if let job = liveStopped.removeValue(forKey: slug) { _ = try? await buildComputer.call("POST", "/jobs/\(job)/stop") }
     }
 
-    /// Raise cap and carry on: saves the new cap, then resumes (a guided run from its saved step, a chat with a short note).
-    func raiseCapAndCarryOn(_ slug: String?, to cap: Double) async {
-        await updateSettings("tekcor: monthly cap") { $0.monthlyCapUsd = cap }
-        guard let slug, let run = capPaused.removeValue(forKey: slug) else { return }
+    /// Carry on after a run hit its own limit: a guided run resumes from its saved step, a chat with a short note.
+    func carryOnAfterLimit(_ slug: String) async {
+        guard let run = limitPaused.removeValue(forKey: slug) else { return }
         if CapPause.resumesJob(path: run.path) {
             await startJob(slug, run.path, run.extra, say: CapPause.carryOn)
         } else {

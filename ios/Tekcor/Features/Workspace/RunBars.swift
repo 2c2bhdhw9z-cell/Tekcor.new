@@ -31,47 +31,6 @@ struct LiveStoppedBar: View {
     }
 }
 
-/// Raise cap and carry on: a new monthly cap, then the paused run resumes from its saved step.
-struct RaiseCapSheet: View {
-    let slug: String?
-    @Environment(AppModel.self) private var model
-    @Environment(\.dismiss) private var dismiss
-    @State private var text = ""
-
-    var body: some View {
-        NavigationStack {
-            Form {
-                Section {
-                    HStack {
-                        Text("Monthly cap")
-                        Spacer()
-                        Text("$").foregroundStyle(.secondary)
-                        TextField("75", text: $text).keyboardType(.decimalPad).multilineTextAlignment(.trailing).frame(width: 90)
-                            .accessibilityIdentifier("newCap")
-                    }
-                } footer: {
-                    Text(String(format: "$%.2f spent this month. tekcor carries on from the saved step.", model.spentThisMonth))
-                }
-            }
-            .navigationTitle("Raise cap")
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
-                ToolbarItem(placement: .confirmationAction) {
-                    Button(slug == nil ? "Save" : "Carry on") {
-                        guard let v = Double(text.replacingOccurrences(of: ",", with: ".")), v > (model.settings.monthlyCapUsd ?? 0) else { return }
-                        dismiss()
-                        Task { await model.raiseCapAndCarryOn(slug, to: v) }
-                    }
-                    .disabled((Double(text.replacingOccurrences(of: ",", with: ".")) ?? 0) <= (model.settings.monthlyCapUsd ?? 0))
-                }
-            }
-            .onAppear { text = String(format: "%.0f", CapPause.suggestedCap(current: model.settings.monthlyCapUsd ?? 20)) }
-        }
-        .tkOpaqueSheet()
-    }
-}
-
 /// Auto-Run or Ask First (rule: Ask First asks before changing Rules or plans, deleting files, or adding add-ons;
 /// deleting data and paying always ask).
 struct RunModePicker: View {

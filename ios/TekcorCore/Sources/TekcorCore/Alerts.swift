@@ -2,7 +2,7 @@ import Foundation
 
 /// What tekcor tells you when you're not looking (rule 29): the words and buttons of each local notification.
 public struct AlertPlan: Equatable, Sendable {
-    public enum Kind: String, Sendable { case done, failed, needsYou = "needs_you", spend, followUp = "follow_up" }
+    public enum Kind: String, Sendable { case done, failed, needsYou = "needs_you", followUp = "follow_up" }
     public var kind: Kind
     public var title: String
     public var body: String
@@ -35,23 +35,10 @@ public struct AlertPlan: Equatable, Sendable {
         return AlertPlan(kind: .followUp, title: project, body: body, thread: slug, id: "answer-\(requestId)")
     }
 
-    public static func spend(spent: Double, cap: Double, month: String) -> AlertPlan {
-        AlertPlan(kind: .spend, title: "80% of this month's fuel used",
-                  body: String(format: "$%.2f of $%.0f spent. tekcor stops all AI at 100%%.", spent, cap), thread: "fuel", id: "spend-\(month)")
-    }
-
     static func short(_ s: String, or fallback: String) -> String {
         let t = s.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !t.isEmpty else { return fallback }
         return t.count > 160 ? String(t.prefix(157)) + "…" : t
-    }
-}
-
-/// The 80% fuel alert fires once a month, when spending crosses 80% of the cap.
-public enum SpendAlert {
-    public static func crossed(before: Double, after: Double, cap: Double?) -> Bool {
-        guard let cap, cap > 0 else { return false }
-        return before < cap * 0.8 && after >= cap * 0.8
     }
 }
 
@@ -84,9 +71,8 @@ public enum CheckIn: Equatable, Sendable {
     }
 }
 
-/// "Paused: monthly cap reached" → Raise cap and carry on. How much to suggest and what to resume.
+/// "Paused: this run's spending limit reached" → Carry on. What to resume.
 public enum CapPause {
-    public static func suggestedCap(current: Double) -> Double { (current * 1.5 / 5).rounded(.up) * 5 }
     /// A guided run (next step / Build All) resumes from its saved step; a chat carries on with a short note.
     public static func resumesJob(path: String) -> Bool { path.hasPrefix("/specs/") }
     public static let carryOn = "Carry on from where you stopped."

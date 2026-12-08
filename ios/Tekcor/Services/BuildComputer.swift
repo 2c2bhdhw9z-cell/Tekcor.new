@@ -77,7 +77,6 @@ final class BuildComputer {
         }
         if !Keychain.has(.oneproviderKey) { return "Add your OneProvider key in Settings." }
         if !Keychain.has(.e2bKeysProjectKey) { return "Add your E2B keys-project key in Settings." }
-        if app.settings.monthlyCapUsd == nil { return "Set your monthly cap first." }
         return nil
     }
 

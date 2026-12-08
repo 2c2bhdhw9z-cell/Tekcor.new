@@ -25,13 +25,6 @@ public struct TokenUsage: Codable, Equatable, Sendable {
     }
 }
 
-public enum CapState: Equatable, Sendable {
-    case notSet
-    case ok(fraction: Double)
-    case warning(fraction: Double)  // 80% or more
-    case stopped                     // 100% or more
-}
-
 public enum Spending {
     public static func cost(_ u: TokenUsage, _ p: ModelPrice) -> Double {
         let m = 1_000_000.0
@@ -46,20 +39,6 @@ public enum Spending {
         let m = 1_000_000.0
         let rate = max(p.cacheWrite ?? p.input, p.input)
         return Double(promptTokens) * rate / m + Double(maxTokens) * p.output / m
-    }
-
-    public static func capState(spent: Double, cap: Double?) -> CapState {
-        guard let cap, cap > 0 else { return .notSet }
-        let f = spent / cap
-        if f >= 1 { return .stopped }
-        if f >= 0.8 { return .warning(fraction: f) }
-        return .ok(fraction: f)
-    }
-
-    /// True if one more reservation still fits under the cap.
-    public static func fits(spent: Double, reserved: Double, next: Double, cap: Double?) -> Bool {
-        guard let cap else { return false }
-        return spent + reserved + next <= cap
     }
 
     /// The month a moment belongs to, in the owner's pinned time zone: "2026-11".

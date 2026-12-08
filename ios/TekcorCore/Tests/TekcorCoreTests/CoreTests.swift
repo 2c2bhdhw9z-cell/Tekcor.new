@@ -61,16 +61,6 @@ final class SpendingTests: XCTestCase {
         XCTAssertTrue(ModelPrice(input: 1, output: 2).isApproximate)
     }
 
-    func testCap() {
-        XCTAssertEqual(Spending.capState(spent: 1, cap: nil), .notSet)
-        XCTAssertEqual(Spending.capState(spent: 10, cap: 50), .ok(fraction: 0.2))
-        XCTAssertEqual(Spending.capState(spent: 40, cap: 50), .warning(fraction: 0.8))
-        XCTAssertEqual(Spending.capState(spent: 50, cap: 50), .stopped)
-        XCTAssertFalse(Spending.fits(spent: 1, reserved: 0, next: 1, cap: nil))
-        XCTAssertTrue(Spending.fits(spent: 40, reserved: 5, next: 5, cap: 50))
-        XCTAssertFalse(Spending.fits(spent: 40, reserved: 5, next: 5.01, cap: 50))
-    }
-
     func testMonthKey() {
         // 2026-12-01 03:00 UTC is still November in New York.
         let d = ISO8601DateFormatter().date(from: "2026-12-01T03:00:00Z")!

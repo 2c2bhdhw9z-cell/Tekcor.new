@@ -101,7 +101,7 @@ struct PlanTab: View {
             }
             Button("Cancel", role: .cancel) {}
         } message: {
-            Text("tekcor works through every step on its own and pauses when this job has spent this much. Your monthly cap still applies.")
+            Text("tekcor works through every step on its own and pauses when this job has spent this much.")
         }
     }
 

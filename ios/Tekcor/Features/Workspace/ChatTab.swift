@@ -13,7 +13,6 @@ struct ChatTab: View {
     @State private var goBackTo: ChatMessage?
     /// Edit: the message being rewritten (sent in its place).
     @State private var editing: ChatMessage?
-    @State private var raisingCap = false
     @State private var warnDismissed: Set<String> = []
     @State private var scroll = ScrollPosition(edge: .bottom)
     @State private var nearBottom = true
@@ -134,14 +133,14 @@ struct ChatTab: View {
                 LiveStoppedBar(slug: project.slug)
                     .padding(.horizontal, 12).padding(.bottom, 6)
             }
-            if model.capPaused[project.slug] != nil {
+            if model.limitPaused[project.slug] != nil {
                 HStack(spacing: 8) {
                     Image(systemName: "fuelpump.fill").foregroundStyle(.orange)
-                    Text("Paused: monthly cap reached").font(.caption.weight(.semibold))
+                    Text("Paused: this run's spending limit reached").font(.caption.weight(.semibold))
                     Spacer(minLength: 4)
-                    Button("Raise cap and carry on") { raisingCap = true }
+                    Button("Carry on") { Task { await model.carryOnAfterLimit(project.slug) } }
                         .font(.caption.weight(.semibold)).foregroundStyle(appearance.accentText).frame(minHeight: 32)
-                        .accessibilityIdentifier("raiseCap")
+                        .accessibilityIdentifier("carryOn")
                 }
                 .padding(.horizontal, 14).padding(.vertical, 2)
                 .background(Color.primary.opacity(0.05), in: Capsule())
@@ -192,7 +191,6 @@ struct ChatTab: View {
             }
             .padding(.horizontal, 12).padding(.bottom, 8)
         }
-        .sheet(isPresented: $raisingCap) { RaiseCapSheet(slug: project.slug).presentationDetents([.medium]) }
         .confirmationDialog("tekcor is still working", isPresented: $choosingSend, titleVisibility: .visible) {
             Button("Steer: tell it now") { send { text, _, _ in await model.steer(project.slug, text: text) } }
             Button("Queue: send when it's done") { send { text, photos, files in model.queueChat(project.slug, text: text, images: photos, files: files) } }

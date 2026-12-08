@@ -29,7 +29,7 @@ public enum RunMode: String, Codable, CaseIterable, Sendable {
 
 public struct Settings: Codable, Equatable, Sendable {
     public var schemaVersion: Int = 1
-    /// No default (rule 7). No AI call runs while this is nil.
+    /// Unused since the monthly cap was removed (the OneProvider balance is the limit); kept so older settings still read.
     public var monthlyCapUsd: Double?
     public var timeZone: String = TimeZone.current.identifier
     public var theme: ThemeChoice = .system

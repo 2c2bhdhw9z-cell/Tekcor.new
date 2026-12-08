@@ -35,8 +35,9 @@ describe('spending (rule 7, 55)', () => {
     expect(capState(40, 50).kind).toBe('warning')
     expect(capState(50, 50).kind).toBe('stopped')
   })
-  it('no cap means no AI', () => {
-    expect(new Budget(0, null).reserve(0.01)).toBe(false)
+  it('no cap means no limit except a run\'s own', () => {
+    expect(new Budget(0, null).reserve(0.01)).toBe(true)
+    expect(new Budget(0, null, 1).reserve(2)).toBe(false)
   })
   it('stops before going over', () => {
     const b = new Budget(49, 50)

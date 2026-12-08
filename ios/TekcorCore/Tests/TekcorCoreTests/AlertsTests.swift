@@ -14,13 +14,6 @@ final class AlertsTests: XCTestCase {
         XCTAssertEqual(AlertPlan.done(project: "P", slug: "p", job: "j", text: String(repeating: "x", count: 300)).body.count, 158)
     }
 
-    func testSpendAlertOnlyWhenCrossing80() {
-        XCTAssertTrue(SpendAlert.crossed(before: 39, after: 40.5, cap: 50))
-        XCTAssertFalse(SpendAlert.crossed(before: 41, after: 42, cap: 50))
-        XCTAssertFalse(SpendAlert.crossed(before: 1, after: 2, cap: 50))
-        XCTAssertFalse(SpendAlert.crossed(before: 1, after: 60, cap: nil))
-    }
-
     func testCertificateWarnings() {
         XCTAssertNil(CertificateWarning.message(daysLeft: 31))
         XCTAssertNil(CertificateWarning.message(daysLeft: nil))
@@ -39,8 +32,6 @@ final class AlertsTests: XCTestCase {
     }
 
     func testCapPause() {
-        XCTAssertEqual(CapPause.suggestedCap(current: 50), 75)
-        XCTAssertEqual(CapPause.suggestedCap(current: 12), 20)
         XCTAssertTrue(CapPause.resumesJob(path: "/specs/build-all"))
         XCTAssertFalse(CapPause.resumesJob(path: "/quick-build"))
     }

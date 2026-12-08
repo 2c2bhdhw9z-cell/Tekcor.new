@@ -9,7 +9,6 @@ struct SettingsSheet: View {
     @Environment(\.dismiss) private var dismiss
     @State private var showLook = LaunchOptions.screen == "settings-accent"
     @State private var showKeys = false
-    @State private var capText = ""
     @State private var confirmSignOut = false
     @State private var showPerms = false
     @State private var showConnections = LaunchOptions.screen == "settings-connections"
@@ -50,22 +49,9 @@ struct SettingsSheet: View {
                 TKCaps("Fuel")
                 card {
                     HStack {
-                        SettingsRow("Monthly cap", "fuelpump.fill", .green)
-                        Spacer()
-                        Text("$").foregroundStyle(t.secondary)
-                        TextField("50", text: $capText)
-                            .keyboardType(.decimalPad).multilineTextAlignment(.trailing).frame(width: 80)
-                            .onSubmit(saveCap)
-                    }
-                    divider
-                    HStack {
                         SettingsRow("Spent this month", "dollarsign.circle.fill", .orange)
                         Spacer()
                         Text(String(format: "$%.2f", model.spentThisMonth)).foregroundStyle(t.secondary).monospacedDigit()
-                    }
-                    if let cap = Double(capText), cap != model.settings.monthlyCapUsd, cap > 0 {
-                        divider
-                        Button("Save new cap", action: saveCap).buttonStyle(AccentPillStyle(height: 40))
                     }
                 }
                 foot("tekcor warns at 80% and stops all AI at 100%. Month runs in \(model.settings.timeZone).")
@@ -224,7 +210,6 @@ struct SettingsSheet: View {
         .presentationDetents([.large])
         .presentationCornerRadius(40)
         .presentationBackground(t.sheet)
-        .onAppear { capText = model.settings.monthlyCapUsd.map { String(format: "%.0f", $0) } ?? "" }
         .sheet(isPresented: $showLook) { LookSheet() }
         .sheet(isPresented: $showWipe) { DeleteAllSheet() }
         .sheet(isPresented: $showKeys) {
@@ -320,11 +305,6 @@ struct SettingsSheet: View {
         var ids = model.buildComputer.models.map(\.id)
         if let current, !ids.contains(current) { ids.insert(current, at: 0) }
         return ids
-    }
-
-    private func saveCap() {
-        guard let v = Double(capText.replacingOccurrences(of: ",", with: ".")), v > 0 else { return }
-        Task { await model.updateSettings("tekcor: monthly cap") { $0.monthlyCapUsd = v } }
     }
 }
 

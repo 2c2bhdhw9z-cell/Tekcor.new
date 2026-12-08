@@ -58,7 +58,6 @@ struct RootView: View {
                 case .loading: ProgressView().controlSize(.large)
                 case .signIn: SignInView()
                 case .keys: KeysOnboardingView()
-                case .cap: CapOnboardingView()
                 case .limits: SourceLimitsView()
                 case .ready: MainTabs()
                 }
@@ -75,9 +74,6 @@ struct RootView: View {
             if let d = model.problem?.detail, !d.isEmpty, !(model.problem?.message ?? "").contains(d) {
                 Text(SecretScrubber.scrub(String(d.prefix(300))))
             }
-        }
-        .sheet(isPresented: Binding(get: { model.showRaiseCap && model.phase == .ready }, set: { model.showRaiseCap = $0 })) {
-            RaiseCapSheet(slug: nil).presentationDetents([.medium])
         }
         .sheet(item: Binding(get: { model.phoneRequest }, set: { if $0 == nil, let r = model.phoneRequest { model.answerPhone(r, ok: false, result: nil, error: "The owner closed the request on the phone.", files: nil) } })) { r in
             PhoneRequestSheet(request: r) { ok, result, error, files in model.answerPhone(r, ok: ok, result: result, error: error, files: files) }
