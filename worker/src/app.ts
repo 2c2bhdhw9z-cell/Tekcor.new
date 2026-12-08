@@ -370,7 +370,7 @@ export function createApp(d: AppDeps): Handlers & { jobs: Map<string, RunningJob
         await neutralise(tmp)
         await fs.cp(tmp, target, { recursive: true })
         const count = (await fs.readdir(target, { recursive: true })).length
-        return `Copied ${o}/${r} into ${folder}/ (${count} files and folders). Its GitHub workflows are switched off inside this project.`
+        return `Copied ${o}/${r} into ${folder}/ (${count} files and folders). Its GitHub workflows are switched off inside this project. Read its files with paths that start with ${folder}/ (for example ${folder}/README.md); list_files with dir "${folder}" lists them.`
       } catch (e) {
         const near = all ? matchRepos(r, all).filter((h) => h.toLowerCase() !== `${o}/${r}`.toLowerCase()).slice(0, 8) : []
         if ((e as any)?.httpStatus === 404 || /didn't let tekcor open/.test(String((e as any)?.friendly ?? ''))) {

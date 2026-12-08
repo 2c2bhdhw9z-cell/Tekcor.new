@@ -150,3 +150,27 @@ describe('switching model mid-chat', () => {
     t.close()
   })
 })
+
+describe('reading a cloned repository', () => {
+  it('finds files in a copied-in folder however the model wrote the path, and never shows the build computer\'s own folders', async () => {
+    const { FileTools } = await import('../src/ai/tools.js')
+    const nodefs = await import('node:fs'); const nodepath = await import('node:path'); const os = await import('node:os')
+    const root = nodefs.mkdtempSync(nodepath.join(os.tmpdir(), 'ft-'))
+    nodefs.mkdirSync(nodepath.join(root, 'Continuum-/src/core'), { recursive: true })
+    nodefs.writeFileSync(nodepath.join(root, 'Continuum-/README.md'), '# Continuum')
+    nodefs.writeFileSync(nodepath.join(root, 'Continuum-/src/core/cpu.rs'), 'fn cpu() {}')
+    const ft = new FileTools(root)
+    expect(await ft.read('Continuum-/README.md')).toContain('# Continuum')
+    expect(await ft.read('src/core/cpu.rs')).toContain('fn cpu')            // folder left off
+    expect(await ft.read('Continuum/src/core/cpu.rs')).toContain('fn cpu')   // dash left off
+    expect(await ft.read('continuum-/readme.md')).toContain('# Continuum')   // any case
+    expect(await ft.read(`${root}/Continuum-/README.md`)).toContain('# Continuum') // the project's own absolute folder
+    expect(await ft.list('Continuum-/')).toBe('Continuum-/README.md\nContinuum-/src/core/cpu.rs')
+    const err: any = await ft.read('Continuum-/src/missing.rs').catch((e) => e)
+    expect(err.message).toMatch(/There is no file Continuum-\/src\/missing.rs in the project/)
+    expect(err.message).not.toContain(root)
+    const dirErr: any = await ft.list('Nope').catch((e) => e)
+    expect(dirErr.message).toMatch(/Folders here: Continuum-/)
+    expect(dirErr.message).not.toContain(root)
+  })
+})

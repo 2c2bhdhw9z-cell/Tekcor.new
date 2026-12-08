@@ -16,9 +16,9 @@ export interface ToolSpec {
 }
 
 export const FILE_TOOLS: ToolSpec[] = [
-  { name: 'list_files', description: 'List files in the project (relative paths).', write: false,
+  { name: 'list_files', description: 'List files in the project (relative paths from the project folder). Repositories copied in with clone_repo are folders of the project, so list or read them as e.g. Continuum-/src/main.rs (list_files with dir "Continuum-" shows just that repository).', write: false,
     input: { type: 'object', properties: { dir: { type: 'string' } }, additionalProperties: false } },
-  { name: 'read_file', description: 'Read one text file from the project.', write: false,
+  { name: 'read_file', description: 'Read one text file from the project. The path is relative to the project folder and never absolute; a file inside a repository copied in with clone_repo starts with that folder name (Continuum-/README.md).', write: false,
     input: { type: 'object', properties: { path: { type: 'string' } }, required: ['path'], additionalProperties: false } },
   { name: 'write_file', description: 'Create or replace one file in the project.', write: true,
     input: { type: 'object', properties: { path: { type: 'string' }, content: { type: 'string' } }, required: ['path', 'content'], additionalProperties: false } },
@@ -75,25 +75,79 @@ export function validateCall(tools: ToolSpec[], name: string, input: unknown): R
 export class FileTools {
   constructor(readonly root: string) {}
 
-  async list(dir = '.'): Promise<string> {
-    const base = dir === '.' ? this.root : safeProjectPath(this.root, dir, { forWrite: false })
+  /** A path the model copied from an earlier error or listing may carry the project's own folder in front; make it relative. */
+  private rel(p: string): string {
+    const s = String(p ?? '').trim()
+    const root = this.root.replace(/\/+$/, '') + '/'
+    return s.startsWith(root) ? s.slice(root.length) : s
+  }
+
+  /** Every file path in the project (relative), skipping build output and .git; stops at `limit`. */
+  private async allFiles(base: string, limit = 5000): Promise<string[]> {
     const out: string[] = []
     const walk = async (d: string) => {
-      for (const e of await fs.readdir(d, { withFileTypes: true })) {
+      let entries: import('node:fs').Dirent[]
+      try { entries = await fs.readdir(d, { withFileTypes: true }) } catch { return }
+      for (const e of entries) {
+        if (out.length > limit) return
         if (['.git', 'node_modules', 'dist', 'build'].includes(e.name)) continue
         const full = path.join(d, e.name)
         if (e.isDirectory()) await walk(full)
         else if (e.isFile()) out.push(path.relative(this.root, full))
-        if (out.length > 2000) return
       }
     }
     await walk(base)
-    return out.sort().join('\n')
+    return out.sort()
   }
 
-  async read(rel: string): Promise<string> {
-    const full = safeProjectPath(this.root, rel, { forWrite: false })
+  async list(dirIn = '.'): Promise<string> {
+    const dir = this.rel(dirIn) || '.'
+    const clean = dir.trim().replace(/^\.\//, '').replace(/\/+$/, '')
+    const base = clean === '.' || clean === '' ? this.root : safeProjectPath(this.root, clean, { forWrite: false })
+    try { if (!(await fs.stat(base)).isDirectory()) throw new PathError(`${clean} is a file, not a folder. Use read_file for it.`) }
+    catch (e) {
+      if (e instanceof PathError) throw e
+      const folders = (await fs.readdir(this.root, { withFileTypes: true })).filter((d) => d.isDirectory() && d.name !== '.git' && d.name !== 'node_modules').map((d) => d.name)
+      throw new PathError(`There is no folder called ${clean} in the project.${folders.length ? ` Folders here: ${folders.slice(0, 30).join(', ')}.` : ''}`)
+    }
+    const all = await this.allFiles(base, 2000)
+    const cut = all.length > 2000
+    return all.slice(0, 2000).join('\n') + (cut ? '\n[list cut off at 2000 files; call list_files with a folder (dir) to see more]' : '')
+  }
+
+  /** The project file a model meant: as given, then with its leading folders dropped, then in a copied-in repository folder, then any case. */
+  private async locate(rel: string): Promise<string | { missing: string[] }> {
+    const clean = path.posix.normalize(rel.trim().replace(/\\/g, '/')).replace(/^\.\//, '')
+    const exists = async (r: string) => { try { return (await fs.stat(path.join(this.root, r))).isFile() } catch { return false } }
+    if (await exists(clean)) return clean
+    const all = await this.allFiles(this.root)
+    const lower = clean.toLowerCase()
+    const byCase = all.filter((f) => f.toLowerCase() === lower)
+    if (byCase.length === 1) return byCase[0]
+    // "src/main.rs" when the file is in the copied-in folder (Continuum-/src/main.rs), or "Continuum/src/main.rs" for "Continuum-".
+    const tail = (f: string, n: number) => f.split('/').slice(-n).join('/').toLowerCase()
+    const parts = clean.split('/')
+    for (let drop = 0; drop < parts.length; drop++) {
+      const rest = parts.slice(drop).join('/').toLowerCase()
+      if (!rest) continue
+      const hits = all.filter((f) => f.toLowerCase().endsWith('/' + rest) || f.toLowerCase() === rest)
+      if (hits.length === 1) return hits[0]
+    }
+    const name = parts[parts.length - 1].toLowerCase()
+    const near = all.filter((f) => tail(f, 1) === name).slice(0, 8)
+    return { missing: near }
+  }
+
+  async read(relIn: string): Promise<string> {
+    const rel = this.rel(relIn)
     if (isSecretFile(rel)) throw new PathError('secret files are never sent to the AI')
+    safeProjectPath(this.root, rel, { forWrite: false })
+    const found = await this.locate(rel)
+    if (typeof found !== 'string') {
+      throw new PathError(`There is no file ${rel} in the project.${found.missing.length ? ` Files with that name: ${found.missing.join(', ')}.` : ''} Paths are relative to the project folder (a repository copied in with clone_repo is a folder, e.g. Continuum-/README.md); use list_files to see what is there.`)
+    }
+    if (isSecretFile(found)) throw new PathError('secret files are never sent to the AI')
+    const full = safeProjectPath(this.root, found, { forWrite: false })
     const buf = await fs.readFile(full)
     if (buf.length > 400_000) return scrub(buf.subarray(0, 400_000).toString('utf8')) + '\n[file cut off]'
     return scrub(buf.toString('utf8'))
