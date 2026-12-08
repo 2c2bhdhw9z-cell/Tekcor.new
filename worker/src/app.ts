@@ -5,7 +5,7 @@ import { git, githubRemote, cloneWithRetry } from './git.js'
 import { DataRepo } from './store/dataRepo.js'
 import { quickBuild, history, restoreTo, QUICK_SYSTEM, type QuickBuildInput } from './runner.js'
 import { writeQuickChecklist, runQuickChecklist, readQuickChecklist } from './features/quickChecklist.js'
-import { runTurn, asData, BASE_RULES, type HarnessEvent, type HMessage, type ModelClient } from './ai/harness.js'
+import { runTurn, asData, BASE_RULES, type HarnessEvent, type EventSink, type HMessage, type ModelClient } from './ai/harness.js'
 import { Budget, monthKey, type Price, type Usage } from './ai/spending.js'
 import { aiSdkClient, ONEPROVIDER_ANTHROPIC, type Connection, type Effort, effortFor, classifyProviderError, describeServiceFailure, withIdentity, PLAIN_PROBLEM } from './ai/providers.js'
 import { FileTools, toolsFor, type ToolSpec } from './ai/tools.js'
@@ -171,6 +171,7 @@ export function createApp(d: AppDeps): Handlers & { jobs: Map<string, RunningJob
   const queued = new Map<string, number>()
   const approvals = new Map<string, ApprovalRequest & { resolve: (ok: boolean) => void }>()
   const phoneCalls = new Map<string, (a: PhoneAnswer) => void>()
+  const stoppers = new Map<string, AbortController>()
   /** Hands a tool call to the phone and waits for its answer (rule 73). */
   const askPhone = (tool: string, input: Record<string, any>, emit: (e: object) => void, waitMs = PHONE_TIMEOUT_MS) => new Promise<PhoneAnswer>((resolve) => {
     const requestId = randomUUID()
@@ -494,13 +495,23 @@ export function createApp(d: AppDeps): Handlers & { jobs: Map<string, RunningJob
     const approve: QuickBuildInput['approve'] = (call) => new Promise<boolean>((resolve) => {
       const requestId = randomUUID()
       const deletesData = /delete|remove|drop/i.test(call.name) || (call.name === 'write_migration' && isDestructive(String(call.input.sql)))
+      // An unanswered question ends as "not now" when it expires or the owner taps Stop, so the project's queue never sticks.
+      const end = () => { approvals.delete(requestId); req.resolve(false) }
+      const timer = setTimeout(end, 30 * 60_000)
+      stopper.signal.addEventListener('abort', end, { once: true })
       const req = { requestId, expiresAt: now() + 30 * 60_000, actionHash: actionHash(call), deletesData,
-        resolve: (ok: boolean) => { if (job.waiting?.requestId === requestId) job.waiting = undefined; resolve(ok) } }
+        resolve: (ok: boolean) => {
+          clearTimeout(timer); stopper.signal.removeEventListener('abort', end)
+          if (job.waiting?.requestId === requestId) job.waiting = undefined
+          resolve(ok)
+        } }
       job.waiting = { requestId, actionHash: req.actionHash, expiresAt: req.expiresAt, action: String(call.name).replace(/_/g, ' '), deletesData }
       approvals.set(requestId, req)
       emit({ type: 'needs_answer', requestId, actionHash: req.actionHash, expiresAt: req.expiresAt, action: call })
     })
-    const onEvent = (e: HarnessEvent) => { if (job.stop) throw new Error('stopped by owner'); emit({ type: 'progress', event: e }) }
+    const stopper = new AbortController()
+    stoppers.set(id, stopper)
+    const onEvent: EventSink = Object.assign((e: HarnessEvent) => { if (job.stop) throw new Error('stopped by owner'); emit({ type: 'progress', event: e }) }, { signal: stopper.signal })
     const onLedger: QuickBuildInput['onLedger'] = async (e) => {
       // The API's own count of what the model read plus what it wrote: what the next turn carries (the context meter).
       const u = (e as { usage?: Usage }).usage ?? { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 }
@@ -526,6 +537,7 @@ export function createApp(d: AppDeps): Handlers & { jobs: Map<string, RunningJob
         if (data) await data.apply({ kind: 'error_log', entry: { at: isoNow(now()), job: id, kind, message, slug } }).catch(() => undefined)
         emit({ type: 'failed', message })
       } finally {
+        stoppers.delete(id)
         queued.set(slug, (queued.get(slug) ?? 1) - 1)
       }
     })
@@ -1481,7 +1493,7 @@ export function createApp(d: AppDeps): Handlers & { jobs: Map<string, RunningJob
       m = p.match(/^\/jobs\/([0-9a-f-]+)\/stop$/)
       if (method === 'POST' && m) {
         const j = jobs.get(m[1])
-        if (j) j.stop = true
+        if (j) { j.stop = true; stoppers.get(m[1])?.abort() }
         return { status: 200, body: { ok: !!j } }
       }
       // Steering: a message for the running job, taken at its next step; recorded in the chat as the owner's.

@@ -36,7 +36,7 @@ export abstract class AgentPreviewHost implements PreviewHost {
     if (!e) throw new Error('no preview computer for this project yet')
     const headers: Record<string, string> = { 'content-type': 'application/json', 'x-tekcor-secret': e.agentSecret }
     if (e.traffic) headers['e2b-traffic-access-token'] = e.traffic
-    const r = await fetch(this.agentBase(e) + p, { method: body === undefined ? 'GET' : 'POST', headers, body: body === undefined ? undefined : JSON.stringify(body) })
+    const r = await fetch(this.agentBase(e) + p, { method: body === undefined ? 'GET' : 'POST', headers, body: body === undefined ? undefined : JSON.stringify(body), signal: AbortSignal.timeout(10 * 60_000) })
     const j = await r.json().catch(() => ({}))
     if (!r.ok) throw new Error((j as any).error ?? `preview computer answered ${r.status}`)
     return j
@@ -48,13 +48,13 @@ export abstract class AgentPreviewHost implements PreviewHost {
     let healthy = false
     for (let i = 0; i < tries; i++) {
       try {
-        const h = await fetch(this.agentBase(e) + '/health', { headers: e.traffic ? { 'e2b-traffic-access-token': e.traffic } : {} })
+        const h = await fetch(this.agentBase(e) + '/health', { headers: e.traffic ? { 'e2b-traffic-access-token': e.traffic } : {}, signal: AbortSignal.timeout(10_000) })
         if (h.ok) { healthy = true; break }
       } catch { /* starting, or not reachable yet */ }
       await new Promise((r) => setTimeout(r, 1000))
     }
     if (!healthy) throw new NeedsNetwork(new URL(this.agentBase(e)).host)
-    const r = await fetch(this.agentBase(e) + '/claim', { method: 'POST', headers: { 'x-tekcor-secret': e.agentSecret } })
+    const r = await fetch(this.agentBase(e) + '/claim', { method: 'POST', headers: { 'x-tekcor-secret': e.agentSecret }, signal: AbortSignal.timeout(30_000) })
     if (!r.ok) throw new Error('the preview computer is locked to someone else')
     e.claimed = true
   }
@@ -103,7 +103,7 @@ export class E2BPreviewHost extends AgentPreviewHost {
   constructor(private stateFile: string, private api = 'https://api.e2b.app') { super() }
 
   private async call(method: string, p: string, body?: unknown) {
-    const r = await fetch(this.api + p, { method, headers: { 'content-type': 'application/json', 'x-api-key': 'injected-by-e2b-egress-proxy' }, body: body ? JSON.stringify(body) : undefined })
+    const r = await fetch(this.api + p, { method, headers: { 'content-type': 'application/json', 'x-api-key': 'injected-by-e2b-egress-proxy' }, body: body ? JSON.stringify(body) : undefined, signal: AbortSignal.timeout(60_000) })
     const j: any = await r.json().catch(() => ({}))
     if (r.status === 401 || r.status === 403) throw new Error('Your E2B sandboxes key is missing on the build computer. Add it in Settings → Keys.')
     if (!r.ok) throw new Error(`E2B answered ${r.status}`)

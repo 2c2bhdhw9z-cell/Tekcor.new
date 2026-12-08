@@ -12,7 +12,10 @@ export async function git(cwd: string, args: string[], opts: { allowFileProtocol
     ? ['-c', 'core.hooksPath=/dev/null', '-c', 'core.fsmonitor=false', '-c', 'protocol.file.allow=always']
     : SAFE_FLAGS
   const noSub = ['clone', 'fetch', 'pull'].includes(args[0]) ? ['--no-recurse-submodules'] : []
-  const { stdout } = await run('git', [...finalFlags, ...args.slice(0, 1), ...noSub, ...args.slice(1)], {
+  // A stuck connection (under 1 KB/s for a minute) fails instead of holding the job forever; nothing runs past 20 minutes.
+  const stall = ['-c', 'http.lowSpeedLimit=1000', '-c', 'http.lowSpeedTime=60']
+  const { stdout } = await run('git', [...finalFlags, ...stall, ...args.slice(0, 1), ...noSub, ...args.slice(1)], {
+    timeout: 20 * 60_000,
     cwd,
     env: { ...process.env, GIT_TERMINAL_PROMPT: '0', GIT_AUTHOR_NAME: 'tekcor', GIT_AUTHOR_EMAIL: 'tekcor@users.noreply.github.com', GIT_COMMITTER_NAME: 'tekcor', GIT_COMMITTER_EMAIL: 'tekcor@users.noreply.github.com' },
     maxBuffer: 32 * 1024 * 1024,

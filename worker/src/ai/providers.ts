@@ -112,7 +112,13 @@ function retryAfterMs(e: any): number | undefined {
 
 const sleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms))
 
-export function aiSdkClient(c: Connection, modelId: string, price: Price, contextWindow?: number, effort?: Effort, fetch?: typeof globalThis.fetch, wait: (ms: number) => Promise<void> = sleep): ModelClient {
+/**
+ * How long a streamed answer may stay silent before tekcor gives up on that try (and tries again):
+ * generous, since a model may think for minutes before its first visible word.
+ */
+export const STREAM_LIMITS = { firstMs: 10 * 60_000, gapMs: 5 * 60_000 }
+
+export function aiSdkClient(c: Connection, modelId: string, price: Price, contextWindow?: number, effort?: Effort, fetch?: typeof globalThis.fetch, wait: (ms: number) => Promise<void> = sleep, limits = STREAM_LIMITS): ModelClient {
   const model = languageModel(c, modelId, undefined, fetch)
   const providerOptions = reasoningOptions(c, effort)
   return {
@@ -125,7 +131,7 @@ export function aiSdkClient(c: Connection, modelId: string, price: Price, contex
       for (let tries = 1; ; tries++) {
         try { return await attempt(input) }
         catch (e: any) {
-          if (!isTransientError(e) || tries > RETRY_WAITS_MS.length) {
+          if (input.signal?.aborted || !isTransientError(e) || tries > RETRY_WAITS_MS.length) {
             if (e && typeof e === 'object') try { e.tekcorTries = tries } catch { /* frozen */ }
             throw e
           }
@@ -134,12 +140,23 @@ export function aiSdkClient(c: Connection, modelId: string, price: Price, contex
       }
     },
   }
-  async function attempt({ system, messages, tools, maxTokens }: Parameters<ModelClient['step']>[0]): Promise<StepResult> {
+  async function attempt({ system, messages, tools, maxTokens, signal }: Parameters<ModelClient['step']>[0]): Promise<StepResult> {
     {
       // Streamed: OneProvider cuts off a non-streamed request that hasn't started answering in 6 minutes,
       // which a high thinking level can reach. Errors keep their HTTP status for classifyProviderError.
       let failure: unknown
+      // A stream that goes quiet (a stuck connection) would otherwise hold the job forever.
+      const quiet = new AbortController()
+      let silentFor = limits.firstMs
+      let timer: ReturnType<typeof setTimeout> | undefined
+      const arm = () => { clearTimeout(timer); timer = setTimeout(() => quiet.abort(), silentFor) }
+      arm()
+      if (signal?.aborted) throw new Error('stopped by owner')
+      const onStop = () => quiet.abort()
+      signal?.addEventListener('abort', onStop, { once: true })
       const s = streamText({
+        abortSignal: quiet.signal,
+        onChunk: () => { silentFor = limits.gapMs; arm() },
         model,
         system,
         messages: toModelMessages(messages),
@@ -153,7 +170,13 @@ export function aiSdkClient(c: Connection, modelId: string, price: Price, contex
       try {
         const [text, toolCalls, usage, finishReason] = await Promise.all([s.text, s.toolCalls, s.usage, s.finishReason])
         r = { text, toolCalls, usage, finishReason }
-      } catch (e) { throw failure ?? (e as any)?.lastError ?? e }
+      } catch (e) {
+        if (signal?.aborted) throw new Error('stopped by owner')
+        if (quiet.signal.aborted) throw new Error('The AI service went quiet and timed out; retry later.')
+        throw failure ?? (e as any)?.lastError ?? e
+      } finally { clearTimeout(timer); signal?.removeEventListener('abort', onStop) }
+      if (signal?.aborted) throw new Error('stopped by owner')
+      if (quiet.signal.aborted) throw new Error('The AI service went quiet and timed out; retry later.')
       if (failure) throw failure
       const u = r.usage
       return {

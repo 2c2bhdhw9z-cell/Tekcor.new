@@ -30,7 +30,7 @@ export function withBackup(main: ModelClient, backup: ModelClient | undefined, o
 
 export function switchable(e: any): boolean {
   const status = Number(e?.statusCode ?? e?.status ?? 0)
-  if (!status) return /fetch failed|ECONNRESET|ENOTFOUND|ETIMEDOUT|socket hang up|network/i.test(String(e?.message ?? ''))
+  if (!status) return /fetch failed|ECONNRESET|ENOTFOUND|ETIMEDOUT|socket hang up|network|went quiet/i.test(String(e?.message ?? ''))
   if (status >= 500 || status === 408) return true
   const p = classifyProviderError(status, e?.data ?? e?.responseBody, e?.responseHeaders)
   return p === 'balance_empty' || p === 'rate_limited' || p === 'key_expired' || p === 'key_invalid'

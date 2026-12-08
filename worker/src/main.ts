@@ -34,7 +34,7 @@ const app = createApp({
   drawPicture: oneProviderDrawer(),
   broadcast: (e) => broadcast(e),
   fetchModels: async () => {
-    const r = await fetch('https://api.oneprovider.dev/v1/models', { headers: { authorization: 'Bearer injected-by-e2b-egress-proxy' } })
+    const r = await fetch('https://api.oneprovider.dev/v1/models', { headers: { authorization: 'Bearer injected-by-e2b-egress-proxy' }, signal: AbortSignal.timeout(30_000) })
     if (r.status === 401) return { error: 'Your OneProvider key is missing on the build computer. Open tekcor so it can set it again.' }
     return r.json()
   },

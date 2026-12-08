@@ -22,8 +22,12 @@ export interface ModelClient {
   price: Price
   /** Room for one reply; higher thinking levels need more (thinking tokens count against it). */
   replyBudget?: number
-  step(input: { system: string; messages: HMessage[]; tools: ToolSpec[]; maxTokens: number }): Promise<StepResult>
+  /** `signal`: the owner tapped Stop; the call ends at once instead of finishing (and costing) the reply. */
+  step(input: { system: string; messages: HMessage[]; tools: ToolSpec[]; maxTokens: number; signal?: AbortSignal }): Promise<StepResult>
 }
+
+/** Where a run's events go; a job's sink also carries its Stop signal, so every AI call inside the job can end at once. */
+export type EventSink = ((e: HarnessEvent) => void) & { signal?: AbortSignal }
 
 export type HarnessEvent =
   | { type: 'tool'; name: string; ok: boolean; detail: string }
@@ -49,7 +53,7 @@ export interface TurnOptions {
   /** Always ask for these, even in Auto-Run (rules 19, 31, 68). */
   mustAsk?: (call: { name: string; input: Record<string, any> }) => boolean
   ask?: (call: { name: string; input: Record<string, any> }) => Promise<boolean>
-  onEvent?: (e: HarnessEvent) => void
+  onEvent?: EventSink
   onLedger?: (entry: { model: string; usage: Usage; usd: number; approximate: boolean }) => void
   /** Steering: owner messages sent while this runs, taken at the next step boundary (after the current tool calls). */
   inbox?: () => string[]
@@ -171,7 +175,7 @@ export async function runTurn(o: TurnOptions): Promise<TurnResult> {
 
     let r: StepResult
     try {
-      r = await o.model.step({ system, messages: history, tools: o.tools, maxTokens: replyBudget })
+      r = await o.model.step({ system, messages: history, tools: o.tools, maxTokens: replyBudget, signal: o.onEvent?.signal })
     } catch (e) {
       o.budget.settle(reserved, 0)
       throw e

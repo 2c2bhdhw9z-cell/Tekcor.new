@@ -45,8 +45,11 @@ export function createServer(secrets: string | SecretStore, handlers: Handlers) 
       res.end(JSON.stringify({ error: 'not allowed' }))
       return
     }
-    let raw = ''
-    for await (const chunk of req) { raw += chunk; if (raw.length > 64_000_000) { res.writeHead(413); res.end(); return } }
+    // Bytes first, text once: a letter split across two network chunks (emoji, Chinese, accents) stays whole.
+    const parts: Buffer[] = []
+    let size = 0
+    for await (const chunk of req) { parts.push(chunk); size += chunk.length; if (size > 64_000_000) { res.writeHead(413); res.end(); return } }
+    const raw = Buffer.concat(parts).toString('utf8')
     let body: any = undefined
     try { body = raw ? JSON.parse(raw) : undefined } catch { res.writeHead(400); res.end(JSON.stringify({ error: 'bad json' })); return }
     try {

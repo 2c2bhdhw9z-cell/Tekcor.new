@@ -47,6 +47,15 @@ describe('OneProvider hiccups', () => {
     expect(said).toMatch(/key and this chat are fine/)
   })
 
+  it('gives up on a stream that goes quiet and tries again, instead of hanging the job', async () => {
+    let n = 0
+    const silent = (signal: AbortSignal) => new Response(new ReadableStream({ start(c) { signal?.addEventListener('abort', () => c.error(new Error('aborted'))) } }), { status: 200, headers: { 'content-type': 'text/event-stream' } })
+    const fetch = (async (_u: any, init: any) => (++n === 1 ? silent(init.signal) : ok())) as typeof globalThis.fetch
+    const r = await aiSdkClient(ONEPROVIDER_ANTHROPIC, 'claude-haiku-5-5', price, undefined, 'max', fetch, async () => {}, { firstMs: 60, gapMs: 60 }).step(ask as any)
+    expect(r.text).toBe('ok')
+    expect(n).toBe(2)
+  })
+
   it('does not retry a bad request, a refused key or an empty balance', async () => {
     for (const [status, body] of [[400, { type: 'error', error: { type: 'invalid_request_error', message: 'bad' } }], [401, { type: 'error', error: { type: 'authentication_error', message: 'Invalid API key' } }], [429, { type: 'error', error: { type: 'insufficient_balance', code: 'insufficient_quota', message: 'Top up' } }]] as const) {
       let n = 0

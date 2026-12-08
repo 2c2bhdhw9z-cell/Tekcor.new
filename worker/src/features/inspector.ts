@@ -150,6 +150,7 @@ async function defaultCall(method: string, p: string, body?: unknown) {
     method,
     headers: { 'content-type': 'application/json', 'x-api-key': PROXY_KEY },
     body: body ? JSON.stringify(body) : undefined,
+    signal: AbortSignal.timeout(60_000),
   })
   const j: any = await r.json().catch(() => ({}))
   if (r.status === 401 || r.status === 403) {
