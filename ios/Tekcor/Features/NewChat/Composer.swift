@@ -136,14 +136,14 @@ struct Composer: View {
                     Button { showUsage = true } label: {
                         HStack(spacing: 4) {
                             ContextRing(fraction: memory, size: 16)
-                            Text("\(slug.map { model.contextPercent($0) } ?? Int((memory * 100).rounded()))%").tkFont(12, weight: .medium).monospacedDigit()
+                            Text("\(shownPercent(memory))%").tkFont(12, weight: .medium).monospacedDigit()
                         }
                         .foregroundStyle(memory >= ChatContext.warnAt ? Color.orange : t.secondary)
                         .padding(.horizontal, 4).frame(height: 36)
                         .contentShape(Rectangle())
                     }
                     .buttonStyle(.plain)
-                    .accessibilityLabel("Context \(slug.map { model.contextPercent($0) } ?? Int((memory * 100).rounded())) percent full, Plan Mode and fuel")
+                    .accessibilityLabel("Context \(shownPercent(memory)) percent full, Plan Mode and fuel")
                     .accessibilityIdentifier("contextMeter")
                     .popover(isPresented: $showUsage, arrowEdge: .bottom) {
                         UsagePopover(slug: slug)
@@ -236,6 +236,12 @@ struct Composer: View {
         try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
         let url = dir.appendingPathComponent(f.name.isEmpty ? "file" : (f.name as NSString).lastPathComponent)
         return (try? f.data.write(to: url)) != nil ? url : nil
+    }
+
+    /// The shared context percentage (same as the usage menu and the Context Window panel).
+    private func shownPercent(_ memory: Double) -> Int {
+        if let slug { return model.contextPercent(slug) }
+        return Int((memory * 100).rounded())
     }
 
     private var modelTitle: String {
