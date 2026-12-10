@@ -62,6 +62,7 @@ final class ScreenshotTests: XCTestCase {
         ("56-allowances", ["-screen", "settings-allowances"]),
         ("57-mcp-list", ["-screen", "integrations-mcp-list"]),
         ("58-quick-checklist", ["-screen", "workspace-quick-list"]),
+        ("59-ready", ["-screen", "workspace-ready"]),
     ]
 
     override func setUp() { continueAfterFailure = true }
@@ -73,7 +74,7 @@ final class ScreenshotTests: XCTestCase {
         app.launch()
         XCTAssertTrue(app.buttons["tryAgain"].waitForExistence(timeout: 20))
         XCTAssertTrue(app.staticTexts["You're signed in"].exists)
-        XCTAssertFalse(app.staticTexts["Welcome to Rocket"].exists)
+        XCTAssertFalse(app.buttons["Continue with GitHub"].exists)
         app.terminate()
     }
 

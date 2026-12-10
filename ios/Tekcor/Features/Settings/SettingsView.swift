@@ -19,17 +19,22 @@ struct SettingsSheet: View {
         NavigationStack {
         ScrollView {
             VStack(alignment: .leading, spacing: 10) {
-                VStack(spacing: 6) {
+                HStack(spacing: 14) {
                     Text(String((model.user?.name ?? model.user?.login ?? "?").prefix(1)).uppercased())
-                        .font(.system(size: 30, weight: .bold, design: .rounded))
+                        .font(.system(size: 24, weight: .bold, design: .rounded))
                         .foregroundStyle(appearance.onAccent)
-                        .frame(width: 72, height: 72)
+                        .frame(width: 56, height: 56)
                         .background(Circle().fill(appearance.accentColor))
-                    Text(model.user?.name ?? model.user?.login ?? "Not signed in").tkFont(22, weight: .semibold)
-                    Text(model.user.map { "@\($0.login) · projects live on your GitHub" } ?? "Sign in to keep projects in GitHub")
-                        .tkFont(14).foregroundStyle(t.secondary)
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(model.user?.name ?? model.user?.login ?? "Not signed in").tkFont(20, weight: .bold)
+                        Text(model.user.map { "@\($0.login) · projects live on your GitHub" } ?? "Sign in to keep projects in GitHub")
+                            .tkFont(13).foregroundStyle(t.secondary)
+                    }
+                    Spacer(minLength: 0)
                 }
-                .frame(maxWidth: .infinity).padding(.bottom, 8)
+                .padding(16)
+                .cardSurface(radius: 24)
+                .padding(.bottom, 6)
 
                 TKCaps("Look")
                 Button { showLook = true } label: {
@@ -47,13 +52,15 @@ struct SettingsSheet: View {
                 .accessibilityIdentifier("colourRow")
 
                 TKCaps("Fuel")
-                card {
-                    HStack {
-                        SettingsRow("Spent this month", "dollarsign.circle.fill", .orange)
-                        Spacer()
-                        Text(String(format: "$%.2f", model.spentThisMonth)).foregroundStyle(t.secondary).monospacedDigit()
-                    }
+                VStack(alignment: .leading, spacing: 4) {
+                    Text("Spent this month").tkFont(14, weight: .medium).foregroundStyle(t.secondary)
+                    Text(String(format: "$%.2f", model.spentThisMonth)).tkFont(34, weight: .heavy).monospacedDigit()
+                        .foregroundStyle(t.text)
                 }
+                .padding(18)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .cardSurface(radius: 24)
+                .accessibilityElement(children: .combine)
                 foot("Rocket warns at 80% and stops all AI at 100%. Month runs in \(model.settings.timeZone).")
 
                 E2BCreditCard()

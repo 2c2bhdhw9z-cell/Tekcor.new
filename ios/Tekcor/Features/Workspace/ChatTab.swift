@@ -337,13 +337,14 @@ struct MessageRow: View {
                         Text(steering ? String(message.text.dropFirst("Steering: ".count)) : message.text)
                             .tkFont(16)
                             .padding(.horizontal, 16).padding(.vertical, 11)
-                            .foregroundStyle(t.text)
-                            .background(RoundedRectangle(cornerRadius: 22, style: .continuous).fill(t.raised))
+                            .foregroundStyle(.white)
+                            .background(UnevenRoundedRectangle(topLeadingRadius: 22, bottomLeadingRadius: 22, bottomTrailingRadius: 6, topTrailingRadius: 22, style: .continuous)
+                                .fill(AppTint.fill(slug)))
                             .contextMenu { menu }
                     }
                 } else {
                     VStack(alignment: .leading, spacing: 10) {
-                        ForEach(Array(MessageSegment.split(message.text).enumerated()), id: \.offset) { _, seg in
+                        ForEach(Array(MessageSegment.split(shownText).enumerated()), id: \.offset) { _, seg in
                             switch seg {
                             case .text(let s):
                                 Text(Self.rich(s)).tkFont(16).lineSpacing(3).foregroundStyle(t.text)
@@ -351,6 +352,7 @@ struct MessageRow: View {
                                 CodeBlock(language: lang, code: code)
                             }
                         }
+                        if let sha = message.commitSha { VersionCard(slug: slug, sha: sha, at: message.createdAt) }
                         if let implement {
                             Button(action: implement) { Text("Implement").padding(.horizontal, 18) }
                                 .buttonStyle(AccentPillStyle(height: 38))
@@ -390,6 +392,12 @@ struct MessageRow: View {
     }
 
     /// The AI's replies may carry simple markdown and links (like a published app's address).
+    /// The reply without its "Saved as a checkpoint" line; the version card under it says that.
+    private var shownText: String {
+        guard message.commitSha != nil else { return message.text }
+        return message.text.components(separatedBy: "\n\nSaved as a checkpoint (").first ?? message.text
+    }
+
     static func rich(_ s: String) -> AttributedString {
         let opts = AttributedString.MarkdownParsingOptions(interpretedSyntax: .inlineOnlyPreservingWhitespace)
         if var a = try? AttributedString(markdown: s, options: opts) {
@@ -529,36 +537,82 @@ struct WorkingCard: View {
     let slug: String
     @Environment(AppModel.self) private var model
     @Environment(Appearance.self) private var appearance
+    @Environment(\.colorScheme) private var scheme
 
     var body: some View {
+        let t = TK(scheme: scheme, appearance: appearance)
+        let tint = AppTint.color(slug)
         let job = model.buildComputer.runningJob[slug]
         let evs = (model.buildComputer.events[slug] ?? []).filter { $0.jobId == job }
-        VStack(alignment: .leading, spacing: 8) {
-            HStack {
-                ProgressView()
-                Text("Building…").font(.subheadline.weight(.semibold))
-                Spacer()
-                Button("Stop") { Task { await model.stopChat(slug: slug) } }.frame(minWidth: 44, minHeight: 44)
-            }
-            ForEach(evs.suffix(6)) { ev in
-                if ev.type == "needs_answer" {
-                    VStack(alignment: .leading, spacing: 6) {
-                        Text(ev.text).font(.footnote)
-                        HStack {
-                            Button("Approve") { Task { await model.buildComputer.answer(ev, approve: true) } }
-                                .buttonStyle(AccentButtonStyle())
-                            Button("Not now") { Task { await model.buildComputer.answer(ev, approve: false) } }
-                                .frame(minHeight: 44)
+        let lines = Array(evs.filter { $0.type != "needs_answer" }.suffix(4))
+        let asks = evs.filter { $0.type == "needs_answer" }.suffix(2)
+        let project = model.projects.projects.first { $0.slug == slug }
+        VStack(alignment: .leading, spacing: 12) {
+            HStack(alignment: .top, spacing: 14) {
+                if let project {
+                    AppPreview(project: project, radius: 14, nameSize: 12).frame(width: 92, height: 164)
+                }
+                VStack(alignment: .leading, spacing: 10) {
+                    HStack {
+                        StatusLabel(text: "Building", tint: tint)
+                        Spacer()
+                        Button("Stop") { Task { await model.stopChat(slug: slug) } }
+                            .tkFont(14, weight: .semibold).foregroundStyle(t.secondary)
+                            .frame(minWidth: 44, minHeight: 32)
+                    }
+                    if lines.isEmpty {
+                        HStack(spacing: 10) { StepMark(state: .working, tint: tint); Text("Starting…").tkFont(15, weight: .semibold) }
+                    }
+                    ForEach(Array(lines.enumerated()), id: \.element.id) { i, ev in
+                        HStack(alignment: .top, spacing: 10) {
+                            StepMark(state: i == lines.count - 1 ? .working : .done, tint: tint)
+                            Text(ev.text).tkFont(14, weight: i == lines.count - 1 ? .semibold : .regular)
+                                .foregroundStyle(t.text).lineLimit(2)
                         }
                     }
-                } else {
-                    Text(ev.text).font(.caption.monospaced()).foregroundStyle(.secondary).lineLimit(2)
+                }
+                .frame(maxWidth: .infinity, alignment: .topLeading)
+            }
+            ForEach(Array(asks)) { ev in
+                VStack(alignment: .leading, spacing: 6) {
+                    Text(ev.text).font(.footnote)
+                    HStack {
+                        Button("Approve") { Task { await model.buildComputer.answer(ev, approve: true) } }
+                            .buttonStyle(AccentButtonStyle())
+                        Button("Not now") { Task { await model.buildComputer.answer(ev, approve: false) } }
+                            .frame(minHeight: 44)
+                    }
                 }
             }
         }
-        .padding(14)
-        .background(RoundedRectangle(cornerRadius: 22, style: .continuous).fill(Color.primary.opacity(0.06)))
-        .overlay(RoundedRectangle(cornerRadius: 22, style: .continuous).strokeBorder(Color.primary.opacity(0.08)))
+        .padding(12)
+        .cardSurface(radius: 24)
+    }
+}
+
+/// A version the build saved (a checkpoint), shown under the reply that made it.
+struct VersionCard: View {
+    let slug: String
+    let sha: String
+    let at: Date
+    @Environment(AppModel.self) private var model
+    @Environment(Appearance.self) private var appearance
+    @Environment(\.colorScheme) private var scheme
+
+    var body: some View {
+        let t = TK(scheme: scheme, appearance: appearance)
+        HStack(spacing: 12) {
+            if let p = model.projects.projects.first(where: { $0.slug == slug }) { AppThumb(project: p, size: 40) }
+            VStack(alignment: .leading, spacing: 1) {
+                Text("Version saved").tkFont(15, weight: .bold).foregroundStyle(t.text)
+                Text("\(sha.prefix(7)) · \(shortAgo(at))").tkFont(13).foregroundStyle(t.secondary).monospacedDigit()
+            }
+            Spacer(minLength: 0)
+            Image(systemName: "checkmark").font(.system(size: 13, weight: .bold)).foregroundStyle(TK.done)
+        }
+        .padding(.horizontal, 12).padding(.vertical, 10)
+        .frame(maxWidth: 300, alignment: .leading)
+        .cardSurface(radius: 20)
     }
 }
 

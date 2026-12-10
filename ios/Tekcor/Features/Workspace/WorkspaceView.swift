@@ -35,6 +35,7 @@ struct WorkspaceView: View {
     @State private var skillFromChat = LaunchOptions.screen == "workspace-skill-draft"
     @State private var showHistory = LaunchOptions.screen == "workspace-history"
     @State private var showProblems = LaunchOptions.screen == "workspace-problems"
+    @State private var showReady = LaunchOptions.screen == "workspace-ready"
 
     @Environment(\.dismiss) private var dismiss
     @Namespace private var ns
@@ -82,6 +83,17 @@ struct WorkspaceView: View {
         .sheet(isPresented: $skillFromChat) { AddSkillSheet(draftFrom: project.slug) }
         .sheet(isPresented: $showHistory) { HistorySheet(slug: project.slug) }
         .sheet(isPresented: $showProblems) { ProblemsSheet(slug: project.slug) }
+        .sheet(isPresented: $showReady) {
+            ReadySheet(project: currentProject,
+                       openPreview: { showReady = false; tab = .preview },
+                       publish: { showReady = false; confirmPublish = true })
+        }
+        .onChange(of: model.buildComputer.runningJob[project.slug]) { old, new in
+            // A run just ended well: show what's ready.
+            guard old != nil, new == nil, tab == .chat else { return }
+            let last = (model.threads[model.chatKey(project.slug)] ?? []).last { $0.role == .assistant }
+            if let last, last.commitSha != nil, !model.failedReplies.contains(last.id) { showReady = true }
+        }
         .confirmationDialog("Take this app off the web?", isPresented: $confirmUnpublish, titleVisibility: .visible) {
             Button("Unpublish", role: .destructive) { tab = .chat; Task { await model.unpublish(project.slug) } }
             Button("Cancel", role: .cancel) {}
@@ -109,39 +121,51 @@ struct WorkspaceView: View {
 
     private var currentProject: Project { model.projects.projects.first { $0.slug == project.slug } ?? project }
 
-    /// Back, the project, a glass switch for Chat / Files / Plan / Canvas, Preview and the menu.
+    /// Back, the app (its thumbnail, name and status; tap for its menu and views), and Preview.
     private var header: some View {
-        HStack(spacing: 8) {
+        let tint = AppTint.color(project.slug)
+        let running = model.buildComputer.runningJob[project.slug] != nil
+        return HStack(spacing: 10) {
             GlassCircle(systemName: "chevron.left", label: "Back") { dismiss() }
-            Menu { menuItems } label: {
-                ProjectBadge(name: currentProject.name, size: 36).frame(width: 44, height: 44)
-            }
-            .accessibilityLabel("Project menu")
-            Spacer(minLength: 0)
-            HStack(spacing: 0) {
-                ForEach([WorkspaceTab.chat, .files, .plan, .canvas]) { w in
-                    Button { withAnimation(.snappy) { tab = w } } label: {
-                        Image(systemName: w.icon).font(.system(size: 15, weight: .semibold))
-                            .foregroundStyle(tab == w ? Color.primary : Color.secondary)
-                            .frame(width: 44, height: 36)
-                            .background { if tab == w { Capsule().fill(Color.primary.opacity(0.1)).matchedGeometryEffect(id: "ws", in: ns) } }
-                            .contentShape(Capsule())
-                    }
-                    .buttonStyle(.plain)
-                    .accessibilityLabel(w.rawValue)
-                    .accessibilityAddTraits(tab == w ? .isSelected : [])
+            Menu {
+                Picker("View", selection: Binding(get: { tab == .preview ? WorkspaceTab.chat : tab }, set: { t in withAnimation(.snappy) { tab = t } })) {
+                    ForEach([WorkspaceTab.chat, .files, .plan, .canvas]) { w in Label(w.rawValue, systemImage: w.icon).tag(w) }
                 }
+                Divider()
+                menuItems
+            } label: {
+                HStack(spacing: 10) {
+                    AppThumb(project: currentProject, size: 34)
+                    VStack(alignment: .leading, spacing: 1) {
+                        Text(currentProject.name).tkFont(16, weight: .bold).foregroundStyle(Color.primary).lineLimit(1)
+                        HStack(spacing: 5) {
+                            if running { Circle().fill(tint).frame(width: 7, height: 7) }
+                            Text(statusLine).tkFont(12, weight: .semibold).foregroundStyle(running ? tint : Color.secondary).lineLimit(1)
+                        }
+                    }
+                    Spacer(minLength: 0)
+                    Image(systemName: "chevron.down").tkFont(11, weight: .bold).foregroundStyle(Color.secondary)
+                }
+                .padding(.leading, 7).padding(.trailing, 14)
+                .frame(maxWidth: .infinity, minHeight: 48)
+                .contentShape(Capsule())
             }
-            .padding(4)
-            .glassEffect(.regular, in: Capsule())
-            .sensoryFeedback(.selection, trigger: tab)
-            Spacer(minLength: 0)
-            GlassCircle(systemName: "globe", accentGlyph: tab != .preview, label: "Preview") { withAnimation(.snappy) { tab = tab == .preview ? .chat : .preview } }
-            GlassCircle(systemName: "map", label: "Roadmap") { showRoadmap = true }
-                .accessibilityIdentifier("roadmapButton")
+            .buttonStyle(.plain)
+            .glassEffect(.regular.interactive(), in: Capsule())
+            .accessibilityLabel("Project menu")
+            GlassCircle(systemName: tab == .preview ? "bubble.left.and.text.bubble.right" : "iphone", label: tab == .preview ? "Chat" : "Preview") {
+                withAnimation(.snappy) { tab = tab == .preview ? .chat : .preview }
+            }
         }
-        .padding(.horizontal, 14).padding(.top, 6).padding(.bottom, 8)
+        .padding(.horizontal, 12).padding(.top, 6).padding(.bottom, 8)
         .overlay(alignment: .center) { if exporting { ProgressView() } }
+    }
+
+    private var statusLine: String {
+        if model.buildComputer.runningJob[project.slug] != nil { return "Building…" }
+        if tab != .chat { return tab.rawValue }
+        if model.published[project.slug] != nil { return "Published" }
+        return "Edited \(shortAgo(currentProject.updatedAt))"
     }
 
     @ViewBuilder private var menuItems: some View {

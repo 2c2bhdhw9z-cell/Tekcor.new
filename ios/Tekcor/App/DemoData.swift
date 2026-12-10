@@ -29,6 +29,7 @@ extension AppModel {
         }
         settings = s
         spentThisMonth = 12.40
+        prepaidFuel = PrepaidFuel(lastSeen: 18.40, afterTopUp: 60)
         buildComputer.models = [
             ("claude-sonnet-5", 2, 10), ("claude-sonnet-5-thinking", 2, 10), ("claude-opus-5", 5, 25), ("claude-opus-5-thinking", 5, 25),
             ("claude-haiku-4-5", 1, 5), ("gpt-6-sol", 2, 10), ("gpt-5.6-terra", 2, 12), ("gemini-4-neon", 3, 15),
@@ -82,6 +83,24 @@ extension AppModel {
             ChatMessage(threadId: "club-scores", parentId: nil, role: .assistant, provenance: .agent,
                         text: "Got it. I've looked around and written a plan in five pieces, starting with the scoreboard."),
         ]
+        // Home and the chat show Club Scores building, with its live lines (the screens' building state).
+        if ["home", "workspace"].contains(LaunchOptions.screen ?? "") {
+            buildComputer.runningJob["club-scores"] = "demo-job"
+            buildComputer.events["club-scores"] = [
+                "Read the saved matches", "Worked out goals and assists", "Writing src/PlayerPage.tsx",
+            ].map { WorkerEvent(type: "text", text: $0, jobId: "demo-job") }
+            threads["club-scores"]! += [
+                ChatMessage(threadId: "club-scores", parentId: nil, role: .owner, provenance: .owner, text: "Build the player stats next."),
+            ]
+        }
+        if LaunchOptions.screen == "workspace-ready" {
+            threads["club-scores"]! += [
+                ChatMessage(threadId: "club-scores", parentId: nil, role: .owner, provenance: .owner, text: "Build the player stats next."),
+                ChatMessage(threadId: "club-scores", parentId: nil, role: .assistant, provenance: .agent,
+                            text: "Each player now has a page with goals, assists and matches played, worked out from your saved matches.\n\nSaved as a checkpoint (4be1c0a).",
+                            commitSha: "4be1c0a9d2ffffff"),
+            ]
+        }
         if LaunchOptions.screen == "workspace-steer" {
             threads["club-scores"]! += [
                 ChatMessage(threadId: "club-scores", parentId: nil, role: .owner, provenance: .owner, text: "Build the scoreboard"),

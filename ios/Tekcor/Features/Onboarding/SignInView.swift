@@ -18,34 +18,23 @@ struct SignInView: View {
     var body: some View {
         @Bindable var model = model
         NavigationStack {
+            WithTK { t in
             ScrollView {
-                VStack(alignment: .leading, spacing: 20) {
-                    VStack(alignment: .leading, spacing: 14) {
-                        IconTile(systemName: "hammer.fill", size: 64)
-                            .shadow(color: appearance.accentColor.opacity(0.45), radius: 20, y: 8)
-                        Text("Welcome to Rocket").font(.system(.largeTitle, design: .rounded, weight: .bold))
-                        Text("Describe an app, and your AI builder makes it. Your projects live in your own GitHub account, so they're always yours.")
-                            .font(.body).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                VStack(alignment: .leading, spacing: 16) {
+                    if model.deviceCode == nil { WelcomeFan().padding(.top, 20).padding(.bottom, 8) }
+                    VStack(alignment: .leading, spacing: 12) {
+                        Text("Rocket").tkFont(17, weight: .bold)
+                        Text("Say the app.\nGet the app.").font(.system(size: 42, weight: .heavy)).kerning(-1)
+                            .fixedSize(horizontal: false, vertical: true)
+                            .accessibilityAddTraits(.isHeader)
+                        Text("Describe it in a chat. Rocket builds it and keeps it in your own GitHub.")
+                            .tkFont(17).foregroundStyle(t.secondary).fixedSize(horizontal: false, vertical: true)
                     }
-                    .padding(.top, 24)
 
                     if let code = model.deviceCode {
                         codeCard(code)
                     } else {
-                        if model.githubClientId == AppModel.builtInClientId && !showCustomId {
-                            HStack(spacing: 12) {
-                                IconTile(systemName: "checkmark.seal.fill", size: 36, tint: .green)
-                                VStack(alignment: .leading, spacing: 2) {
-                                    Text("Ready to sign in").font(.headline)
-                                    Text("Your Rocket GitHub App is already set up.").font(.subheadline).foregroundStyle(.secondary)
-                                }
-                                Spacer(minLength: 0)
-                                Button("Change") { showCustomId = true }
-                                    .font(.subheadline.weight(.semibold)).foregroundStyle(appearance.accentText)
-                                    .frame(minWidth: 44, minHeight: 44)
-                            }
-                            .card()
-                        } else {
+                        if model.githubClientId != AppModel.builtInClientId || showCustomId {
                             VStack(alignment: .leading, spacing: 12) {
                                 Label("GitHub App Client ID", systemImage: "key.horizontal.fill")
                                     .font(.subheadline.weight(.semibold))
@@ -71,10 +60,19 @@ struct SignInView: View {
                         Button {
                             Task { await model.beginSignIn() }
                         } label: {
-                            Label("Sign in with GitHub", systemImage: "person.badge.key.fill")
+                            Label {
+                                Text("Continue with GitHub")
+                            } icon: {
+                                Image(systemName: "person.badge.key.fill")
+                            }
+                            .tkFont(17, weight: .semibold)
+                            .foregroundStyle(t.dark ? Color.black : Color.white)
+                            .frame(maxWidth: .infinity, minHeight: 56)
+                            .background(Capsule().fill(t.text.opacity(idValid ? 1 : 0.3)))
                         }
-                        .buttonStyle(AccentButtonStyle(enabled: idValid))
+                        .buttonStyle(.plain)
                         .disabled(!idValid || model.busy)
+                        .padding(.top, 6)
                     }
 
                     if !model.signInProblem.isEmpty {
@@ -91,7 +89,14 @@ struct SignInView: View {
                             .card(padding: 14)
                     }
 
-                    DisclosureGroup(isExpanded: $showToken) {
+                    if model.deviceCode == nil {
+                        Button { withAnimation(.snappy) { showToken.toggle() } } label: {
+                            Text("Use a token instead").tkFont(16, weight: .semibold).foregroundStyle(t.secondary)
+                                .frame(maxWidth: .infinity, minHeight: 44)
+                        }
+                        .buttonStyle(.plain)
+                    }
+                    if showToken {
                         VStack(alignment: .leading, spacing: 12) {
                             Text("If you'd rather not set up the GitHub App yet, paste a GitHub token. It stays on this iPhone and is never given to your build computer if it can administer repositories.")
                                 .font(.footnote).foregroundStyle(.secondary)
@@ -109,18 +114,22 @@ struct SignInView: View {
                                 .buttonStyle(PillButtonStyle(prominent: true))
                                 .disabled(pastedToken.trimmingCharacters(in: .whitespacesAndNewlines).count < 20 || model.busy)
                             }
+                            if model.githubClientId == AppModel.builtInClientId && !showCustomId {
+                                Button("Use my own GitHub App instead") { showCustomId = true }
+                                    .font(.footnote.weight(.semibold)).foregroundStyle(appearance.accentText)
+                                    .frame(minHeight: 44)
+                            }
                         }
-                        .padding(.top, 10)
-                    } label: {
-                        Label("Use a GitHub token instead", systemImage: "key.fill").font(.subheadline.weight(.medium))
+                        .card()
+                        .transition(.opacity)
                     }
-                    .tint(.primary)
-                    .card()
                 }
-                .padding(20)
+                .padding(.horizontal, 22).padding(.bottom, 20)
             }
             .scrollDismissesKeyboard(.interactively)
-            .background(GlowBackground())
+            .scrollIndicators(.hidden)
+            .tkPage()
+            }
             .sheet(isPresented: $showSetup) { GitHubAppSetupSheet() }
         }
     }
@@ -165,6 +174,30 @@ struct SignInView: View {
         }
         .frame(maxWidth: .infinity)
         .card(padding: 22)
+    }
+}
+
+/// The Welcome picture: three app cards fanned out, each in its own colour with its name.
+struct WelcomeFan: View {
+    @Environment(\.colorScheme) private var scheme
+
+    var body: some View {
+        ZStack {
+            card("Pantry Pal", "#D9532B", width: 132).rotationEffect(.degrees(-9)).offset(x: -108, y: 26)
+            card("Split It", "#2457D6", width: 132).rotationEffect(.degrees(9)).offset(x: 108, y: 26)
+            card("Trail Notes", "#2F6B4F", width: 168)
+        }
+        .frame(maxWidth: .infinity).frame(height: 330)
+        .accessibilityHidden(true)
+    }
+
+    private func card(_ name: String, _ hex: String, width: CGFloat) -> some View {
+        ZStack(alignment: .bottomLeading) {
+            RoundedRectangle(cornerRadius: width * 0.16, style: .continuous).fill(Color(RGB(hex: hex)!))
+            Text(name).font(.system(size: width * 0.12, weight: .bold)).foregroundStyle(.white).padding(width * 0.1)
+        }
+        .frame(width: width, height: width * 1.9)
+        .shadow(color: .black.opacity(scheme == .dark ? 0 : 0.16), radius: 18, y: 10)
     }
 }
 

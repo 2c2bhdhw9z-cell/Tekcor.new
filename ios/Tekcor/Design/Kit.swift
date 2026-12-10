@@ -10,13 +10,13 @@ struct TK {
     var page: Color {
         switch appearance.theme {
         case .softMatcha, .warmPaper: return appearance.palette.background
-        default: return dark ? .black : .white
+        default: return dark ? .black : Color(red: 0.945, green: 0.945, blue: 0.937)
         }
     }
     var surface: Color {
         switch appearance.theme {
         case .softMatcha, .warmPaper: return appearance.palette.surface
-        default: return dark ? Color(white: 0.112) : Color(red: 0.957, green: 0.957, blue: 0.965)
+        default: return dark ? Color(red: 0.078, green: 0.078, blue: 0.086) : .white
         }
     }
     var raised: Color { dark ? Color(white: 0.176) : .white }

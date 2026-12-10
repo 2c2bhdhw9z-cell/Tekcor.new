@@ -38,6 +38,8 @@ final class BuildComputer {
     var events: [String: [WorkerEvent]] = [:]
     var runningJob: [String: String] = [:] {
         didSet {
+            // The screenshot run shows a build without a Lock Screen card or a notification prompt.
+            guard !LaunchOptions.demo else { return }
             for (slug, job) in runningJob where oldValue[slug] != job {
                 live.start(job: job, slug: slug, project: projectName?(slug) ?? slug)
                 Notifier.shared.askOnce()
