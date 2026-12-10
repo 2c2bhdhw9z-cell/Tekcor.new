@@ -63,6 +63,12 @@ struct ChatTab: View {
             }
             .defaultScrollAnchor(.bottom)
             .scrollPosition($scroll)
+            // Open at the latest message and steps (the bound scroll position can start at the top).
+            .onAppear { scroll.scrollTo(edge: .bottom) }
+            .task {
+                try? await Task.sleep(for: .milliseconds(400))
+                scroll.scrollTo(edge: .bottom)
+            }
             .onScrollGeometryChange(for: Bool.self) { g in
                 g.contentSize.height - (g.contentOffset.y + g.containerSize.height) < 120
             } action: { _, near in nearBottom = near }

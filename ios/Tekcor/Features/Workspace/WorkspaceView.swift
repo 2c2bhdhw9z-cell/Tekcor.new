@@ -53,14 +53,22 @@ struct WorkspaceView: View {
             switch tab {
             case .preview: PreviewTab(project: project, onSent: { tab = .chat })
             case .chat:
-                if model.buildComputer.runningJob[project.slug] != nil {
-                    Button { withAnimation(.snappy) { tab = .preview } } label: { LiveBuildPreview(project: currentProject) }
-                        .buttonStyle(.plain)
-                        .padding(.top, 4).padding(.bottom, 22)
-                        .accessibilityLabel("Live preview of \(currentProject.name). Opens the preview")
-                        .transition(.opacity.combined(with: .scale(scale: 0.96)))
+                GeometryReader { g in
+                    // While it builds, the live preview takes the top; the chat keeps at least ~380pt
+                    // so the latest message and Rocket's steps stay on screen above the chat box.
+                    let building = model.buildComputer.runningJob[project.slug] != nil
+                    let previewW: CGFloat = building ? max(120, min(196, (g.size.height - 380 - 44) * 390 / 844)) : 0
+                    VStack(spacing: 0) {
+                        if building {
+                            Button { withAnimation(.snappy) { tab = .preview } } label: { LiveBuildPreview(project: currentProject, width: previewW) }
+                                .buttonStyle(.plain)
+                                .padding(.top, 4).padding(.bottom, 26)
+                                .accessibilityLabel("Live preview of \(currentProject.name). Opens the preview")
+                                .transition(.opacity.combined(with: .scale(scale: 0.96)))
+                        }
+                        ChatTab(project: project, openMilestoneId: $openMilestoneId, showRoadmap: $showRoadmap)
+                    }
                 }
-                ChatTab(project: project, openMilestoneId: $openMilestoneId, showRoadmap: $showRoadmap)
             case .files: FilesTab(project: currentProject)
             case .plan: PlanTab(project: project, openMilestoneId: openMilestoneId, showRoadmap: $showRoadmap)
             case .canvas: CanvasTab(project: project, onAsked: { tab = .chat })
@@ -394,12 +402,13 @@ struct ProjectSkillsSheet: View {
 /// The app as it is right now, phone-sized above the chat while it builds, with how far it is.
 struct LiveBuildPreview: View {
     var project: Project
+    var width: CGFloat = 196
     @Environment(AppModel.self) private var model
     @Environment(\.colorScheme) private var scheme
 
     var body: some View {
         let pct = buildPercent(project.slug, model)
-        SitePreview(project: project, width: 196, radius: 28)
+        SitePreview(project: project, width: width, radius: 28)
             .shadow(color: .black.opacity(scheme == .dark ? 0.6 : 0.18), radius: 24, y: 14)
             .overlay(alignment: .bottom) {
                 HStack(spacing: 8) {
