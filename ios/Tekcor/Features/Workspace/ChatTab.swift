@@ -14,8 +14,9 @@ struct ChatTab: View {
     /// Edit: the message being rewritten (sent in its place).
     @State private var editing: ChatMessage?
     @State private var warnDismissed: Set<String> = []
-    @State private var scroll = ScrollPosition(edge: .bottom)
     @State private var nearBottom = true
+    @State private var showScrollDown = false
+    @State private var userScrolling = false
     /// Sending while a run is going: Steer, Queue or Stop & send.
     @State private var choosingSend = LaunchOptions.screen == "workspace-steer"
 
@@ -34,8 +35,11 @@ struct ChatTab: View {
                 .background(appearance.accentColor.opacity(0.10))
             }
             if model.chats(project.slug).count > 1 { ChatSwitcher(slug: project.slug).padding(.top, 2) }
+            ScrollViewReader { proxy in
             ScrollView {
-                LazyVStack(alignment: .leading, spacing: 18) {
+                // A plain VStack: LazyVStack estimates off-screen row heights and corrects them as rows
+                // appear, which made the messages jump up and down.
+                VStack(alignment: .leading, spacing: 18) {
                     let msgs = model.visibleThread(project.slug)
                     let lastReply = msgs.last(where: { $0.role == .assistant })?.id
                     if msgs.isEmpty {
@@ -59,27 +63,35 @@ struct ChatTab: View {
                         WorkingCard(slug: project.slug)
                     }
                     if !buildComputerReady { BuildComputerCard() }
+                    Color.clear.frame(height: 1).id("chatBottom")
                 }
                 .padding(16)
-                .scrollTargetLayout()
             }
-            .defaultScrollAnchor(.bottom)
-            .scrollPosition($scroll)
-            // Open at the latest message and steps. While it builds, start at your last message so it
-            // sits fully below the live preview instead of being cut off at the top of the chat.
-            .onAppear { openAtLatest() }
-            .task {
-                try? await Task.sleep(for: .milliseconds(400))
-                openAtLatest()
+            // Opens at the latest message (initial offset only). Size changes never move the list by themselves,
+            .defaultScrollAnchor(.bottom, for: .initialOffset)
+            .defaultScrollAnchor(nil, for: .sizeChanges)
+            .defaultScrollAnchor(.top, for: .alignment)
+            .onScrollPhaseChange { _, phase in userScrolling = phase == .interacting || phase == .decelerating || phase == .tracking }
+            .onScrollGeometryChange(for: CGFloat.self) { g in
+                max(0, g.contentSize.height - g.containerSize.height - g.contentOffset.y)
+            } action: { _, distance in
+                // Hysteresis: the arrow shows only when clearly scrolled up, and hides only when back near the bottom.
+                var t = Transaction(); t.disablesAnimations = true
+                if distance > 220 { if !showScrollDown { withTransaction(t) { showScrollDown = true } } }
+                else if distance < 60 { if showScrollDown { withTransaction(t) { showScrollDown = false } } }
+                var t2 = Transaction(); t2.disablesAnimations = true
+                withTransaction(t2) { nearBottom = distance < 120 }
             }
-            .onScrollGeometryChange(for: Bool.self) { g in
-                g.contentSize.height - (g.contentOffset.y + g.containerSize.height) < 120
-            } action: { _, near in nearBottom = near }
+            .onChange(of: model.visibleThread(project.slug).count) { old, new in
+                // A new message scrolls into view only if the user was already at the bottom and isn't scrolling.
+                guard new > old, nearBottom, !userScrolling else { return }
+                proxy.scrollTo("chatBottom", anchor: .bottom)
+            }
             .overlay(alignment: .bottom) {
                 // The arrow animates on its own: an animation on the whole ScrollView also animated the messages' layout
                 // whenever the Building card came or went (it moves "near the bottom" on and off), leaving empty gaps.
-                Group { if !nearBottom {
-                    Button { withAnimation(.snappy) { scroll.scrollTo(edge: .bottom) } } label: {
+                Group { if showScrollDown {
+                    Button { withAnimation(.snappy) { proxy.scrollTo("chatBottom", anchor: .bottom) } } label: {
                         Image(systemName: "arrow.down").font(.system(size: 14, weight: .semibold)).foregroundStyle(.primary)
                             .frame(width: 36, height: 36)
                             .background(Circle().fill(.regularMaterial))
@@ -90,7 +102,8 @@ struct ChatTab: View {
                     .transition(.opacity.combined(with: .scale(scale: 0.8)))
                     .accessibilityLabel("Scroll to the latest message")
                 } }
-                .animation(.snappy, value: nearBottom)
+                .animation(.snappy, value: showScrollDown)
+            }
             }
             if let milestone {
                 Text(milestone.description)
@@ -215,7 +228,6 @@ struct ChatTab: View {
             Text("The app's files go back to how they were after this reply. It's saved as a new checkpoint, so later work isn't lost and you can go forward again.")
         }
         .overlay { if model.busy { ProgressView().padding(20).background(.regularMaterial, in: RoundedRectangle(cornerRadius: 16)) } }
-        .animation(.snappy, value: draft.hasPrefix("/"))
         .onAppear {
             if model.demo, LaunchOptions.screen == "workspace-skills" { draft = "/" }
             if model.demo, LaunchOptions.screen == "workspace-markup", attachments.isEmpty {
@@ -245,15 +257,6 @@ struct ChatTab: View {
             await model.loadThread(project.slug)
             await model.loadSkills(project.slug)
             await model.loadContextParts(project.slug)
-        }
-    }
-
-    private func openAtLatest() {
-        let msgs = model.visibleThread(project.slug)
-        if model.buildComputer.runningJob[project.slug] != nil, let last = msgs.last(where: { $0.role == .owner }) {
-            scroll.scrollTo(id: last.id, anchor: .top)
-        } else {
-            scroll.scrollTo(edge: .bottom)
         }
     }
 
@@ -313,7 +316,7 @@ struct CodeBlock: View {
             .padding(.horizontal, 12).padding(.top, 4)
             ScrollView(.horizontal) {
                 Text(code).font(.system(size: 13, design: .monospaced)).textSelection(.enabled)
-                    .padding(.horizontal, 12).padding(.bottom, 12).padding(.top, 2)
+                .padding(.horizontal, 12).padding(.bottom, 12).padding(.top, 2)
             }
             .scrollIndicators(.hidden)
         }

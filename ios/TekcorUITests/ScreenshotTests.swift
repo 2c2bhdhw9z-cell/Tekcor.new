@@ -62,7 +62,7 @@ final class ScreenshotTests: XCTestCase {
         ("56-allowances", ["-screen", "settings-allowances"]),
         ("57-mcp-list", ["-screen", "integrations-mcp-list"]),
         ("58-quick-checklist", ["-screen", "workspace-quick-list"]),
-        ("59-ready", ["-screen", "workspace-ready"]),
+        ("59-ready", ["-screen", "workspace-continued"]),
         ("60-model-menu", ["-screen", "workspace-model-menu"]),
     ]
 
@@ -99,5 +99,22 @@ final class ScreenshotTests: XCTestCase {
                 app.terminate()
             }
         }
+    }
+
+    /// The chat must not move by itself: scroll up, wait, and check every message kept its place.
+    func testChatStaysStillAfterScrollingUp() throws {
+        let app = XCUIApplication()
+        app.launchArguments = ["-demo", "-appearance", "dark", "-screen", "workspace-continued"]
+        app.launch()
+        XCTAssertTrue(app.wait(for: .runningForeground, timeout: 20))
+        sleep(4)
+        app.scrollViews.firstMatch.swipeDown()
+        sleep(1)
+        func frames() -> [CGRect] { app.staticTexts.allElementsBoundByIndex.map { $0.frame } }
+        let before = frames()
+        sleep(2)
+        let after = frames()
+        XCTAssertFalse(before.isEmpty)
+        XCTAssertEqual(before, after, "The chat moved on its own while idle")
     }
 }
