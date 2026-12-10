@@ -337,9 +337,11 @@ struct MessageRow: View {
                         Text(steering ? String(message.text.dropFirst("Steering: ".count)) : message.text)
                             .tkFont(16)
                             .padding(.horizontal, 16).padding(.vertical, 11)
-                            .foregroundStyle(.white)
-                            .background(UnevenRoundedRectangle(topLeadingRadius: 22, bottomLeadingRadius: 22, bottomTrailingRadius: 6, topTrailingRadius: 22, style: .continuous)
-                                .fill(AppTint.fill(slug)))
+                            .foregroundStyle(t.text)
+                            .background(RoundedRectangle(cornerRadius: 22, style: .continuous)
+                                .fill(t.dark ? Color(white: 0.17) : Color(white: 0.92)))
+                            .overlay(RoundedRectangle(cornerRadius: 22, style: .continuous)
+                                .strokeBorder(t.text.opacity(t.dark ? 0.08 : 0.04), lineWidth: 0.5))
                             .contextMenu { menu }
                     }
                 } else {
@@ -532,7 +534,7 @@ struct RoadmapEventRow: View {
     }
 }
 
-/// Live progress of one change, with Ask First cards (Approve / Not now) and Stop.
+/// Live progress of one change: Rocket's steps as a check list (with the file it is on), Ask First cards and Stop.
 struct WorkingCard: View {
     let slug: String
     @Environment(AppModel.self) private var model
@@ -541,41 +543,34 @@ struct WorkingCard: View {
 
     var body: some View {
         let t = TK(scheme: scheme, appearance: appearance)
-        let tint = AppTint.color(slug)
         let job = model.buildComputer.runningJob[slug]
         let evs = (model.buildComputer.events[slug] ?? []).filter { $0.jobId == job }
-        let lines = Array(evs.filter { $0.type != "needs_answer" }.suffix(4))
+        let lines = Array(evs.filter { $0.type != "needs_answer" }.suffix(5))
         let asks = evs.filter { $0.type == "needs_answer" }.suffix(2)
-        let project = model.projects.projects.first { $0.slug == slug }
-        VStack(alignment: .leading, spacing: 12) {
-            HStack(alignment: .top, spacing: 14) {
-                if let project {
-                    AppPreview(project: project, radius: 14, nameSize: 12).frame(width: 92, height: 164)
-                }
-                VStack(alignment: .leading, spacing: 10) {
-                    HStack {
-                        StatusLabel(text: "Building", tint: tint)
-                        Spacer()
-                        Button("Stop") { Task { await model.stopChat(slug: slug) } }
-                            .tkFont(14, weight: .semibold).foregroundStyle(t.secondary)
-                            .frame(minWidth: 44, minHeight: 32)
-                    }
-                    if lines.isEmpty {
-                        HStack(spacing: 10) { StepMark(state: .working, tint: tint); Text("Starting…").tkFont(15, weight: .semibold) }
-                    }
-                    ForEach(Array(lines.enumerated()), id: \.element.id) { i, ev in
-                        HStack(alignment: .top, spacing: 10) {
-                            StepMark(state: i == lines.count - 1 ? .working : .done, tint: tint)
-                            Text(ev.text).tkFont(14, weight: i == lines.count - 1 ? .semibold : .regular)
-                                .foregroundStyle(t.text).lineLimit(2)
+        VStack(alignment: .leading, spacing: 13) {
+            if lines.isEmpty {
+                step(.working, "Starting…", t: t)
+            }
+            ForEach(Array(lines.enumerated()), id: \.element.id) { i, ev in
+                let last = i == lines.count - 1
+                VStack(alignment: .leading, spacing: 8) {
+                    step(last ? .working : .done, ev.text, t: t)
+                    if let file = Self.file(in: ev.text) {
+                        HStack(spacing: 7) {
+                            Image(systemName: "doc.text").font(.system(size: 12, weight: .medium))
+                            Text(file).tkFont(13, design: .monospaced).lineLimit(1).truncationMode(.middle)
                         }
+                        .foregroundStyle(t.secondary)
+                        .padding(.horizontal, 11).frame(height: 30)
+                        .background(Capsule().fill(t.text.opacity(0.06)))
+                        .overlay(Capsule().strokeBorder(t.text.opacity(0.08), lineWidth: 0.5))
+                        .padding(.leading, 32)
                     }
                 }
-                .frame(maxWidth: .infinity, alignment: .topLeading)
             }
             ForEach(Array(asks)) { ev in
-                VStack(alignment: .leading, spacing: 6) {
-                    Text(ev.text).font(.footnote)
+                VStack(alignment: .leading, spacing: 8) {
+                    Text(ev.text).tkFont(15).foregroundStyle(t.text)
                     HStack {
                         Button("Approve") { Task { await model.buildComputer.answer(ev, approve: true) } }
                             .buttonStyle(AccentButtonStyle())
@@ -583,10 +578,45 @@ struct WorkingCard: View {
                             .frame(minHeight: 44)
                     }
                 }
+                .padding(14)
+                .cardSurface(radius: 20)
             }
+            Button("Stop") { Task { await model.stopChat(slug: slug) } }
+                .tkFont(14, weight: .medium).foregroundStyle(t.secondary)
+                .padding(.horizontal, 14).frame(minHeight: 34)
+                .background(Capsule().strokeBorder(t.hairline))
+                .padding(.leading, 32)
+                .accessibilityLabel("Stop building")
         }
-        .padding(12)
-        .cardSurface(radius: 24)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(.horizontal, 4)
+    }
+
+    private enum StepState { case done, working }
+
+    private func step(_ s: StepState, _ text: String, t: TK) -> some View {
+        HStack(alignment: .firstTextBaseline, spacing: 10) {
+            Group {
+                if s == .done {
+                    Image(systemName: "checkmark").font(.system(size: 10, weight: .heavy))
+                        .foregroundStyle(t.dark ? Color.black : Color.white)
+                        .frame(width: 22, height: 22).background(Circle().fill(t.text.opacity(0.85)))
+                } else {
+                    ProgressView().controlSize(.small).frame(width: 22, height: 22)
+                }
+            }
+            .alignmentGuide(.firstTextBaseline) { $0[VerticalAlignment.center] + 5 }
+            Text(text).tkFont(16, weight: s == .working ? .medium : .regular)
+                .foregroundStyle(s == .working ? t.text : t.text.opacity(0.78))
+                .lineLimit(2)
+        }
+    }
+
+    /// A file path the step mentions (e.g. "Writing src/Scores.tsx"), shown as a chip.
+    static func file(in text: String) -> String? {
+        let pattern = #"[A-Za-z0-9_\-./]+\.(?:tsx|ts|jsx|js|swift|css|scss|html|json|md|py|svelte|vue|sql|yml|yaml|toml)\b"#
+        guard let r = text.range(of: pattern, options: .regularExpression) else { return nil }
+        return String(text[r])
     }
 }
 

@@ -38,6 +38,8 @@ struct Composer: View {
     @State private var camera = false
     @State private var photoItems: [PhotosPickerItem] = []
     @State private var choosingModel = ["workspace-models", "workspace-effort"].contains(LaunchOptions.screen ?? "")
+    @State private var modelMenu = false
+    @State private var dictation = Dictation()
     @State private var marking: Attachment?
     /// Tapping a file before sending opens it (Quick Look).
     @State private var previewing: URL?
@@ -95,11 +97,26 @@ struct Composer: View {
                 }
                 .scrollIndicators(.hidden)
             }
-            TextField(placeholder, text: $draft, axis: .vertical)
-                .tkFont(16)
-                .lineLimit(1...6)
-                .tint(appearance.accentColor)
-                .accessibilityIdentifier("chatField")
+            HStack(alignment: .bottom, spacing: 8) {
+                TextField(placeholder, text: $draft, axis: .vertical)
+                    .tkFont(17)
+                    .lineLimit(1...6)
+                    .tint(appearance.accentColor)
+                    .accessibilityIdentifier("chatField")
+                    .padding(.leading, 6)
+                Button { dictation.toggle(into: $draft) } label: {
+                    Image(systemName: dictation.listening ? "waveform" : "mic")
+                        .font(.system(size: 18, weight: .regular))
+                        .symbolEffect(.variableColor.iterative, isActive: dictation.listening)
+                        .foregroundStyle(dictation.listening ? t.text : t.secondary)
+                        .frame(width: 32, height: 28)
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel(dictation.listening ? "Stop dictating" : "Dictate")
+            }
+            if let problem = dictation.problem {
+                Text(problem).tkFont(12).foregroundStyle(.orange).padding(.leading, 6)
+            }
             HStack(spacing: 8) {
                 Menu {
                     Button { pickingPhotos = true } label: { Label("Photos", systemImage: "photo.on.rectangle") }
@@ -108,26 +125,12 @@ struct Composer: View {
                         Button { camera = true } label: { Label("Camera", systemImage: "camera") }
                     }
                 } label: {
-                    Image(systemName: "plus").font(.system(size: 15, weight: .semibold)).foregroundStyle(t.text)
-                        .frame(width: 34, height: 34)
-                        .background(Circle().fill(t.text.opacity(0.08)))
+                    Image(systemName: "plus").font(.system(size: 17, weight: .medium)).foregroundStyle(t.text)
+                        .frame(width: 40, height: 40)
+                        .background(Circle().fill(t.text.opacity(0.07)))
+                        .overlay(Circle().strokeBorder(t.text.opacity(0.08), lineWidth: 0.5))
                 }
                 .accessibilityLabel("Add photos or files")
-                Button { choosingModel = true } label: {
-                    HStack(spacing: 5) {
-                        if let id = model.settings.builderModel {
-                            ProviderLogo(maker: ModelName.maker(id, ownedBy: model.buildComputer.models.first { $0.id == id }?.ownedBy), size: 14)
-                        }
-                        Text(modelTitle).lineLimit(1)
-                        Image(systemName: "chevron.down").tkFont(10, weight: .bold)
-                    }
-                    .tkFont(13, weight: .semibold).foregroundStyle(t.text.opacity(0.8))
-                    .padding(.horizontal, 12).frame(height: 34)
-                    .background(Capsule().fill(t.text.opacity(0.08)))
-                }
-                .buttonStyle(.plain)
-                .accessibilityLabel("AI model: \(modelTitle)")
-                .accessibilityIdentifier("modelPill")
                 Spacer(minLength: 4)
                 if let memory, let slug {
                     Button { showUsage = true } label: {
@@ -136,7 +139,7 @@ struct Composer: View {
                             Text("\(Int((memory * 100).rounded()))%").tkFont(12, weight: .medium).monospacedDigit()
                         }
                         .foregroundStyle(memory >= ChatContext.warnAt ? Color.orange : t.secondary)
-                        .padding(.horizontal, 6).frame(height: 34)
+                        .padding(.horizontal, 4).frame(height: 36)
                         .contentShape(Rectangle())
                     }
                     .buttonStyle(.plain)
@@ -147,21 +150,39 @@ struct Composer: View {
                             .presentationCompactAdaptation(.popover)
                     }
                 }
+                Button { modelMenu = true } label: {
+                    HStack(spacing: 7) {
+                        if let id = model.settings.builderModel {
+                            ProviderLogo(maker: ModelName.maker(id, ownedBy: model.buildComputer.models.first { $0.id == id }?.ownedBy), size: 16)
+                        }
+                        Text(modelTitle).lineLimit(1)
+                        Image(systemName: "chevron.down").tkFont(10, weight: .bold).foregroundStyle(t.secondary)
+                    }
+                    .tkFont(14, weight: .medium).foregroundStyle(t.text)
+                    .padding(.leading, 10).padding(.trailing, 12).frame(height: 36)
+                    .background(Capsule().fill(t.text.opacity(0.07)))
+                    .overlay(Capsule().strokeBorder(t.text.opacity(0.08), lineWidth: 0.5))
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("AI model: \(modelTitle)")
+                .accessibilityIdentifier("modelPill")
+                .popover(isPresented: $modelMenu, attachmentAnchor: .rect(.bounds), arrowEdge: .bottom) {
+                    ModelMenu(slug: slug) { modelMenu = false; choosingModel = true }
+                        .presentationCompactAdaptation(.popover)
+                }
                 Button(action: send) {
-                    Image(systemName: "arrow.up").font(.system(size: 16, weight: .bold))
-                        .foregroundStyle(sendEnabled ? appearance.onAccent : t.text.opacity(0.35))
-                        .frame(width: 36, height: 36)
-                        .background(Circle().fill(sendEnabled ? appearance.accentColor : t.text.opacity(0.08)))
+                    Image(systemName: "arrow.up").font(.system(size: 17, weight: .bold))
+                        .foregroundStyle(sendEnabled ? (t.dark ? Color.black : Color.white) : t.text.opacity(0.35))
+                        .frame(width: 40, height: 40)
+                        .background(Circle().fill(sendEnabled ? t.text : t.text.opacity(0.08)))
                 }
                 .buttonStyle(.plain)
                 .disabled(!sendEnabled)
                 .accessibilityLabel("Send")
             }
         }
-        .padding(.horizontal, 14).padding(.top, 14).padding(.bottom, 10)
-        .background(RoundedRectangle(cornerRadius: 26, style: .continuous).fill(t.surface))
-        .overlay(RoundedRectangle(cornerRadius: 26, style: .continuous).strokeBorder(t.hairline))
-        .shadow(color: .black.opacity(t.dark ? 0.4 : 0.06), radius: 18, y: 6)
+        .padding(.horizontal, 12).padding(.top, 15).padding(.bottom, 10)
+        .rocketGlass(RoundedRectangle(cornerRadius: 30, style: .continuous), interactive: false)
         .photosPicker(isPresented: $pickingPhotos, selection: $photoItems, maxSelectionCount: 6, selectionBehavior: .ordered, matching: .images)
         .onChange(of: photoItems) { _, items in
             guard !items.isEmpty else { return }
@@ -200,6 +221,13 @@ struct Composer: View {
             marking = attachments.first
         }
         .task { if model.buildComputer.models.isEmpty, !model.demo { await model.buildComputer.loadModels(model) } }
+        .task {
+            // The screenshot of the open model menu (the chat's own composer only).
+            guard model.demo, LaunchOptions.screen == "workspace-model-menu", slug != nil else { return }
+            try? await Task.sleep(for: .seconds(0.8))
+            modelMenu = true
+        }
+        .onDisappear { dictation.stop() }
     }
 
     /// A picked file written to a temporary folder so Quick Look can show it.

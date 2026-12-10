@@ -31,7 +31,7 @@ extension AppModel {
         spentThisMonth = 12.40
         prepaidFuel = PrepaidFuel(lastSeen: 18.40, afterTopUp: 60)
         buildComputer.models = [
-            ("claude-sonnet-5", 2, 10), ("claude-sonnet-5-thinking", 2, 10), ("claude-opus-5", 5, 25), ("claude-opus-5-thinking", 5, 25),
+            ("claude-sonnet-5", 2, 10), ("claude-sonnet-5-thinking", 2, 10), ("claude-opus-5-5", 5, 25), ("claude-haiku-5-5", 1, 5), ("claude-opus-5", 5, 25), ("claude-opus-5-thinking", 5, 25),
             ("claude-haiku-4-5", 1, 5), ("gpt-6-sol", 2, 10), ("gpt-5.6-terra", 2, 12), ("gemini-4-neon", 3, 15),
             ("deepseek-v4-pro", 1.32, 3.96), ("grok-4.7", 3, 15), ("qwen3.8-max", 1.2, 6), ("kimi-k3", 0.6, 2.5), ("glm-5.4", 0.6, 2.2),
             ("minimax-m3.1-flash", 0.15, 0.6), ("minimax-m3", 0.3, 1.2), ("mimo-v2.6-pro", 0.435, 0.87), ("mimo-v2.6-flash", 0.14, 0.28),
@@ -84,7 +84,7 @@ extension AppModel {
                         text: "Got it. I've looked around and written a plan in five pieces, starting with the scoreboard."),
         ]
         // Home and the chat show Club Scores building, with its live lines (the screens' building state).
-        if ["home", "workspace"].contains(LaunchOptions.screen ?? "") {
+        if ["home", "workspace", "workspace-model-menu"].contains(LaunchOptions.screen ?? "") {
             buildComputer.runningJob["club-scores"] = "demo-job"
             buildComputer.events["club-scores"] = [
                 "Read the saved matches", "Worked out goals and assists", "Writing src/PlayerPage.tsx",

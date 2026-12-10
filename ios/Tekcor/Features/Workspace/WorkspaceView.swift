@@ -52,7 +52,15 @@ struct WorkspaceView: View {
             header
             switch tab {
             case .preview: PreviewTab(project: project, onSent: { tab = .chat })
-            case .chat: ChatTab(project: project, openMilestoneId: $openMilestoneId, showRoadmap: $showRoadmap)
+            case .chat:
+                if model.buildComputer.runningJob[project.slug] != nil {
+                    Button { withAnimation(.snappy) { tab = .preview } } label: { LiveBuildPreview(project: currentProject) }
+                        .buttonStyle(.plain)
+                        .padding(.top, 4).padding(.bottom, 22)
+                        .accessibilityLabel("Live preview of \(currentProject.name). Opens the preview")
+                        .transition(.opacity.combined(with: .scale(scale: 0.96)))
+                }
+                ChatTab(project: project, openMilestoneId: $openMilestoneId, showRoadmap: $showRoadmap)
             case .files: FilesTab(project: currentProject)
             case .plan: PlanTab(project: project, openMilestoneId: openMilestoneId, showRoadmap: $showRoadmap)
             case .canvas: CanvasTab(project: project, onAsked: { tab = .chat })
@@ -121,48 +129,47 @@ struct WorkspaceView: View {
 
     private var currentProject: Project { model.projects.projects.first { $0.slug == project.slug } ?? project }
 
-    /// Back, the app (its thumbnail, name and status; tap for its menu and views), and Preview.
+    /// Back, the app (its thumbnail, name and status; tap for its views), and the project's menu.
     private var header: some View {
-        let tint = AppTint.color(project.slug)
-        let running = model.buildComputer.runningJob[project.slug] != nil
-        return HStack(spacing: 10) {
-            GlassCircle(systemName: "chevron.left", label: "Back") { dismiss() }
+        HStack(spacing: 10) {
+            GlassCircle(systemName: "chevron.left", size: 46, label: "Back") { dismiss() }
+            Spacer(minLength: 0)
             Menu {
-                Picker("View", selection: Binding(get: { tab == .preview ? WorkspaceTab.chat : tab }, set: { t in withAnimation(.snappy) { tab = t } })) {
-                    ForEach([WorkspaceTab.chat, .files, .plan, .canvas]) { w in Label(w.rawValue, systemImage: w.icon).tag(w) }
+                Picker("View", selection: Binding(get: { tab }, set: { t in withAnimation(.snappy) { tab = t } })) {
+                    ForEach([WorkspaceTab.chat, .preview, .files, .plan, .canvas]) { w in Label(w.rawValue, systemImage: w.icon).tag(w) }
                 }
-                Divider()
-                menuItems
             } label: {
                 HStack(spacing: 10) {
                     AppThumb(project: currentProject, size: 34)
                     VStack(alignment: .leading, spacing: 1) {
-                        Text(currentProject.name).tkFont(16, weight: .bold).foregroundStyle(Color.primary).lineLimit(1)
-                        HStack(spacing: 5) {
-                            if running { Circle().fill(tint).frame(width: 7, height: 7) }
-                            Text(statusLine).tkFont(12, weight: .semibold).foregroundStyle(running ? tint : Color.secondary).lineLimit(1)
-                        }
+                        Text(currentProject.name).tkFont(15, weight: .semibold).foregroundStyle(Color.primary).lineLimit(1)
+                        Text(statusLine).tkFont(12).foregroundStyle(Color.secondary).lineLimit(1)
                     }
-                    Spacer(minLength: 0)
-                    Image(systemName: "chevron.down").tkFont(11, weight: .bold).foregroundStyle(Color.secondary)
                 }
-                .padding(.leading, 7).padding(.trailing, 14)
-                .frame(maxWidth: .infinity, minHeight: 48)
+                .padding(.leading, 6).padding(.trailing, 18)
+                .frame(minHeight: 46)
                 .contentShape(Capsule())
             }
             .buttonStyle(.plain)
-            .glassEffect(.regular.interactive(), in: Capsule())
-            .accessibilityLabel("Project menu")
-            GlassCircle(systemName: tab == .preview ? "bubble.left.and.text.bubble.right" : "iphone", label: tab == .preview ? "Chat" : "Preview") {
-                withAnimation(.snappy) { tab = tab == .preview ? .chat : .preview }
+            .rocketGlass(Capsule())
+            .accessibilityLabel("Project views")
+            Spacer(minLength: 0)
+            Menu { menuItems } label: {
+                Image(systemName: "ellipsis").font(.system(size: 17, weight: .semibold)).foregroundStyle(Color.primary)
+                    .frame(width: 46, height: 46).contentShape(Circle())
             }
+            .buttonStyle(.plain)
+            .rocketGlass(Circle())
+            .accessibilityLabel("Project menu")
         }
-        .padding(.horizontal, 12).padding(.top, 6).padding(.bottom, 8)
+        .padding(.horizontal, 16).padding(.top, 6).padding(.bottom, 8)
         .overlay(alignment: .center) { if exporting { ProgressView() } }
     }
 
+    private var versions: Int { (model.threads[project.slug] ?? []).filter { $0.commitSha != nil }.count }
+
     private var statusLine: String {
-        if model.buildComputer.runningJob[project.slug] != nil { return "Building…" }
+        if model.buildComputer.runningJob[project.slug] != nil { return "Building · version \(versions + 1)" }
         if tab != .chat { return tab.rawValue }
         if model.published[project.slug] != nil { return "Published" }
         return "Edited \(shortAgo(currentProject.updatedAt))"
@@ -381,5 +388,32 @@ struct ProjectSkillsSheet: View {
             .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } } }
             .task { await model.loadSkills(slug) }
         }
+    }
+}
+
+/// The app as it is right now, phone-sized above the chat while it builds, with how far it is.
+struct LiveBuildPreview: View {
+    var project: Project
+    @Environment(AppModel.self) private var model
+    @Environment(\.colorScheme) private var scheme
+
+    var body: some View {
+        let pct = buildPercent(project.slug, model)
+        SitePreview(project: project, width: 196, radius: 28)
+            .shadow(color: .black.opacity(scheme == .dark ? 0.6 : 0.18), radius: 24, y: 14)
+            .overlay(alignment: .bottom) {
+                HStack(spacing: 8) {
+                    if let pct { ProgressRing(fraction: Double(pct) / 100, size: 18).foregroundStyle(.white) } else { ProgressView().controlSize(.small).tint(.white) }
+                    Text(pct.map { "\($0)%" } ?? "Building").fontWeight(.semibold).foregroundStyle(.white)
+                    Text("· building").foregroundStyle(.white.opacity(0.7))
+                }
+                .tkFont(13)
+                .padding(.horizontal, 14).frame(height: 36)
+                .background(Capsule().fill(Color.black.opacity(0.72)))
+                .overlay(Capsule().strokeBorder(Color.white.opacity(0.16), lineWidth: 0.5))
+                .environment(\.colorScheme, .dark)
+                .offset(y: 18)
+            }
+            .frame(maxWidth: .infinity)
     }
 }

@@ -63,6 +63,7 @@ final class ScreenshotTests: XCTestCase {
         ("57-mcp-list", ["-screen", "integrations-mcp-list"]),
         ("58-quick-checklist", ["-screen", "workspace-quick-list"]),
         ("59-ready", ["-screen", "workspace-ready"]),
+        ("60-model-menu", ["-screen", "workspace-model-menu"]),
     ]
 
     override func setUp() { continueAfterFailure = true }
@@ -87,7 +88,7 @@ final class ScreenshotTests: XCTestCase {
                 app.launchArguments = ["-demo", "-appearance", mode] + s.args
                 app.launch()
                 XCTAssertTrue(app.wait(for: .runningForeground, timeout: 20))
-                sleep(3)
+                sleep(4)
                 let shot = XCUIScreen.main.screenshot()
                 let path = "\(dir)/\(s.name)-\(mode).png"
                 try shot.pngRepresentation.write(to: URL(fileURLWithPath: path))

@@ -13,11 +13,12 @@ final class ThinkingTests: XCTestCase {
 
     func testClaudeGetsEffortLevelsWithMaxWhereSupported() {
         let c = Thinking.choices(for: "claude-sonnet-5", catalog: catalog)
-        XCTAssertEqual(c.map(\.label), ["Low", "Medium", "High", "Max"])
-        XCTAssertEqual(c.map(\.effort), ["low", "medium", "high", "max"])
+        XCTAssertEqual(c.map(\.label), ["Low", "Medium", "High", "X-High", "Max"])
+        XCTAssertEqual(c.map(\.effort), ["low", "medium", "high", "xhigh", "max"])
         XCTAssertTrue(c.allSatisfy { $0.modelId == "claude-sonnet-5" })
         XCTAssertEqual(Thinking.choices(for: "claude-sonnet-5-thinking", catalog: catalog), c)
-        XCTAssertEqual(Thinking.choices(for: "claude-opus-4-8", catalog: catalog).map(\.label), ["Low", "Medium", "High", "Max"])
+        XCTAssertEqual(Thinking.choices(for: "claude-opus-4-8", catalog: catalog).map(\.label), ["Low", "Medium", "High", "X-High", "Max"])
+        XCTAssertEqual(Thinking.choices(for: "claude-sonnet-4-6", catalog: catalog).map(\.label), ["Low", "Medium", "High", "Max"])
         XCTAssertEqual(Thinking.choices(for: "claude-opus-4-5", catalog: catalog).map(\.label), ["Low", "Medium", "High"])
     }
 

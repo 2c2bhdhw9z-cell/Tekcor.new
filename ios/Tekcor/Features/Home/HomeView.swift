@@ -16,56 +16,72 @@ struct HomeView: View {
     @State private var attachments: [Attachment] = []
     @State private var creating = false
 
+    @State private var current: String?
+    @State private var searching = false
+
     var body: some View {
         let t = TK(scheme: scheme, appearance: appearance)
         let list = model.projects.visible.filter(\.pinned) + model.projects.visible.filter { !$0.pinned }
-        let hero = heroProject(list)
-        let rest = list.filter { $0.slug != hero?.slug }
-        ScrollView {
-            VStack(alignment: .leading, spacing: 0) {
-                warnings
-                if list.isEmpty {
-                    Text("Describe an app below. Rocket plans it, builds it and keeps it on your GitHub.")
-                        .tkFont(15).foregroundStyle(t.secondary)
-                        .padding(.top, 14).padding(.horizontal, 4)
-                        .fixedSize(horizontal: false, vertical: true)
+        let shown = list.first { $0.slug == current } ?? list.first
+        VStack(spacing: 0) {
+            topBar(t, list)
+                .padding(.horizontal, 16).padding(.top, 4)
+            warnings.padding(.horizontal, 20)
+            if list.isEmpty {
+                Spacer()
+                VStack(spacing: 10) {
+                    Text("Your apps live here").tkFont(26, weight: .bold)
+                    Text("Describe one below. Rocket plans it, builds it and keeps it on your GitHub.")
+                        .tkFont(16).foregroundStyle(t.secondary).multilineTextAlignment(.center)
                 }
-                if let hero {
-                    Button { path.append(hero) } label: { HeroCard(project: hero) }
-                        .buttonStyle(.plain)
-                        .contextMenu { projectMenu(hero) }
-                        .padding(.top, 8)
-                        .accessibilityIdentifier("heroCard")
-                }
-                if !rest.isEmpty {
-                    HStack(alignment: .firstTextBaseline) {
-                        Text(hero == nil ? "Your projects" : "Recent").tkFont(20, weight: .bold)
-                        Spacer()
-                        Text("\(list.count) app\(list.count == 1 ? "" : "s")").tkFont(15).foregroundStyle(t.secondary)
-                    }
-                    .padding(.top, 26).padding(.bottom, 12).padding(.horizontal, 4)
-                    LazyVGrid(columns: [GridItem(.flexible(), spacing: 14), GridItem(.flexible(), spacing: 14)], spacing: 14) {
-                        ForEach(rest) { p in
-                            Button { path.append(p) } label: { AppTile(project: p) }
-                                .buttonStyle(.plain)
-                                .contextMenu { projectMenu(p) }
-                                .accessibilityLabel("Open \(p.name)")
+                .padding(.horizontal, 40)
+                Spacer()
+            } else {
+                GeometryReader { g in
+                    let cardW = max(120, min(g.size.width * 0.6, (g.size.height - 150) * 390 / 844))
+                    VStack(spacing: 0) {
+                        ScrollView(.horizontal) {
+                            LazyHStack(spacing: 16) {
+                                ForEach(list) { p in
+                                    Button { path.append(p) } label: {
+                                        SitePreview(project: p, width: cardW, radius: cardW * 0.135)
+                                            .shadow(color: .black.opacity(t.dark ? 0.55 : 0.18), radius: 28, y: 18)
+                                    }
+                                    .buttonStyle(.plain)
+                                    .contextMenu { projectMenu(p) }
+                                    .accessibilityLabel("Open \(p.name)")
+                                    .scrollTransition(.interactive, axis: .horizontal) { c, phase in
+                                        c.scaleEffect(phase.isIdentity ? 1 : 0.88)
+                                            .opacity(phase.isIdentity ? 1 : (t.dark ? 0.5 : 0.75))
+                                    }
+                                    .id(p.slug)
+                                }
+                            }
+                            .scrollTargetLayout()
+                            .padding(.vertical, 26)
                         }
+                        .contentMargins(.horizontal, (g.size.width - cardW) / 2, for: .scrollContent)
+                        .scrollTargetBehavior(.viewAligned)
+                        .scrollPosition(id: $current)
+                        .scrollIndicators(.hidden)
+                        .scrollClipDisabled()
+                        .frame(height: cardW * 844 / 390 + 52)
+                        if let shown { caption(t, shown, list) }
+                        Spacer(minLength: 0)
                     }
+                    .frame(width: g.size.width)
                 }
             }
-            .padding(.horizontal, 16).padding(.bottom, 16)
         }
-        .scrollIndicators(.hidden)
-        .scrollEdgeEffectStyle(.soft, for: .top)
         .safeAreaBar(edge: .bottom) {
             Composer(draft: $prompt, attachments: $attachments, placeholder: "Describe a new app", canSend: !creating) { Task { await make() } }
                 .overlay { if creating { ProgressView().controlSize(.large) } }
-                .padding(.horizontal, 12).padding(.bottom, 6)
+                .padding(.horizontal, 14).padding(.bottom, 6)
         }
-        .navigationTitle("Your apps")
-        .navigationBarTitleDisplayMode(.large)
-        .toolbar { ToolbarItemGroup(placement: .topBarTrailing) { topBar(t) } }
+        .toolbar(.hidden, for: .navigationBar)
+        .sheet(isPresented: $searching) {
+            ProjectSearchSheet(projects: list, open: { p in searching = false; path.append(p) }, bringIn: { searching = false; importing = true })
+        }
         .sheet(isPresented: $importing) {
             ImportSheet { p in importing = false; path.append(p) }
         }
@@ -95,12 +111,6 @@ struct HomeView: View {
         }
     }
 
-    /// The app that's building now; otherwise the one with a milestone in progress.
-    private func heroProject(_ list: [Project]) -> Project? {
-        list.first { model.buildComputer.runningJob[$0.slug] != nil }
-            ?? list.first { p in model.roadmap(for: p.slug).milestones.contains { $0.status == .inProgress } }
-    }
-
     @ViewBuilder private var warnings: some View {
         if let warning = model.keyBalance?.warning() {
             Button { settings = true } label: {
@@ -123,38 +133,53 @@ struct HomeView: View {
         CertificateBanner().padding(.top, 6).padding(.bottom, 4)
     }
 
-    /// The fuel chip (opens Connections) and your initial (Settings, Connections, Bring in a project).
-    @ViewBuilder private func topBar(_ t: TK) -> some View {
-        Button { path.append(MainRoute.integrations) } label: {
-            HStack(spacing: 6) {
-                Image(systemName: "fuelpump.fill")
-                Text(fuelLeft).monospacedDigit()
+    /// Settings, the app that's building (with how far it is) and search, in glass.
+    @ViewBuilder private func topBar(_ t: TK, _ list: [Project]) -> some View {
+        HStack(spacing: 10) {
+            GlassCircle(systemName: "gearshape", size: 46, label: "Settings") { settings = true }
+                .accessibilityIdentifier("settingsButton")
+            Spacer(minLength: 0)
+            if let b = list.first(where: { model.buildComputer.runningJob[$0.slug] != nil }) {
+                Button { path.append(b) } label: { BuildingPill(project: b) }
+                    .buttonStyle(.plain)
             }
-            .tkFont(15, weight: .semibold)
-            .foregroundStyle(t.text)
+            Spacer(minLength: 0)
+            GlassCircle(systemName: "magnifyingglass", size: 46, label: "Find an app") { searching = true }
         }
-        .accessibilityLabel("Fuel left: \(fuelLeft). Opens Connections")
-        Menu {
-            Button { settings = true } label: { Label("Settings", systemImage: "gearshape") }
-            Button { path.append(MainRoute.integrations) } label: { Label("Connections", systemImage: "puzzlepiece.extension") }
-            Button { importing = true } label: { Label("Bring in a project", systemImage: "tray.and.arrow.down") }
-        } label: {
-            Text(initial)
-                .font(.system(size: 15, weight: .bold))
-                .foregroundStyle(t.dark ? Color.black : Color.white)
-                .frame(width: 32, height: 32)
-                .background(Circle().fill(t.text))
-        }
-        .accessibilityLabel("Settings")
-        .accessibilityIdentifier("settingsButton")
     }
 
-    private var initial: String {
-        String((model.user?.name ?? model.user?.login ?? "?").prefix(1)).uppercased()
-    }
-
-    private var fuelLeft: String {
-        model.prepaidFuel.lastSeen.map { String(format: "$%.2f", $0) } ?? "Fuel"
+    /// The app in the middle: its name, whether it's live or building, and which page this is.
+    @ViewBuilder private func caption(_ t: TK, _ p: Project, _ list: [Project]) -> some View {
+        let running = model.buildComputer.runningJob[p.slug] != nil
+        let live = model.published[p.slug] != nil
+        let versions = (model.threads[p.slug] ?? []).filter { $0.commitSha != nil }.count
+        VStack(spacing: 6) {
+            Text(p.name).tkFont(26, weight: .bold).foregroundStyle(t.text).lineLimit(1)
+            HStack(spacing: 7) {
+                if running {
+                    ProgressView().controlSize(.mini)
+                    Text(buildPercent(p.slug, model).map { "Building · \($0)%" } ?? "Building…")
+                } else {
+                    if live { Circle().fill(Color.green).frame(width: 7, height: 7) }
+                    Text(([live ? "Live" : nil, versions > 0 ? "version \(versions)" : nil, "edited \(shortAgo(p.updatedAt))"] as [String?])
+                        .compactMap { $0 }.joined(separator: " · ").capitalizedFirst)
+                }
+            }
+            .tkFont(15).foregroundStyle(t.secondary)
+            if list.count > 1 {
+                HStack(spacing: 7) {
+                    ForEach(list.prefix(8)) { q in
+                        Capsule().fill(q.slug == p.slug ? t.text : t.text.opacity(0.25))
+                            .frame(width: q.slug == p.slug ? 18 : 7, height: 7)
+                    }
+                }
+                .padding(.top, 10)
+                .animation(.snappy, value: p.slug)
+                .accessibilityHidden(true)
+            }
+        }
+        .padding(.horizontal, 24)
+        .accessibilityElement(children: .combine)
     }
 
     @ViewBuilder
@@ -196,8 +221,8 @@ struct HomeView: View {
     }
 }
 
-/// The app that's building (or has a milestone in progress): its preview, the steps and progress.
-struct HeroCard: View {
+/// "Club Scores is building · 62%" in glass, at the top of Home.
+struct BuildingPill: View {
     var project: Project
     @Environment(AppModel.self) private var model
     @Environment(Appearance.self) private var appearance
@@ -205,97 +230,70 @@ struct HeroCard: View {
 
     var body: some View {
         let t = TK(scheme: scheme, appearance: appearance)
-        let tint = AppTint.color(project.slug)
-        let running = model.buildComputer.runningJob[project.slug] != nil
-        let steps = ProjectSteps(project: project, model: model)
-        HStack(alignment: .top, spacing: 16) {
-            AppPreview(project: project, radius: 18, nameSize: 15)
-                .frame(width: 118, height: 236)
-            VStack(alignment: .leading, spacing: 0) {
-                StatusLabel(text: running ? "Building" : "In progress", tint: tint)
-                Text(project.name).tkFont(24, weight: .bold).foregroundStyle(t.text)
-                    .lineLimit(2).padding(.top, 8)
-                if let now = steps.current {
-                    Text(now).tkFont(14).foregroundStyle(t.secondary).lineLimit(2).padding(.top, 2)
-                }
-                VStack(alignment: .leading, spacing: 10) {
-                    ForEach(Array(steps.items.prefix(4).enumerated()), id: \.offset) { _, s in
-                        HStack(spacing: 10) {
-                            StepMark(state: s.kind, tint: tint)
-                            Text(s.title).tkFont(15, weight: s.kind == .working ? .semibold : .regular)
-                                .foregroundStyle(s.kind == .todo ? t.secondary : t.text).lineLimit(1)
+        let pct = buildPercent(project.slug, model)
+        HStack(spacing: 9) {
+            if let pct { ProgressRing(fraction: Double(pct) / 100, size: 20) } else { ProgressView().controlSize(.small) }
+            (Text(project.name).fontWeight(.semibold).foregroundStyle(t.text) + Text(" is building").foregroundStyle(t.secondary))
+                .lineLimit(1)
+            if let pct { Text("\(pct)%").fontWeight(.semibold).monospacedDigit().foregroundStyle(t.text) }
+        }
+        .tkFont(14)
+        .padding(.horizontal, 16).frame(height: 46)
+        .rocketGlass(Capsule())
+        .accessibilityElement(children: .combine)
+        .accessibilityIdentifier("buildingPill")
+    }
+}
+
+/// A thin progress ring.
+struct ProgressRing: View {
+    var fraction: Double
+    var size: CGFloat = 20
+    var body: some View {
+        ZStack {
+            Circle().stroke(Color.primary.opacity(0.2), lineWidth: size * 0.12)
+            Circle().trim(from: 0, to: fraction).stroke(Color.primary, style: StrokeStyle(lineWidth: size * 0.12, lineCap: .round))
+                .rotationEffect(.degrees(-90))
+        }
+        .frame(width: size, height: size)
+    }
+}
+
+/// Find an app by name, or bring one in.
+struct ProjectSearchSheet: View {
+    var projects: [Project]
+    var open: (Project) -> Void
+    var bringIn: () -> Void
+    @State private var query = ""
+    @Environment(\.dismiss) private var dismiss
+
+    var body: some View {
+        NavigationStack {
+            List {
+                ForEach(projects.filter { query.isEmpty || $0.name.localizedCaseInsensitiveContains(query) }) { p in
+                    Button { open(p) } label: {
+                        HStack(spacing: 12) {
+                            AppThumb(project: p, size: 34)
+                            Text(p.name).tkFont(16)
+                            Spacer()
+                            Text(shortAgo(p.updatedAt)).tkFont(13).foregroundStyle(.secondary)
                         }
                     }
+                    .buttonStyle(.plain)
                 }
-                .padding(.top, 16)
-                Spacer(minLength: 14)
-                if !steps.items.isEmpty {
-                    SegmentBar(parts: steps.items.map { $0.kind == .done ? 1 : $0.kind == .working ? 0.5 : 0 }, tint: tint)
-                    Text(steps.summary).tkFont(13).foregroundStyle(t.secondary).monospacedDigit().padding(.top, 8)
-                }
+                Section { Button { bringIn() } label: { Label("Bring in a project", systemImage: "tray.and.arrow.down") } }
             }
-            .frame(maxWidth: .infinity, minHeight: 236, alignment: .topLeading)
+            .searchable(text: $query, placement: .navigationBarDrawer(displayMode: .always), prompt: "Your apps")
+            .navigationTitle("Find an app")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } } }
         }
-        .padding(14)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .cardSurface(radius: 28)
+        .presentationDetents([.medium, .large])
     }
 }
 
-/// A project's steps for the hero and live cards: its roadmap milestones, or the build's live lines.
-struct ProjectSteps {
-    struct Item { var title: String; var kind: StepMark.Kind }
-    var items: [Item] = []
-    var current: String?
-    var summary = ""
-
-    @MainActor
-    init(project: Project, model: AppModel) {
-        let milestones = model.roadmap(for: project.slug).milestones.sorted { $0.position < $1.position }
-        let job = model.buildComputer.runningJob[project.slug]
-        let lines = (model.buildComputer.events[project.slug] ?? []).filter { $0.jobId == job && $0.type != "needs_answer" }.map(\.text)
-        if !milestones.isEmpty {
-            items = milestones.map { Item(title: $0.title, kind: $0.status == .done ? .done : $0.status == .inProgress ? .working : .todo) }
-            // Keep the step in progress in view: start just before it when the list is long.
-            if let i = items.firstIndex(where: { $0.kind == .working }), i > 2 { items = Array(items.dropFirst(i - 2)) }
-            let done = milestones.filter { $0.status == .done }.count
-            summary = "\(done) of \(milestones.count) done"
-            current = job != nil ? lines.last : milestones.first { $0.status == .inProgress }?.description
-        } else if job != nil {
-            let recent = Array(lines.suffix(4))
-            items = recent.enumerated().map { Item(title: $0.element, kind: $0.offset == recent.count - 1 ? .working : .done) }
-            summary = "Working"
-        }
-    }
-}
-
-/// One app in the Home grid: its preview, then its name and when it last changed.
-struct AppTile: View {
-    var project: Project
-    @Environment(AppModel.self) private var model
-    @Environment(Appearance.self) private var appearance
-    @Environment(\.colorScheme) private var scheme
-
-    var body: some View {
-        let t = TK(scheme: scheme, appearance: appearance)
-        let running = model.buildComputer.runningJob[project.slug] != nil
-        VStack(alignment: .leading, spacing: 0) {
-            AppPreview(project: project, radius: 0, nameSize: 19)
-                .frame(height: 190)
-            HStack(spacing: 8) {
-                VStack(alignment: .leading, spacing: 1) {
-                    Text(project.name).tkFont(16, weight: .semibold).foregroundStyle(t.text).lineLimit(1)
-                    Text(running ? "Building…" : "Edited \(shortAgo(project.updatedAt))")
-                        .tkFont(13).foregroundStyle(running ? AppTint.color(project.slug) : t.secondary).lineLimit(1)
-                }
-                Spacer(minLength: 0)
-                if project.pinned { Image(systemName: "pin.fill").tkFont(11).foregroundStyle(t.tertiary) }
-            }
-            .padding(.horizontal, 14).padding(.vertical, 12)
-        }
-        .clipShape(RoundedRectangle(cornerRadius: 24, style: .continuous))
-        .cardSurface(radius: 24)
-    }
+extension String {
+    var capitalizedFirst: String { prefix(1).uppercased() + dropFirst() }
 }
 
 /// The Home fuel gauge: a flat accent arc with the percent left inside.

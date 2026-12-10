@@ -19,59 +19,40 @@ struct SettingsSheet: View {
         NavigationStack {
         ScrollView {
             VStack(alignment: .leading, spacing: 10) {
-                HStack(spacing: 14) {
-                    Text(String((model.user?.name ?? model.user?.login ?? "?").prefix(1)).uppercased())
-                        .font(.system(size: 24, weight: .bold, design: .rounded))
-                        .foregroundStyle(appearance.onAccent)
-                        .frame(width: 56, height: 56)
-                        .background(Circle().fill(appearance.accentColor))
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text(model.user?.name ?? model.user?.login ?? "Not signed in").tkFont(20, weight: .bold)
-                        Text(model.user.map { "@\($0.login) · projects live on your GitHub" } ?? "Sign in to keep projects in GitHub")
-                            .tkFont(13).foregroundStyle(t.secondary)
-                    }
-                    Spacer(minLength: 0)
-                }
-                .padding(16)
-                .cardSurface(radius: 24)
-                .padding(.bottom, 6)
+                profileCard(t)
+                fuelCard(t)
+                themeSegments(t)
 
-                TKCaps("Look")
-                Button { showLook = true } label: {
-                    TKRow {
-                        HStack(spacing: 12) {
-                            SettingsRow("Theme and colour", "paintpalette.fill", appearance.accentColor)
-                            Spacer()
-                            Text(appearance.theme.title).tkFont(14).foregroundStyle(t.secondary)
-                            Circle().fill(appearance.accentColor).frame(width: 22, height: 22)
-                            chevron
-                        }
-                    }
+                VStack(spacing: 0) {
+                    NavigationLink { BuildComputerPage() } label: { listRow(t, "Build computer", "cpu", buildStatus) }
+                        .accessibilityIdentifier("buildComputerRow")
+                    listDivider(t)
+                    NavigationLink { IntegrationsView().tkPage() } label: { listRow(t, "GitHub", "chevron.left.forwardslash.chevron.right", model.user == nil ? "Not signed in" : "Connected") }
+                    listDivider(t)
+                    NavigationLink { IntegrationsView().tkPage() } label: { listRow(t, "Supabase", "cylinder.split.1x2", model.supabaseProject == nil ? "Not set up" : "Connected") }
+                        .accessibilityIdentifier("integrationsRow")
+                    listDivider(t)
+                    Button {
+                        if let u = URL(string: UIApplication.openNotificationSettingsURLString) { UIApplication.shared.open(u) }
+                    } label: { listRow(t, "Notifications", "bell", "") }
+                    listDivider(t)
+                    Button { showLook = true } label: { listRow(t, "Theme and colour", "paintpalette", appearance.theme.title) }
+                        .accessibilityIdentifier("colourRow")
                 }
                 .buttonStyle(.plain)
-                .accessibilityIdentifier("colourRow")
+                .background(RoundedRectangle(cornerRadius: 24, style: .continuous).fill(t.raised))
+                .overlay(RoundedRectangle(cornerRadius: 24, style: .continuous).strokeBorder(t.hairline))
 
-                TKCaps("Fuel")
-                VStack(alignment: .leading, spacing: 4) {
-                    Text("Spent this month").tkFont(14, weight: .medium).foregroundStyle(t.secondary)
-                    Text(String(format: "$%.2f", model.spentThisMonth)).tkFont(34, weight: .heavy).monospacedDigit()
-                        .foregroundStyle(t.text)
+                Button { confirmSignOut = true } label: {
+                    Text("Sign out").tkFont(17, weight: .medium).foregroundStyle(.red)
+                        .frame(maxWidth: .infinity, minHeight: 48)
                 }
-                .padding(18)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .cardSurface(radius: 24)
-                .accessibilityElement(children: .combine)
-                foot("Rocket warns at 80% and stops all AI at 100%. Month runs in \(model.settings.timeZone).")
+                .buttonStyle(.plain)
+                .disabled(model.user == nil)
+                .padding(.vertical, 6)
 
-                E2BCreditCard()
-
-                TKCaps("AI")
-                BuildComputerCard(alwaysShow: true)
+                TKCaps("Helper AI")
                 card {
-                    menuRow("Builder model", model.settings.builderModel) { v in
-                        Task { await model.updateSettings("tekcor: builder model") { $0.builderModel = v } }
-                    }
-                    divider
                     menuRow("Cheap helper", model.settings.cheapModel) { v in
                         Task { await model.updateSettings("tekcor: cheap model") { $0.cheapModel = v } }
                     }
@@ -95,18 +76,8 @@ struct SettingsSheet: View {
                     }
                     .buttonStyle(.plain)
                     .accessibilityIdentifier("connectionsRow")
-                    divider
-                    HStack {
-                        Button("Refresh models") { Task { await model.buildComputer.loadModels(model) } }
-                        Spacer()
-                        if model.buildComputer.isReady {
-                            Button("Pause") { Task { await model.buildComputer.pause() } }
-                        }
-                    }
-                    .tkFont(15, weight: .medium).foregroundStyle(appearance.accentText)
-                    .frame(minHeight: 36)
                 }
-                foot("Rocket starts on a mid-priced model. Plans and roadmaps use the planning model. It pauses itself when you're not building.")
+                foot("The model that builds is picked from the chip in the chat box. Plans and roadmaps use the planning model.")
 
                 SupabaseSection()
 
@@ -197,11 +168,6 @@ struct SettingsSheet: View {
         .navigationTitle("Settings")
         .navigationBarTitleDisplayMode(.large)
         .toolbar {
-            ToolbarItem(placement: .topBarLeading) {
-                Button("Sign out") { confirmSignOut = true }
-                    .tkFont(15, weight: .semibold).foregroundStyle(.red)
-                    .disabled(model.user == nil)
-            }
             ToolbarItem(placement: .topBarTrailing) {
                 Button { dismiss() } label: { Image(systemName: "xmark") }.accessibilityLabel("Close")
             }
@@ -225,6 +191,120 @@ struct SettingsSheet: View {
         } message: {
             Text("Your projects stay in your GitHub account. Your AI and E2B keys stay on this iPhone.")
         }
+    }
+
+    private var buildStatus: String {
+        switch model.buildComputer.status {
+        case .ready: return "Ready"
+        case .working: return "Getting ready"
+        case .failed: return "Problem"
+        case .notSetUp: return "Paused"
+        }
+    }
+
+    private func profileCard(_ t: TK) -> some View {
+        let name = model.user?.name ?? model.user?.login ?? "Not signed in"
+        let initials = name.split(separator: " ").prefix(2).compactMap(\.first).map(String.init).joined().uppercased()
+        return HStack(spacing: 14) {
+            Text(initials.isEmpty ? "?" : initials)
+                .font(.system(size: 19, weight: .semibold, design: .rounded))
+                .foregroundStyle(t.text)
+                .frame(width: 54, height: 54)
+                .background(Circle().fill(t.text.opacity(0.1)))
+                .overlay(Circle().strokeBorder(t.text.opacity(0.1), lineWidth: 0.5))
+            VStack(alignment: .leading, spacing: 2) {
+                Text(name).tkFont(19, weight: .semibold).foregroundStyle(t.text)
+                Text(model.user.map { "@\($0.login) · \(model.projects.projects.count) apps on GitHub" } ?? "Sign in to keep apps in GitHub")
+                    .tkFont(14).foregroundStyle(t.secondary).lineLimit(1)
+            }
+            Spacer(minLength: 0)
+        }
+        .padding(16)
+        .background(RoundedRectangle(cornerRadius: 24, style: .continuous).fill(t.raised))
+        .overlay(RoundedRectangle(cornerRadius: 24, style: .continuous).strokeBorder(t.hairline))
+        .accessibilityElement(children: .combine)
+    }
+
+    private func fuelCard(_ t: TK) -> some View {
+        let fuel = model.prepaidFuel
+        return VStack(alignment: .leading, spacing: 10) {
+            HStack {
+                Text("Fuel").tkFont(15).foregroundStyle(t.secondary)
+                Spacer()
+                if let u = URL(string: "https://oneprovider.dev") {
+                    Link("Add fuel", destination: u).tkFont(15, weight: .semibold).foregroundStyle(t.text)
+                }
+            }
+            if let left = fuel.lastSeen {
+                HStack(alignment: .firstTextBaseline, spacing: 10) {
+                    Text(String(format: "$%.2f", left)).tkFont(44, weight: .bold).monospacedDigit().foregroundStyle(t.text)
+                    if let full = fuel.afterTopUp {
+                        Text(String(format: "left of $%.2f", full)).tkFont(15).foregroundStyle(t.secondary)
+                    }
+                }
+            } else {
+                Text("Your OneProvider balance shows here once Rocket can read it.").tkFont(15).foregroundStyle(t.secondary)
+            }
+            if let f = fuel.fraction {
+                GeometryReader { g in
+                    ZStack(alignment: .leading) {
+                        Capsule().fill(t.text.opacity(0.1))
+                        Capsule().fill(f <= 0.1 ? Color.orange : t.text).frame(width: max(6, g.size.width * f))
+                    }
+                }
+                .frame(height: 6)
+            }
+            Text(String(format: "$%.2f spent this month", model.spentThisMonth)).tkFont(13).foregroundStyle(t.secondary).monospacedDigit()
+        }
+        .padding(18)
+        .background(RoundedRectangle(cornerRadius: 24, style: .continuous).fill(t.raised))
+        .overlay(RoundedRectangle(cornerRadius: 24, style: .continuous).strokeBorder(t.hairline))
+        .accessibilityElement(children: .combine)
+    }
+
+    private func themeSegments(_ t: TK) -> some View {
+        let options: [(ThemeChoice, String, String?)] = [(.system, "System", "gearshape"), (.dark, "Dark", "moon"), (.light, "Light", "sun.max")]
+        return HStack(spacing: 2) {
+            ForEach(options, id: \.0) { o in
+                let on = appearance.theme == o.0
+                Button { withAnimation(.snappy) { model.setTheme(o.0) } } label: {
+                    HStack(spacing: 7) {
+                        if let i = o.2 { Image(systemName: i).font(.system(size: 14, weight: .medium)) }
+                        Text(o.1)
+                    }
+                    .tkFont(16, weight: on ? .semibold : .regular)
+                    .foregroundStyle(on ? t.text : t.secondary)
+                    .frame(maxWidth: .infinity, minHeight: 42)
+                    .background { if on { Capsule().fill(t.dark ? Color.black.opacity(0.55) : Color.white).shadow(color: .black.opacity(0.12), radius: 3, y: 1) } }
+                    .contentShape(Capsule())
+                }
+                .buttonStyle(.plain)
+                .accessibilityAddTraits(on ? .isSelected : [])
+            }
+        }
+        .padding(4)
+        .background(Capsule().fill(t.raised))
+        .overlay(Capsule().strokeBorder(t.hairline))
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel("Appearance")
+    }
+
+    private func listRow(_ t: TK, _ title: String, _ icon: String, _ value: String) -> some View {
+        HStack(spacing: 14) {
+            Image(systemName: icon).font(.system(size: 15, weight: .regular)).foregroundStyle(t.text)
+                .frame(width: 32, height: 32)
+                .background(RoundedRectangle(cornerRadius: 9, style: .continuous).strokeBorder(t.text.opacity(0.14)))
+            Text(title).tkFont(17).foregroundStyle(t.text)
+            Spacer()
+            Text(value).tkFont(16).foregroundStyle(t.secondary).lineLimit(1)
+            chevron
+        }
+        .padding(.horizontal, 16).frame(minHeight: 58)
+        .contentShape(Rectangle())
+    }
+
+    private func listDivider(_ t: TK) -> some View {
+        Rectangle().fill(t.hairline).frame(height: 0.5).padding(.leading, 62)
     }
 
     private func projectName(_ slug: String) -> String {
@@ -309,6 +389,34 @@ struct SettingsSheet: View {
 }
 
 /// A row: a plain monochrome SF Symbol, then the title (no coloured tiles; the tint argument is ignored).
+/// The build computer: its state, what E2B credit is left, and Pause.
+struct BuildComputerPage: View {
+    @Environment(AppModel.self) private var model
+    @Environment(Appearance.self) private var appearance
+
+    var body: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 12) {
+                BuildComputerCard(alwaysShow: true)
+                E2BCreditCard()
+                HStack {
+                    Button("Refresh models") { Task { await model.buildComputer.loadModels(model) } }
+                    Spacer()
+                    if model.buildComputer.isReady {
+                        Button("Pause") { Task { await model.buildComputer.pause() } }
+                    }
+                }
+                .tkFont(15, weight: .medium).foregroundStyle(appearance.accentText)
+                .padding(.horizontal, 6).frame(minHeight: 44)
+                Text("It pauses itself when you're not building.").tkFont(12).foregroundStyle(.secondary).padding(.horizontal, 6)
+            }
+            .padding(16)
+        }
+        .navigationTitle("Build computer")
+        .navigationBarTitleDisplayMode(.inline)
+    }
+}
+
 struct SettingsRow: View {
     var title: String
     var icon: String
