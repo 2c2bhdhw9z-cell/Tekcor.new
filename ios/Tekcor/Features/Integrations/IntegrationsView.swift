@@ -28,7 +28,11 @@ struct IntegrationsView: View {
                 HStack(spacing: 10) {
                     smallCard(t, "Build computer", "hammer", on: model.demo || Keychain.has(.e2bSandboxesProjectKey),
                               value: model.buildComputer.isReady ? "Running" : nil)
-                    smallCard(t, "Supabase", "cylinder.split.1x2", on: model.demo || Keychain.has(.supabaseToken))
+                    NavigationLink { SupabasePage() } label: {
+                        smallCard(t, "Supabase", "cylinder.split.1x2", on: model.demo || Keychain.has(.supabaseToken))
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityIdentifier("supabaseTile")
                 }
                 .padding(.bottom, 6)
 
@@ -74,9 +78,7 @@ struct IntegrationsView: View {
             .padding(.horizontal, 18)
         }
         .scrollIndicators(.hidden)
-        .scrollEdgeEffectStyle(.soft, for: .top)
-        .navigationTitle("Connections")
-        .navigationBarTitleDisplayMode(.large)
+        .pageHeader("Connections", leading: .back)
         .sheet(isPresented: $showSkills) { SkillsListSheet() }
         .sheet(item: $adding) { k in AddServiceSheet(kind: k, demoChecked: model.demo && LaunchOptions.screen == "integrations-add-tool") }
         .sheet(isPresented: $addingSkill) { AddSkillSheet(demoReview: model.demo && LaunchOptions.screen == "integrations-add-skill", demoSearch: model.demo && LaunchOptions.screen == "integrations-skill-search") }
@@ -319,3 +321,14 @@ struct SkillsListSheet: View {
 
 private struct OpenedID: Identifiable { var id: String }
 extension Integration.Kind: Identifiable { public var id: String { rawValue } }
+
+/// Supabase setup, opened from the Supabase tile: paste the token, connect, or get one from Supabase.
+struct SupabasePage: View {
+    var body: some View {
+        ScrollView {
+            SupabaseSection().padding(16)
+        }
+        .scrollIndicators(.hidden)
+        .pageHeader("Supabase", leading: .back)
+    }
+}

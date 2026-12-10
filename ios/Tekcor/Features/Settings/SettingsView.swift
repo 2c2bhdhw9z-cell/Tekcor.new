@@ -11,7 +11,6 @@ struct SettingsSheet: View {
     @State private var showKeys = false
     @State private var confirmSignOut = false
     @State private var showPerms = false
-    @State private var showConnections = LaunchOptions.screen == "settings-connections"
     @State private var showWipe = LaunchOptions.screen == "settings-delete-all"
 
     var body: some View {
@@ -28,9 +27,6 @@ struct SettingsSheet: View {
                         .accessibilityIdentifier("buildComputerRow")
                     listDivider(t)
                     NavigationLink { IntegrationsView().tkPage() } label: { listRow(t, "GitHub", "chevron.left.forwardslash.chevron.right", model.user == nil ? "Not signed in" : "Connected") }
-                    listDivider(t)
-                    NavigationLink { IntegrationsView().tkPage() } label: { listRow(t, "Supabase", "cylinder.split.1x2", model.supabaseProject == nil ? "Not set up" : "Connected") }
-                        .accessibilityIdentifier("integrationsRow")
                     listDivider(t)
                     Button {
                         if let u = URL(string: UIApplication.openNotificationSettingsURLString) { UIApplication.shared.open(u) }
@@ -50,36 +46,6 @@ struct SettingsSheet: View {
                 .buttonStyle(.plain)
                 .disabled(model.user == nil)
                 .padding(.vertical, 6)
-
-                TKCaps("Helper AI")
-                card {
-                    menuRow("Cheap helper", model.settings.cheapModel) { v in
-                        Task { await model.updateSettings("tekcor: cheap model") { $0.cheapModel = v } }
-                    }
-                    divider
-                    menuRow("Planning model", model.settings.planningModel, none: "Same as builder") { v in
-                        Task { await model.updateSettings("tekcor: planning model") { $0.planningModel = v } }
-                    }
-                    divider
-                    menuRow("Picture model", model.settings.pictureModel, none: "gpt-image-2", choices: model.pictureModels) { v in
-                        Task { await model.updateSettings("tekcor: picture model") { $0.pictureModel = v } }
-                    }
-                    divider
-                    NavigationLink { ConnectionsView() } label: {
-                        HStack {
-                            Text("Backup AI").tkFont(15)
-                            Spacer()
-                            Text(model.backupTitle).tkFont(14).foregroundStyle(t.secondary).lineLimit(1)
-                            chevron
-                        }
-                        .frame(minHeight: 36)
-                    }
-                    .buttonStyle(.plain)
-                    .accessibilityIdentifier("connectionsRow")
-                }
-                foot("The model that builds is picked from the chip in the chat box. Plans and roadmaps use the planning model.")
-
-                SupabaseSection()
 
                 let grants = model.integrations.items.flatMap { item in
                     item.allowed.filter { $0.until > Date() }.map { (item, $0) }
@@ -163,15 +129,7 @@ struct SettingsSheet: View {
             .padding(.horizontal, 16).padding(.top, 4)
         }
         .scrollIndicators(.hidden)
-        .scrollEdgeEffectStyle(.soft, for: .top)
-        .navigationDestination(isPresented: $showConnections) { ConnectionsView() }
-        .navigationTitle("Settings")
-        .navigationBarTitleDisplayMode(.large)
-        .toolbar {
-            ToolbarItem(placement: .topBarTrailing) {
-                Button { dismiss() } label: { Image(systemName: "xmark") }.accessibilityLabel("Close")
-            }
-        }
+        .pageHeader("Settings", trailing: .close)
         }
         .presentationDetents([.large])
         .presentationCornerRadius(40)
@@ -338,25 +296,6 @@ struct SettingsSheet: View {
         HStack { Text(k); Spacer(); Text(v).foregroundStyle(.secondary).lineLimit(1) }.tkFont(15).frame(minHeight: 32)
     }
 
-    private func menuRow(_ title: String, _ current: String?, none: String = "Pick for me", choices: [String]? = nil,
-                         set: @escaping (String?) -> Void) -> some View {
-        HStack {
-            Text(title).tkFont(15)
-            Spacer()
-            Menu {
-                Button(none) { set(nil) }
-                ForEach(withCurrent(choices, current), id: \.self) { id in Button(id) { set(id) } }
-            } label: {
-                HStack(spacing: 4) {
-                    Text(current ?? none).lineLimit(1)
-                    Image(systemName: "chevron.up.chevron.down").tkFont(11, weight: .semibold)
-                }
-                .tkFont(14).foregroundStyle(appearance.accentText)
-            }
-        }
-        .frame(minHeight: 36)
-    }
-
     private func keyRow(_ item: Keychain.Item) -> some View {
         HStack {
             Text(item.title).tkFont(15)
@@ -375,17 +314,6 @@ struct SettingsSheet: View {
         .frame(minHeight: 32)
     }
 
-    private func withCurrent(_ choices: [String]?, _ current: String?) -> [String] {
-        guard var ids = choices else { return modelChoices(current) }
-        if let current, !ids.contains(current) { ids.insert(current, at: 0) }
-        return ids
-    }
-
-    private func modelChoices(_ current: String?) -> [String] {
-        var ids = model.buildComputer.models.map(\.id)
-        if let current, !ids.contains(current) { ids.insert(current, at: 0) }
-        return ids
-    }
 }
 
 /// A row: a plain monochrome SF Symbol, then the title (no coloured tiles; the tint argument is ignored).
@@ -412,8 +340,7 @@ struct BuildComputerPage: View {
             }
             .padding(16)
         }
-        .navigationTitle("Build computer")
-        .navigationBarTitleDisplayMode(.inline)
+        .pageHeader("Build computer", leading: .back)
     }
 }
 

@@ -49,6 +49,7 @@ struct ChatTab: View {
                                    edit: editAction(m),
                                    regenerate: m.id == lastReply ? regenerateAction(m) : nil,
                                    implement: m.id == lastReply ? implementAction(m) : nil)
+                            .id(m.id)
                     }
                     let count = model.roadmap(for: project.slug).milestones.count
                     if count > 0 {
@@ -60,14 +61,16 @@ struct ChatTab: View {
                     if !buildComputerReady { BuildComputerCard() }
                 }
                 .padding(16)
+                .scrollTargetLayout()
             }
             .defaultScrollAnchor(.bottom)
             .scrollPosition($scroll)
-            // Open at the latest message and steps (the bound scroll position can start at the top).
-            .onAppear { scroll.scrollTo(edge: .bottom) }
+            // Open at the latest message and steps. While it builds, start at your last message so it
+            // sits fully below the live preview instead of being cut off at the top of the chat.
+            .onAppear { openAtLatest() }
             .task {
                 try? await Task.sleep(for: .milliseconds(400))
-                scroll.scrollTo(edge: .bottom)
+                openAtLatest()
             }
             .onScrollGeometryChange(for: Bool.self) { g in
                 g.contentSize.height - (g.contentOffset.y + g.containerSize.height) < 120
@@ -242,6 +245,15 @@ struct ChatTab: View {
             await model.loadThread(project.slug)
             await model.loadSkills(project.slug)
             await model.loadContextParts(project.slug)
+        }
+    }
+
+    private func openAtLatest() {
+        let msgs = model.visibleThread(project.slug)
+        if model.buildComputer.runningJob[project.slug] != nil, let last = msgs.last(where: { $0.role == .owner }) {
+            scroll.scrollTo(id: last.id, anchor: .top)
+        } else {
+            scroll.scrollTo(edge: .bottom)
         }
     }
 
