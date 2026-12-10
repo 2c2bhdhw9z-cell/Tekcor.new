@@ -30,6 +30,11 @@ extension AppModel {
         ChatContext.fraction(used: contextUsed(slug).tokens, window: contextWindow)
     }
 
+    /// The one percentage every context meter shows (composer ring, usage menu row, Context Window panel).
+    func contextPercent(_ slug: String) -> Int {
+        Int((contextFraction(slug) * 100).rounded())
+    }
+
     func canCompact(_ slug: String) -> Bool { ChatContext.compactable(visibleThread(slug)) != nil }
 
     /// Sums up everything but the latest messages in place; the chat goes on with the summary instead.

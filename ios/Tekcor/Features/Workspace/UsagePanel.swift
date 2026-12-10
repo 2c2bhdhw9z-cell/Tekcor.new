@@ -8,40 +8,79 @@ struct UsagePopover: View {
     @Environment(Appearance.self) private var appearance
     @State private var path: [String] = LaunchOptions.screen == "workspace-context-detail" ? ["context"] : []
 
+    @Environment(\.colorScheme) private var scheme
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    private var showingDetail: Bool { !path.isEmpty }
+
     var body: some View {
+        let t = TK(scheme: scheme, appearance: appearance)
         let fraction = model.contextFraction(slug)
-        NavigationStack(path: $path) {
-            VStack(alignment: .leading, spacing: 14) {
-                Toggle(isOn: Binding(get: { model.planMode[slug] == true }, set: { model.setPlanMode($0, for: slug) })) {
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text("Plan Mode").tkFont(15, weight: .semibold)
-                        Text("Plan first; nothing changes until you tap Implement.").tkFont(12).foregroundStyle(.secondary)
-                            .fixedSize(horizontal: false, vertical: true)
-                    }
+        // One fixed-size popover. The menu and the Context Window panel slide as one strip inside it,
+        // clipped to the popover, so only one is visible at a time and nothing resizes or jumps.
+        GeometryReader { g in
+            HStack(spacing: 0) {
+                menu(t, fraction: fraction).frame(width: g.size.width, height: g.size.height, alignment: .top)
+                detail.frame(width: g.size.width, height: g.size.height, alignment: .top)
+            }
+            .offset(x: showingDetail ? -g.size.width : 0)
+            .animation(reduceMotion ? .easeInOut(duration: 0.2) : .snappy(duration: 0.32), value: showingDetail)
+        }
+        .frame(width: 320, height: 440)
+        .clipped()
+        .background(t.sheet)
+        .presentationBackground(t.sheet)
+        .task { await model.loadKeyBalance() }
+    }
+
+    private func menu(_ t: TK, fraction: Double) -> some View {
+        VStack(alignment: .leading, spacing: 14) {
+            Toggle(isOn: Binding(get: { model.planMode[slug] == true }, set: { model.setPlanMode($0, for: slug) })) {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("Plan Mode").tkFont(15, weight: .semibold).foregroundStyle(t.text)
+                    Text("Plan first; nothing changes until you tap Implement.").tkFont(12).foregroundStyle(t.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
                 }
-                .tint(appearance.accentColor)
-                .accessibilityIdentifier("planModeToggle")
-                Divider()
-                FuelGauge(fuel: model.prepaidFuel)
-                Divider()
-                NavigationLink(value: "context") {
-                    HStack {
-                        Text("Context window").tkFont(15)
-                        Spacer()
-                        Text("\(Int((fraction * 100).rounded()))%").tkFont(15).foregroundStyle(fraction >= ChatContext.warnAt ? Color.orange : .secondary).monospacedDigit()
-                        Image(systemName: "chevron.right").tkFont(12, weight: .semibold).foregroundStyle(.tertiary)
-                    }
-                    .contentShape(Rectangle())
+            }
+            .tint(appearance.accentColor)
+            .accessibilityIdentifier("planModeToggle")
+            Divider()
+            FuelGauge(fuel: model.prepaidFuel)
+            Divider()
+            Button { path = ["context"] } label: {
+                HStack {
+                    Text("Context window").tkFont(15).foregroundStyle(t.text)
+                    Spacer()
+                    Text("\(model.contextPercent(slug))%").tkFont(15).foregroundStyle(fraction >= ChatContext.warnAt ? Color.orange : t.secondary).monospacedDigit()
+                    Image(systemName: "chevron.right").tkFont(12, weight: .semibold).foregroundStyle(t.tertiary)
+                }
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityIdentifier("contextWindowRow")
+            Spacer(minLength: 0)
+        }
+        .padding(18)
+    }
+
+    private var detail: some View {
+        VStack(spacing: 0) {
+            HStack {
+                Button { path = [] } label: {
+                    Image(systemName: "chevron.left").font(.system(size: 14, weight: .semibold)).foregroundStyle(Color.primary)
+                        .frame(width: 34, height: 34).contentShape(Circle())
                 }
                 .buttonStyle(.plain)
-                .accessibilityIdentifier("contextWindowRow")
+                .rocketGlass(Circle())
+                .accessibilityLabel("Back")
+                Spacer()
+                Text("Context Window").tkFont(16, weight: .semibold)
+                Spacer()
+                Color.clear.frame(width: 34, height: 34)
             }
-            .padding(18)
-            .navigationDestination(for: String.self) { _ in ContextDetail(slug: slug) }
-            .toolbar(.hidden, for: .navigationBar)
+            .padding(.horizontal, 14).padding(.top, 12).padding(.bottom, 4)
+            ContextDetail(slug: slug)
         }
-        .frame(width: 310, height: path.isEmpty ? 200 : 430)
-        .task { await model.loadKeyBalance() }
     }
 }
 
@@ -75,10 +114,10 @@ struct ContextDetail: View {
                 HStack(spacing: 12) {
                     ZStack {
                         ContextRing(fraction: fraction, size: 46, lineWidth: 5)
-                        Text("\(Int((fraction * 100).rounded()))%").tkFont(12, weight: .semibold).monospacedDigit()
+                        Text("\(model.contextPercent(slug))%").tkFont(12, weight: .semibold).monospacedDigit()
                     }
                     .accessibilityElement(children: .ignore)
-                    .accessibilityLabel("\(Int((fraction * 100).rounded())) percent of the context window used")
+                    .accessibilityLabel("\(model.contextPercent(slug)) percent of the context window used")
                     VStack(alignment: .leading, spacing: 2) {
                         Text("\(ChatContext.short(used.tokens)) / \(ChatContext.short(window)) tokens").tkFont(14, weight: .semibold).monospacedDigit()
                         Text("Compacts on its own at \(ChatContext.short(Int(Double(window) * ChatContext.autoCompactAt)))").tkFont(11).foregroundStyle(.secondary)
@@ -120,8 +159,5 @@ struct ContextDetail: View {
             .padding(.horizontal, 16).padding(.vertical, 10)
         }
         .scrollBounceBehavior(.basedOnSize)
-        .navigationTitle("Context Window")
-        .navigationBarTitleDisplayMode(.inline)
-        .toolbar(.visible, for: .navigationBar)
     }
 }
