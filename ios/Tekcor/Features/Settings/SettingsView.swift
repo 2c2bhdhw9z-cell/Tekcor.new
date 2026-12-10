@@ -7,7 +7,6 @@ struct SettingsSheet: View {
     @Environment(Appearance.self) private var appearance
     @Environment(\.colorScheme) private var scheme
     @Environment(\.dismiss) private var dismiss
-    @State private var showLook = LaunchOptions.screen == "settings-accent"
     @State private var showKeys = false
     @State private var confirmSignOut = false
     @State private var showPerms = false
@@ -31,9 +30,6 @@ struct SettingsSheet: View {
                     Button {
                         if let u = URL(string: UIApplication.openNotificationSettingsURLString) { UIApplication.shared.open(u) }
                     } label: { listRow(t, "Notifications", "bell", "") }
-                    listDivider(t)
-                    Button { showLook = true } label: { listRow(t, "Theme and colour", "paintpalette", appearance.theme.title) }
-                        .accessibilityIdentifier("colourRow")
                 }
                 .buttonStyle(.plain)
                 .background(RoundedRectangle(cornerRadius: 24, style: .continuous).fill(t.raised))
@@ -134,7 +130,6 @@ struct SettingsSheet: View {
         .presentationDetents([.large])
         .presentationCornerRadius(40)
         .presentationBackground(t.sheet)
-        .sheet(isPresented: $showLook) { LookSheet() }
         .sheet(isPresented: $showWipe) { DeleteAllSheet() }
         .sheet(isPresented: $showKeys) {
             NavigationStack {

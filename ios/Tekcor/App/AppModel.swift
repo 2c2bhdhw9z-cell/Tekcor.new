@@ -140,8 +140,9 @@ final class AppModel {
         self.appearance = appearance
         let saved = UserDefaults.standard.string(forKey: "github.clientId") ?? ""
         self.clientIdStorage = saved.isEmpty ? Self.builtInClientId : saved
-        if let t = ThemeChoice(rawValue: UserDefaults.standard.string(forKey: "theme") ?? "") { appearance.theme = t }
-        if let a = RGB(hex: UserDefaults.standard.string(forKey: "accent") ?? "") { appearance.accent = a }
+        // One fixed accent. Saved themes are only kept for the System/Dark/Light switch; older Soft Matcha
+        // or Warm Paper picks fall back to Automatic.
+        if let t = ThemeChoice(rawValue: UserDefaults.standard.string(forKey: "theme") ?? "") { appearance.theme = Self.switchTheme(t) }
         buildComputer.projectName = { [weak self] slug in self?.projects.projects.first { $0.slug == slug }?.name }
         buildComputer.live.onEndedEarly = { [weak self] job, slug in
             guard let self, self.buildComputer.runningJob[slug] == job else { return }
@@ -414,10 +415,15 @@ final class AppModel {
     private var accentSaveTask: Task<Void, Never>?
 
     private func applySettingsAppearance() {
-        appearance.theme = settings.theme
-        if let a = RGB(hex: settings.accentHex) { appearance.accent = a }
-        UserDefaults.standard.set(settings.theme.rawValue, forKey: "theme")
-        UserDefaults.standard.set(settings.accentHex, forKey: "accent")
+        appearance.theme = Self.switchTheme(settings.theme)
+        appearance.accent = Accent.defaultAccent
+        UserDefaults.standard.set(appearance.theme.rawValue, forKey: "theme")
+        UserDefaults.standard.removeObject(forKey: "accent")
+    }
+
+    /// The appearance switch offers System, Dark and Light; any other saved theme becomes Automatic.
+    static func switchTheme(_ t: ThemeChoice) -> ThemeChoice {
+        [.system, .dark, .light].contains(t) ? t : .system
     }
 
     // MARK: Projects
