@@ -13,6 +13,10 @@ export interface ToolSpec {
   /** JSON schema of the input. */
   input: Record<string, unknown>
   write: boolean
+  /** Ask the owner first even when the run isn't in Ask First mode (outside changes: sending, spending, deleting outside). */
+  asks?: boolean
+  /** Never ask: read-only or copying in (list repos, clone). */
+  noAsk?: boolean
 }
 
 export const FILE_TOOLS: ToolSpec[] = [

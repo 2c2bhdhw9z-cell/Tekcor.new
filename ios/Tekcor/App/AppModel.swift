@@ -110,6 +110,12 @@ final class AppModel {
     /// Messages waiting for the running job to finish (Queue, Stop & send), per project.
     var queuedChats: [String: [QueuedChat]] = LaunchOptions.screen == "workspace-steer" ? ["club-scores": [QueuedChat(text: "Then add a dark mode")]] : [:]
     var failedReplies: Set<String> = LaunchOptions.screen == "workspace-chat-tools" ? ["demo-failed"] : []
+    /// Replies that saved a checkpoint but didn't make a new version of the app (a clone, an import, a plain answer).
+    var notVersions: Set<String> = Set(UserDefaults.standard.stringArray(forKey: "notVersions") ?? [])
+    /// Tools each job used, kept from the job's end until its reply is recorded.
+    var runTools: [String: [String]] = [:]
+
+    func recordRunTools(job: String, tools: [String]) { runTools[job] = tools }
     /// A file shared to tekcor from another app ("Copy to tekcor"), waiting for a project.
     var incomingFile: IncomingFile? = LaunchOptions.screen == "copy-to-tekcor" ? IncomingFile(name: "match-sheet.pdf", data: Data(count: 182_000)) : nil
     /// A phone read waiting for the owner (On this iPhone).
@@ -762,6 +768,10 @@ final class AppModel {
         if let sha = event.commitSha { text += "\n\nSaved as a checkpoint (\(sha.prefix(7)))." }
         let reply = ChatMessage(id: event.replyId ?? UUID().uuidString.lowercased(), threadId: key, parentId: list.last?.id, role: .assistant, provenance: .agent,
                                 text: SecretScrubber.scrub(text), commitSha: event.commitSha)
+        if event.commitSha != nil, !RunOutcome.madeNewVersion(commitSha: event.commitSha, tools: runTools.removeValue(forKey: event.jobId) ?? []) {
+            notVersions.insert(reply.id)
+            UserDefaults.standard.set(Array(notVersions.suffix(500)), forKey: "notVersions")
+        }
         list.append(reply)
         threads[key] = list
         if event.type == "failed" { failedReplies.insert(reply.id) }

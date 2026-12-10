@@ -372,7 +372,7 @@ struct MessageRow: View {
                                 CodeBlock(language: lang, code: code)
                             }
                         }
-                        if let sha = message.commitSha { VersionCard(slug: slug, sha: sha, at: message.createdAt) }
+                        if let sha = message.commitSha, !model.notVersions.contains(message.id) { VersionCard(slug: slug, sha: sha, at: message.createdAt) }
                         if let implement {
                             Button(action: implement) { Text("Implement").padding(.horizontal, 18) }
                                 .buttonStyle(AccentPillStyle(height: 38))
@@ -570,9 +570,9 @@ struct WorkingCard: View {
                 step(.working, "Starting…", t: t)
             }
             ForEach(Array(lines.enumerated()), id: \.element.id) { i, ev in
-                let last = i == lines.count - 1
                 VStack(alignment: .leading, spacing: 8) {
-                    step(last ? .working : .done, ev.text, t: t)
+                    // Tool steps are reported once the tool has finished, so they get a check; the spinner is the row below.
+                    step(.done, ev.text, t: t)
                     if let file = Self.file(in: ev.text) {
                         HStack(spacing: 7) {
                             Image(systemName: "doc.text").font(.system(size: 12, weight: .medium))
@@ -585,6 +585,9 @@ struct WorkingCard: View {
                         .padding(.leading, 32)
                     }
                 }
+            }
+            if asks.isEmpty, !lines.isEmpty {
+                step(.working, "Working…", t: t)
             }
             ForEach(Array(asks)) { ev in
                 VStack(alignment: .leading, spacing: 8) {

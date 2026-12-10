@@ -99,6 +99,7 @@ const CLONE_REPO_TOOL: ToolSpec = {
   name: 'clone_repo',
   description: "Copy one of the owner's GitHub repositories into a folder of this project so you can read and change it. repo is 'name' (the owner's) or 'owner/name'. Use when they ask to clone, bring in or work on another repo.",
   write: true,
+  noAsk: true,
   input: { type: 'object', properties: { repo: { type: 'string' }, folder: { type: 'string' } }, required: ['repo'], additionalProperties: false },
 }
 const LIST_REPOS_TOOL: ToolSpec = {

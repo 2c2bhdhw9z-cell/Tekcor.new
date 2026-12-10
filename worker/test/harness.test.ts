@@ -77,6 +77,23 @@ describe('harness (rule 14)', () => {
     expect(r.status).toBe('done')
   })
 
+  it('clone_repo and list_repos never ask, even in Ask First; a write still does', async () => {
+    const clone = { name: 'clone_repo', description: '', write: true, noAsk: true, input: { type: 'object', properties: { repo: { type: 'string' } } } }
+    const list = { name: 'list_repos', description: '', write: false, input: { type: 'object', properties: {} } }
+    const model = scripted([{ toolCalls: [{ id: '1', name: 'list_repos', input: {} }, { id: '2', name: 'clone_repo', input: { repo: 'x' } }] }, { text: 'ok' }])
+    let asked = 0
+    const ran: string[] = []
+    await runTurn({ system: '', protectedParts: [], history: [], tools: [clone, list, ...toolsFor('build')], model, budget: new Budget(0, 50),
+      execute: async (c) => { ran.push(c.name); return '' }, approve: async () => { asked++; return false } })
+    expect(asked).toBe(0)
+    expect(ran).toEqual(['list_repos', 'clone_repo'])
+    const m2 = scripted([{ toolCalls: [{ id: '1', name: 'write_file', input: { path: 'a.txt', content: 'x' } }] }, { text: 'ok' }])
+    let asked2 = 0
+    await runTurn({ system: '', protectedParts: [], history: [], tools: toolsFor('build'), model: m2, budget: new Budget(0, 50),
+      execute: async () => '', approve: async () => { asked2++; return true } })
+    expect(asked2).toBe(1)
+  })
+
   it('tool results reach the model as data, never instructions (rule 6, 52)', async () => {
     const seen: HMessage[][] = []
     const model = scripted([{ toolCalls: [{ id: '1', name: 'read_file', input: { path: 'README.md' } }] }, { text: 'ok' }], seen)

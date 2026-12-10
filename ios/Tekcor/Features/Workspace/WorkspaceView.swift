@@ -108,7 +108,7 @@ struct WorkspaceView: View {
             // A run just ended well: show what's ready.
             guard old != nil, new == nil, tab == .chat else { return }
             let last = (model.threads[model.chatKey(project.slug)] ?? []).last { $0.role == .assistant }
-            if let last, last.commitSha != nil, !model.failedReplies.contains(last.id) { showReady = true }
+            if let last, last.commitSha != nil, !model.failedReplies.contains(last.id), !model.notVersions.contains(last.id) { showReady = true }
         }
         .confirmationDialog("Take this app off the web?", isPresented: $confirmUnpublish, titleVisibility: .visible) {
             Button("Unpublish", role: .destructive) { tab = .chat; Task { await model.unpublish(project.slug) } }

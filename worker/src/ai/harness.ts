@@ -203,7 +203,8 @@ export async function runTurn(o: TurnOptions): Promise<TurnResult> {
         const input = validateCall(o.tools, call.name, call.input)
         malformedInARow = 0
         const spec = o.tools.find((t) => t.name === call.name)!
-        const asker = spec.write && o.approve ? o.approve : (o.mustAsk?.({ name: call.name, input }) ? (o.ask ?? (async () => false)) : undefined)
+        const asker = spec.noAsk ? undefined
+          : (spec.write && o.approve) || spec.asks ? (o.approve ?? o.ask) : (o.mustAsk?.({ name: call.name, input }) ? (o.ask ?? (async () => false)) : undefined)
         if (asker && !(await asker({ name: call.name, input }))) {
           result = 'The owner said no to this action. Do not try it again; explain or choose another way.'
           isError = true

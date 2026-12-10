@@ -4,6 +4,8 @@ import TekcorCore
 
 /// One live line from the build computer, shown in the chat while a change is building.
 struct WorkerEvent: Identifiable, Equatable {
+    /// The tool a progress step came from.
+    var tool: String?
     let id = UUID()
     var type: String
     var text: String
@@ -36,6 +38,8 @@ final class BuildComputer {
     /// The real reason behind the last failure, shown under "Details".
     var failureDetail: String?
     var events: [String: [WorkerEvent]] = [:]
+    /// Tool names each running job used (to tell a clone or a plain answer from a new app version).
+    var jobTools: [String: [String]] = [:]
     var runningJob: [String: String] = [:] {
         didSet {
             // The screenshot run shows a build without a Lock Screen card or a notification prompt.
@@ -435,8 +439,10 @@ final class BuildComputer {
             let e = obj["event"] as? [String: Any] ?? [:]
             switch e["type"] as? String {
             case "tool":
-                let name = (e["name"] as? String ?? "").replacingOccurrences(of: "_", with: " ")
-                ev.text = ((e["ok"] as? Bool) ?? true) ? "✓ \(name)" : "✗ \(name): \(e["detail"] as? String ?? "")"
+                let tool = e["name"] as? String ?? ""
+                ev.tool = tool
+                jobTools[jobId, default: []].append(tool)
+                ev.text = RunOutcome.stepLabel(tool: tool, ok: (e["ok"] as? Bool) ?? true, detail: e["detail"] as? String ?? "")
             case "compacted": ev.text = "Earlier messages summed up"
             case "steered": ev.text = "Got your note: \((e["text"] as? String ?? "").prefix(80))"
             case "text": ev.text = e["text"] as? String ?? ""
@@ -463,13 +469,14 @@ final class BuildComputer {
             ev.plan = obj["plan"] as? Bool ?? false
             ev.status = obj["status"] as? String
             ev.roadmapFinished = obj["roadmapFinished"] as? Bool ?? false
+            app.recordRunTools(job: jobId, tools: jobTools.removeValue(forKey: jobId) ?? [])
             app.finishChat(slug: slug, event: ev)
             app.notifyIfAway(slug: slug, job: jobId, done: true, text: ev.text)
         case "step":
             let n = obj["n"] as? Int
             let task = obj["task"] as? String ?? "a step"
             let left = obj["remaining"] as? Int
-            ev.text = "\(obj["status"] as? String == "passed" ? "✓" : "•") Step \(n.map(String.init) ?? ""): \(task)\(left.map { " · \($0) left" } ?? "")"
+            ev.text = "Step \(n.map(String.init) ?? ""): \(task)\(left.map { " · \($0) left" } ?? "")"
         case "failed":
             if runningJob[slug] == jobId { runningJob[slug] = nil }
             ev.text = obj["message"] as? String ?? "That didn't work."
@@ -495,6 +502,7 @@ final class BuildComputer {
         default: live.update(job: jobId, line: ev.text, needsYou: type == "needs_answer")
         }
         var list = events[slug, default: []]
+        if type == "needs_answer", let r = ev.requestId, list.contains(where: { $0.type == "needs_answer" && $0.requestId == r }) { return }
         list.append(ev)
         if list.count > 400 { list.removeFirst(list.count - 400) }
         events[slug] = list
@@ -510,6 +518,8 @@ final class BuildComputer {
 
     func answer(_ ev: WorkerEvent, approve: Bool) async {
         guard let rid = ev.requestId else { return }
+        // The card goes away as soon as it's answered.
+        for slug in events.keys { events[slug]?.removeAll { $0.type == "needs_answer" && $0.requestId == rid } }
         _ = try? await call("POST", "/approvals/\(rid)", ["approve": approve, "actionHash": ev.actionHash ?? "", "fromLockScreen": false])
     }
 }
