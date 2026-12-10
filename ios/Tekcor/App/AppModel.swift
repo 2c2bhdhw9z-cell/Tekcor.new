@@ -86,6 +86,10 @@ final class AppModel {
     var previewState: [String: String] = [:]     // slug -> "Starting…" etc.
     var skills: [SkillInfo] = []
     var integrations = IntegrationsFile()
+    /// The signed-in account's GitHub repos (owner and collaborator, private included), newest push first.
+    var githubRepos: [GitHubRepo]?
+    var githubReposLoading = false
+    var githubReposProblem: String?
     /// The OneProvider key's balance and when it runs out (keys last up to 90 days).
     var keyBalance: KeyBalance? = LaunchOptions.screen == "home-key-expiring"
         ? KeyBalance(balanceUsd: 41.2, expiresAt: Date().addingTimeInterval(4.5 * 86_400), isActive: true) : nil
@@ -924,4 +928,47 @@ extension AppModel {
         }
         incomingFile = IncomingFile(name: url.lastPathComponent, data: data)
     }
+}
+
+extension AppModel {
+    func loadGitHubRepos() async {
+        if demo {
+            githubRepos = DemoGitHubRepos.list
+            return
+        }
+        guard let api else {
+            githubReposProblem = "Sign in to GitHub to see your repos."
+            return
+        }
+        githubReposLoading = true
+        defer { githubReposLoading = false }
+        do {
+            githubRepos = try await api.userRepos()
+            githubReposProblem = nil
+        } catch let e as FriendlyError {
+            githubReposProblem = e.message
+        } catch {
+            githubReposProblem = "Couldn't load your GitHub repos. Check your connection and try again."
+        }
+    }
+}
+
+/// Mock repos for the screenshot of the repo list.
+enum DemoGitHubRepos {
+    static let list: [GitHubRepo] = {
+        let now = Date()
+        let rows: [(String, Bool, String?, Double)] = [
+            ("club-scores", false, "Scores and player stats for a five-a-side club", 0.2),
+            ("grocery-list", true, "Shared shopping list", 5),
+            ("pixel-runner", false, "A small endless runner game", 26),
+            ("portfolio-site", false, "Personal portfolio", 24 * 6),
+            ("tekcor-notes", true, nil, 24 * 20),
+        ]
+        return rows.enumerated().map { i, r in
+            var g = GitHubRepo(id: i + 1, name: r.0, fullName: "2c2bhdhw9z-cell/\(r.0)", private: r.1, htmlUrl: "https://github.com/2c2bhdhw9z-cell/\(r.0)")
+            g.description = r.2
+            g.pushedAt = now.addingTimeInterval(-r.3 * 3600)
+            return g
+        }
+    }()
 }

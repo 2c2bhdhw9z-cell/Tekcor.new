@@ -23,6 +23,12 @@ public struct GitHubRepo: Codable, Equatable, Sendable {
     public var htmlUrl: String
     public var defaultBranch: String?
     public var description: String?
+    public var pushedAt: Date?
+    public var updatedAt: Date?
+
+    public init(id: Int, name: String, fullName: String, private isPrivate: Bool, htmlUrl: String) {
+        self.id = id; self.name = name; self.fullName = fullName; self.private = isPrivate; self.htmlUrl = htmlUrl
+    }
 }
 
 /// One item in a repo folder, from the Contents API.
@@ -114,6 +120,22 @@ public struct GitHubAPI: Sendable {
 
     public func user() async throws -> GitHubUser {
         try Self.decode(GitHubUser.self, try await request("GET", "/user"), "find your account")
+    }
+
+    /// Every repo the signed-in account owns or collaborates on, private ones included,
+    /// most recently pushed first (GET /user/repos, all pages).
+    public func userRepos() async throws -> [GitHubRepo] {
+        var all: [GitHubRepo] = []
+        var page = 1
+        while page <= 20 {
+            let r = try await request("GET", "/user/repos?affiliation=owner,collaborator&sort=pushed&direction=desc&per_page=100&page=\(page)")
+            let batch = try Self.decode([GitHubRepo].self, r, "list your repositories")
+            all += batch
+            let link = r.header("link") ?? ""
+            if batch.count < 100 || !link.contains("rel=\"next\"") { break }
+            page += 1
+        }
+        return all
     }
 
     /// nil when the repo doesn't exist (or isn't shared with tekcor).

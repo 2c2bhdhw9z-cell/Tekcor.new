@@ -17,6 +17,7 @@ final class ScreenshotTests: XCTestCase {
         ("11-roadmap", ["-screen", "roadmap"]),
         ("12-settings", ["-screen", "settings"]),
         ("14-import", ["-screen", "home-import"]),
+        ("61-import-github-repos", ["-screen", "home-import-github"]),
         ("15-skill-picker", ["-screen", "workspace-skills"]),
         ("16-project-skills", ["-screen", "workspace-project-skills"]),
         ("17-new-chat", ["-screen", "new-chat"]),

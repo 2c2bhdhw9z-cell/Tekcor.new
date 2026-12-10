@@ -10,7 +10,7 @@ struct HomeView: View {
     @State private var renaming: Project?
     @State private var newName = ""
     @State private var deleting: Project?
-    @State private var importing = LaunchOptions.screen == "home-import"
+    @State private var importing = ["home-import", "home-import-github"].contains(LaunchOptions.screen ?? "")
     @State private var settings = LaunchOptions.screen?.hasPrefix("settings") == true
     @State private var prompt = ""
     @State private var attachments: [Attachment] = []
@@ -372,7 +372,7 @@ struct ImportSheet: View {
     @Environment(Appearance.self) private var appearance
     @Environment(\.dismiss) private var dismiss
     enum Source: String, CaseIterable { case zip = "ZIP file", github = "GitHub" }
-    @State private var source: Source = .zip
+    @State private var source: Source = LaunchOptions.screen == "home-import-github" ? .github : .zip
     @State private var name = ""
     @State private var url = ""
     @State private var zip: (name: String, data: Data)?
@@ -395,6 +395,9 @@ struct ImportSheet: View {
                 Picker("From", selection: $source) { ForEach(Source.allCases, id: \.self) { Text($0.rawValue).tag($0) } }
                     .pickerStyle(.segmented)
                     .padding(.top, 6)
+                if source == .github {
+                    GitHubRepoPicker(url: $url, name: $name)
+                } else {
                 VStack(alignment: .leading, spacing: 0) {
                     TextField("Name (optional)", text: $name)
                         .tkFont(16).padding(.horizontal, 16).frame(minHeight: 54)
@@ -410,15 +413,11 @@ struct ImportSheet: View {
                             .tkFont(16).padding(.horizontal, 16).frame(minHeight: 54).contentShape(Rectangle())
                         }
                         .buttonStyle(.plain)
-                    } else {
-                        TextField("github.com/you/repo", text: $url)
-                            .tkFont(16)
-                            .keyboardType(.URL).textInputAutocapitalization(.never).autocorrectionDisabled()
-                            .padding(.horizontal, 16).frame(minHeight: 54)
                     }
                 }
                 .background(RoundedRectangle(cornerRadius: 22, style: .continuous).fill(t.surface))
                 .overlay(RoundedRectangle(cornerRadius: 22, style: .continuous).strokeBorder(t.hairline))
+                }
                 Button {
                     working = true
                     Task {

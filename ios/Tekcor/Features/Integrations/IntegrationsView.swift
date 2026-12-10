@@ -83,6 +83,7 @@ struct IntegrationsView: View {
         .sheet(item: $adding) { k in AddServiceSheet(kind: k, demoChecked: model.demo && LaunchOptions.screen == "integrations-add-tool") }
         .sheet(isPresented: $addingSkill) { AddSkillSheet(demoReview: model.demo && LaunchOptions.screen == "integrations-add-skill", demoSearch: model.demo && LaunchOptions.screen == "integrations-skill-search") }
         .sheet(item: Binding(get: { opened.map(OpenedID.init) }, set: { opened = $0?.id })) { o in IntegrationDetailSheet(id: o.id) }
+        .task { if model.githubRepos == nil { await model.loadGitHubRepos() } }
         .task {
             await model.loadIntegrations()
             await model.loadSkills(nil)
@@ -207,7 +208,7 @@ struct IntegrationsView: View {
                 StatusDot(on: model.user != nil, text: model.user != nil ? "Connected" : "Not set", light: true)
             }
             if let u = model.user {
-                Text("@\(u.login) · \(repos.count) repo\(repos.count == 1 ? "" : "s")").tkFont(14).opacity(0.7)
+                Text("@\(u.login)" + (model.githubRepos.map { " · \($0.count) repo\($0.count == 1 ? "" : "s")" } ?? "")).tkFont(14).opacity(0.7)
             }
             if !repos.isEmpty {
                 HStack(spacing: 6) {
