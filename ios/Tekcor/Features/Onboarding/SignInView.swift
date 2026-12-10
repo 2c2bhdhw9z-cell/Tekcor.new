@@ -183,8 +183,8 @@ struct WelcomeFan: View {
 
     var body: some View {
         ZStack {
-            card("Pantry Pal", "#D9532B", width: 132).rotationEffect(.degrees(-9)).offset(x: -108, y: 26)
-            card("Split It", "#2457D6", width: 132).rotationEffect(.degrees(9)).offset(x: 108, y: 26)
+            card("Pantry Pal", "#D9532B", width: 130).rotationEffect(.degrees(-8)).offset(x: -128, y: 30)
+            card("Split It", "#2457D6", width: 130).rotationEffect(.degrees(8)).offset(x: 128, y: 30)
             card("Trail Notes", "#2F6B4F", width: 168)
         }
         .frame(maxWidth: .infinity).frame(height: 330)
