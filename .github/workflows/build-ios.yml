@@ -1,3 +1,5 @@
+# Rebuilt on pushes to main / grok-build / grok-build-next and via workflow_dispatch.
+# Artifact: tekcor-ipa. The raw .ipa is also published to release tag ipa-latest.
 name: Build iOS
 
 # Unsigned .ipa for sideloading (you sign it with your own certificate in your
