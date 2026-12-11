@@ -39,6 +39,7 @@ struct Composer: View {
     @State private var photoItems: [PhotosPickerItem] = []
     @State private var choosingModel = ["workspace-models", "workspace-effort"].contains(LaunchOptions.screen ?? "")
     @State private var modelMenu = false
+    @State private var effortMenu = false
     @State private var dictation = Dictation()
     @State private var marking: Attachment?
     /// Tapping a file before sending opens it (Quick Look).
@@ -167,8 +168,27 @@ struct Composer: View {
                 .accessibilityLabel("AI model: \(modelTitle)")
                 .accessibilityIdentifier("modelPill")
                 .popover(isPresented: $modelMenu, attachmentAnchor: .rect(.bounds), arrowEdge: .bottom) {
-                    ModelMenu(slug: slug) { modelMenu = false; choosingModel = true }
+                    ModelMenu(slug: slug)
                         .presentationCompactAdaptation(.popover)
+                }
+                if !thinkingChoices.isEmpty {
+                    Button { effortMenu = true } label: {
+                        HStack(spacing: 4) {
+                            Text(effortTitle).lineLimit(1)
+                            Image(systemName: "chevron.down").tkFont(10, weight: .bold).foregroundStyle(t.secondary)
+                        }
+                        .tkFont(14, weight: .medium).foregroundStyle(t.text)
+                        .padding(.leading, 10).padding(.trailing, 12).frame(height: 36)
+                        .background(Capsule().fill(t.text.opacity(0.07)))
+                        .overlay(Capsule().strokeBorder(t.text.opacity(0.08), lineWidth: 0.5))
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel("Effort: \(effortTitle)")
+                    .accessibilityIdentifier("effortPill")
+                    .popover(isPresented: $effortMenu, attachmentAnchor: .rect(.bounds), arrowEdge: .bottom) {
+                        EffortMenu(slug: slug)
+                            .presentationCompactAdaptation(.popover)
+                    }
                 }
                 Button(action: send) {
                     Image(systemName: "arrow.up").font(.system(size: 17, weight: .bold))
@@ -244,11 +264,20 @@ struct Composer: View {
         return Int((memory * 100).rounded())
     }
 
+    /// Just the model name on the chip; the effort level has its own pill next to it.
     private var modelTitle: String {
         guard let id = model.settings.builderModel else { return "Choose model" }
-        let name = ModelName.pretty(Thinking.base(id))
-        guard let t = model.thinking(slug) else { return name }
-        return t.effort == nil && t.label == "Standard" ? name : "\(name) · \(t.label)"
+        return ModelName.pretty(Thinking.base(id))
+    }
+
+    /// The effort (thinking level) choices for the current model; empty means no control.
+    private var thinkingChoices: [ThinkingChoice] {
+        guard let id = model.settings.builderModel else { return [] }
+        return Thinking.choices(for: id, catalog: model.buildComputer.models.map(\.id))
+    }
+
+    private var effortTitle: String {
+        model.thinking(slug)?.label ?? thinkingChoices.first?.label ?? "Effort"
     }
 
     private var sendEnabled: Bool {
@@ -274,9 +303,54 @@ struct Composer: View {
 
     static func attachment(jpeg: Data, image: UIImage) -> Attachment {
         let w = max(image.size.width, 1)
-        let thumb = UIGraphicsImageRenderer(size: CGSize(width: 120, height: 120 * image.size.height / w))
+        let thumb = UIGraphicsImageRenderer(size: CGSize(width: 120, height: 120 * image.height / w))
             .image { c in image.draw(in: CGRect(origin: .zero, size: c.format.bounds.size)) }
         return Attachment(jpeg: jpeg, thumb: thumb)
+    }
+}
+
+/// The effort (thinking level) choices for the current model, in a small popover that opens
+/// from the pill next to the model chip in the composer (moved out of the model picker).
+struct EffortMenu: View {
+    var slug: String? = nil
+    @Environment(AppModel.self) private var model
+    @Environment(Appearance.self) private var appearance
+    @Environment(\.colorScheme) private var scheme
+
+    var body: some View {
+        let t = TK(scheme: scheme, appearance: appearance)
+        let thinking = model.settings.builderModel.map { Thinking.choices(for: $0, catalog: model.buildComputer.models.map(\.id)) } ?? []
+        let chosen = model.thinking(slug)?.label
+        VStack(alignment: .leading, spacing: 4) {
+            Text(thinking.contains { $0.effort != nil } ? "Effort" : "Thinking")
+                .tkFont(13, weight: .semibold).foregroundStyle(t.secondary).padding(.horizontal, 12).padding(.top, 4)
+            HStack(spacing: 2) {
+                ForEach(thinking, id: \.label) { c in
+                    let on = c.label == chosen
+                    Button { model.setThinking(c.label, for: slug) } label: {
+                        Text(c.label).tkFont(13, weight: on ? .semibold : .medium)
+                            .foregroundStyle(on ? t.text : t.secondary)
+                            .lineLimit(1).minimumScaleFactor(0.8)
+                            .frame(maxWidth: .infinity, minHeight: 34)
+                            .background {
+                                if on {
+                                    RoundedRectangle(cornerRadius: 12, style: .continuous).fill(t.text.opacity(0.14))
+                                        .shadow(color: .black.opacity(0.2), radius: 3, y: 1)
+                                }
+                            }
+                            .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityAddTraits(on ? .isSelected : [])
+                }
+            }
+            .padding(3)
+            .background(RoundedRectangle(cornerRadius: 15, style: .continuous).fill(t.text.opacity(0.06)))
+            .padding(.horizontal, 8).padding(.top, 2)
+            .accessibilityIdentifier("effortPicker")
+        }
+        .padding(.vertical, 12).padding(.horizontal, 6)
+        .frame(width: 280)
     }
 }
 
