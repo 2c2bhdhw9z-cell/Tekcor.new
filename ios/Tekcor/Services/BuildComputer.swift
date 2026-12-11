@@ -40,6 +40,14 @@ final class BuildComputer {
     var events: [String: [WorkerEvent]] = [:]
     /// Tool names each running job used (to tell a clone or a plain answer from a new app version).
     var jobTools: [String: [String]] = [:]
+    /// Jobs that build by their nature (play a milestone, publish): they show "Building" from the start.
+    var buildJobs: Set<String> = []
+    /// True only while the run really changes the app (it has written a file or run a build step, or it is a build job).
+    /// A question answered by looking, searching and reading never shows a building state.
+    func isBuilding(_ slug: String) -> Bool {
+        guard let job = runningJob[slug] else { return false }
+        return buildJobs.contains(job) || RunOutcome.changesFiles(tools: jobTools[job] ?? [])
+    }
     var runningJob: [String: String] = [:] {
         didSet {
             // The screenshot run shows a build without a Lock Screen card or a notification prompt.
@@ -399,8 +407,9 @@ final class BuildComputer {
     }
 
     /// Marks a job as this project's running one, unless it already ended (a quick job's end can arrive before its start reply).
-    func track(_ job: String, for slug: String) {
+    func track(_ job: String, for slug: String, building: Bool = false) {
         guard !endedJobs.contains(job) else { return }
+        if building { buildJobs.insert(job) }
         runningJob[slug] = job
     }
 
@@ -460,6 +469,7 @@ final class BuildComputer {
             }
         case "done":
             if runningJob[slug] == jobId { runningJob[slug] = nil }
+            buildJobs.remove(jobId)
             ev.text = (obj["message"] as? String) ?? (obj["text"] as? String ?? "Done.")
             ev.commitSha = obj["commitSha"] as? String
             ev.costUsd = obj["costUsd"] as? Double
@@ -479,6 +489,7 @@ final class BuildComputer {
             ev.text = "Step \(n.map(String.init) ?? ""): \(task)\(left.map { " · \($0) left" } ?? "")"
         case "failed":
             if runningJob[slug] == jobId { runningJob[slug] = nil }
+            buildJobs.remove(jobId)
             ev.text = obj["message"] as? String ?? "That didn't work."
             app.finishChat(slug: slug, event: ev)
             app.notifyIfAway(slug: slug, job: jobId, done: false, text: ev.text)

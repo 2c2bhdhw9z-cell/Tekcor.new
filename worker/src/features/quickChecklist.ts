@@ -34,6 +34,7 @@ export async function writeQuickChecklist(i: {
     execute: async ({ name, input }) => {
       if (name === 'checklist_write') { await fs.writeFile(path.join(dir, 'tasks.md'), String(input.content)); return 'wrote tasks.md' }
       if (name === 'list_files') return files.list(input.dir ?? '.')
+      if (name === 'search_files') return files.search(input.query, input.dir)
       if (name === 'read_file') return files.read(input.path, input.from)
       throw new Error(`no such tool ${name}`)
     },

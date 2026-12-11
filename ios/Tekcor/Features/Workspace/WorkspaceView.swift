@@ -53,22 +53,8 @@ struct WorkspaceView: View {
             switch tab {
             case .preview: PreviewTab(project: project, onSent: { tab = .chat })
             case .chat:
-                GeometryReader { g in
-                    // While it builds, the live preview takes the top; the chat keeps at least ~380pt
-                    // so the latest message and Rocket's steps stay on screen above the chat box.
-                    let building = model.buildComputer.runningJob[project.slug] != nil
-                    let previewW: CGFloat = building ? max(120, min(196, (g.size.height - 380 - 44) * 390 / 844)) : 0
-                    VStack(spacing: 0) {
-                        if building {
-                            Button { withAnimation(.snappy) { tab = .preview } } label: { LiveBuildPreview(project: currentProject, width: previewW) }
-                                .buttonStyle(.plain)
-                                .padding(.top, 4).padding(.bottom, 26)
-                                .accessibilityLabel("Live preview of \(currentProject.name). Opens the preview")
-                                .transition(.opacity.combined(with: .scale(scale: 0.96)))
-                        }
-                        ChatTab(project: project, openMilestoneId: $openMilestoneId, showRoadmap: $showRoadmap)
-                    }
-                }
+                // Nothing floats over the messages: the live app is in the Preview tab.
+                ChatTab(project: project, openMilestoneId: $openMilestoneId, showRoadmap: $showRoadmap)
             case .files: FilesTab(project: currentProject)
             case .plan: PlanTab(project: project, openMilestoneId: openMilestoneId, showRoadmap: $showRoadmap)
             case .canvas: CanvasTab(project: project, onAsked: { tab = .chat })
@@ -177,7 +163,7 @@ struct WorkspaceView: View {
     private var versions: Int { (model.threads[project.slug] ?? []).filter { $0.commitSha != nil }.count }
 
     private var statusLine: String {
-        if model.buildComputer.runningJob[project.slug] != nil { return "Building · version \(versions + 1)" }
+        if model.buildComputer.isBuilding(project.slug) { return "Building · version \(versions + 1)" }
         if tab != .chat { return tab.rawValue }
         if model.published[project.slug] != nil { return "Published" }
         return "Edited \(shortAgo(currentProject.updatedAt))"
@@ -395,33 +381,5 @@ struct ProjectSkillsSheet: View {
             .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } } }
             .task { await model.loadSkills(slug) }
         }
-    }
-}
-
-/// The app as it is right now, phone-sized above the chat while it builds, with how far it is.
-struct LiveBuildPreview: View {
-    var project: Project
-    var width: CGFloat = 196
-    @Environment(AppModel.self) private var model
-    @Environment(\.colorScheme) private var scheme
-
-    var body: some View {
-        let pct = buildPercent(project.slug, model)
-        SitePreview(project: project, width: width, radius: 28)
-            .shadow(color: .black.opacity(scheme == .dark ? 0.6 : 0.18), radius: 24, y: 14)
-            .overlay(alignment: .bottom) {
-                HStack(spacing: 8) {
-                    if let pct { ProgressRing(fraction: Double(pct) / 100, size: 18).foregroundStyle(.white) } else { ProgressView().controlSize(.small).tint(.white) }
-                    Text(pct.map { "\($0)%" } ?? "Building").fontWeight(.semibold).foregroundStyle(.white)
-                    Text("· building").foregroundStyle(.white.opacity(0.7))
-                }
-                .tkFont(13)
-                .padding(.horizontal, 14).frame(height: 36)
-                .background(Capsule().fill(Color.black.opacity(0.72)))
-                .overlay(Capsule().strokeBorder(Color.white.opacity(0.16), lineWidth: 0.5))
-                .environment(\.colorScheme, .dark)
-                .offset(y: 18)
-            }
-            .frame(maxWidth: .infinity)
     }
 }

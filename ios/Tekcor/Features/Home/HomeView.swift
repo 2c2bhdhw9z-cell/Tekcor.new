@@ -139,7 +139,7 @@ struct HomeView: View {
             GlassCircle(systemName: "gearshape", size: 46, label: "Settings") { settings = true }
                 .accessibilityIdentifier("settingsButton")
             Spacer(minLength: 0)
-            if let b = list.first(where: { model.buildComputer.runningJob[$0.slug] != nil }) {
+            if let b = list.first(where: { model.buildComputer.isBuilding($0.slug) }) {
                 Button { path.append(b) } label: { BuildingPill(project: b) }
                     .buttonStyle(.plain)
             }
@@ -150,7 +150,7 @@ struct HomeView: View {
 
     /// The app in the middle: its name, whether it's live or building, and which page this is.
     @ViewBuilder private func caption(_ t: TK, _ p: Project, _ list: [Project]) -> some View {
-        let running = model.buildComputer.runningJob[p.slug] != nil
+        let running = model.buildComputer.isBuilding(p.slug)
         let live = model.published[p.slug] != nil
         let versions = (model.threads[p.slug] ?? []).filter { $0.commitSha != nil }.count
         VStack(spacing: 6) {

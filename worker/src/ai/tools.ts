@@ -24,6 +24,8 @@ export const FILE_TOOLS: ToolSpec[] = [
     input: { type: 'object', properties: { dir: { type: 'string' } }, additionalProperties: false } },
   { name: 'read_file', description: 'Read one text file from the project. The path is relative to the project folder and never absolute; a file inside a repository copied in with clone_repo starts with that folder name (Continuum-/README.md). Long files come in parts of about 60,000 characters; give from (a character count) to read the next part.', write: false,
     input: { type: 'object', properties: { path: { type: 'string' }, from: { type: 'number' } }, required: ['path'], additionalProperties: false } },
+  { name: 'search_files', description: 'Search the text of every file in the project, including repositories copied in with clone_repo (they are folders such as Continuum-/), and file or folder names, for a word or phrase (any case). Gives matching paths and lines. Use this FIRST whenever the owner asks about something by name (a feature, an app, a person, a word): search the project before the Canvas or the GitHub repository list. dir limits it to one folder.', write: false,
+    input: { type: 'object', properties: { query: { type: 'string' }, dir: { type: 'string' } }, required: ['query'], additionalProperties: false } },
   { name: 'write_file', description: 'Create or replace one file in the project.', write: true,
     input: { type: 'object', properties: { path: { type: 'string' }, content: { type: 'string' } }, required: ['path', 'content'], additionalProperties: false } },
   { name: 'delete_file', description: 'Delete one file in the project.', write: true,
@@ -160,6 +162,33 @@ export class FileTools {
     const part = text.slice(start, start + PART)
     const end = start + part.length
     return scrub(part) + (end < text.length ? `\n[characters ${start}-${end} of ${text.length}; call read_file again with from: ${end} to carry on]` : start > 0 ? `\n[characters ${start}-${end} of ${text.length}: the end]` : '')
+  }
+
+  /** Names and text lines that contain `query` (any case), across the project and any repository copied into it. */
+  async search(queryIn: unknown, dirIn?: unknown): Promise<string> {
+    const query = String(queryIn ?? '').trim().toLowerCase()
+    if (query.length < 2) throw new PathError('Give a word or phrase of at least two letters to search for.')
+    const dir = this.rel(String(dirIn ?? '.')).replace(/^\.\//, '').replace(/\/+$/, '') || '.'
+    const base = dir === '.' ? this.root : safeProjectPath(this.root, dir, { forWrite: false })
+    const all = await this.allFiles(base, 5000)
+    const nameHits = all.filter((f) => f.toLowerCase().includes(query)).slice(0, 20)
+    const lines: string[] = []
+    let files = 0
+    for (const f of all) {
+      if (lines.length >= 40) break
+      if (isSecretFile(f)) continue
+      let buf: Buffer
+      try { buf = await fs.readFile(path.join(this.root, f)) } catch { continue }
+      if (buf.length > 1_000_000 || buf.subarray(0, 4000).includes(0)) continue
+      const rows = buf.toString('utf8').split('\n')
+      let any = false
+      for (let i = 0; i < rows.length && lines.length < 40; i++) {
+        if (rows[i].toLowerCase().includes(query)) { lines.push(`${f}:${i + 1}: ${rows[i].trim().slice(0, 200)}`); any = true }
+      }
+      if (any) files++
+    }
+    if (!nameHits.length && !lines.length) return `Nothing in the project's files${dir === '.' ? '' : ` under ${dir}`} mentions "${String(queryIn).trim()}". Folders at the top: ${(await fs.readdir(this.root, { withFileTypes: true })).filter((d) => d.isDirectory() && d.name !== '.git' && d.name !== 'node_modules').map((d) => d.name).slice(0, 30).join(', ') || 'none'}.`
+    return scrub([nameHits.length ? `File or folder names that match:\n${nameHits.join('\n')}` : '', lines.length ? `Lines that match (${files} file${files === 1 ? '' : 's'}${lines.length >= 40 ? ', first 40 shown; narrow with dir' : ''}):\n${lines.join('\n')}` : ''].filter(Boolean).join('\n\n'))
   }
 
   async write(rel: string, content: string): Promise<string> {

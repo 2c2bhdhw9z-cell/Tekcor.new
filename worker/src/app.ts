@@ -105,7 +105,7 @@ const CLONE_REPO_TOOL: ToolSpec = {
 const LIST_REPOS_TOOL: ToolSpec = {
   name: 'list_repos',
   write: false,
-  description: "List the owner's GitHub repositories that Rocket can reach (their own, ones they collaborate on, and their organisations'), optionally only those matching query (any case, close spellings). Use it whenever a repository name is unclear or a clone fails, before asking the owner.",
+  description: "List the owner's GitHub repositories that Rocket can reach (their own, ones they collaborate on, and their organisations'), optionally only those matching query (any case, close spellings). Use it whenever a repository name is unclear or a clone fails, before asking the owner. Not for finding something inside the project: use search_files for that (a copied-in repository is already a folder of the project).",
   input: { type: 'object', properties: { query: { type: 'string' } }, additionalProperties: false },
 }
 /** OneProvider's dearest text model today (Claude Fable: $10 in / $50 out per 1M). */
@@ -1113,6 +1113,7 @@ export function createApp(d: AppDeps): Handlers & { jobs: Map<string, RunningJob
             execute: async ({ name, input }) => {
               if (name.startsWith('milestone_')) return box.run(name, input)
               if (name === 'list_files') return files.list(input.dir ?? '.')
+              if (name === 'search_files') return files.search(input.query, input.dir)
               if (name === 'read_file') return files.read(input.path, input.from)
               return ctx.extraExecute(name, input)
             },

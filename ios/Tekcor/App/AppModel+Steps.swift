@@ -97,7 +97,10 @@ extension AppModel {
         do {
             try await ensureOpen(slug)
             let r = try await buildComputer.call("POST", path, try aiBody(slug, extra))
-            if let job = r["jobId"] as? String { buildComputer.track(job, for: slug) }
+            if let job = r["jobId"] as? String {
+                let builds = ["/milestones/quick-build", "/milestones/play", "/milestones/retest", "/specs/next-step", "/specs/build-all"].contains(path) || path.hasSuffix("/publish")
+                buildComputer.track(job, for: slug, building: builds)
+            }
             lastJobs[slug] = PausedRun(path: path, extra: extra)
             return true
         } catch { show(error); return false }

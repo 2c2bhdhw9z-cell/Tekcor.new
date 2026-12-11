@@ -19,4 +19,14 @@ import Testing
         #expect(RunOutcome.stepLabel(tool: "clone_repo", ok: true, detail: "Copied 2c2bhdhw9z-cell/Continuum- into Continuum-/ (40 files and folders).") == "Cloned Continuum-")
         #expect(!RunOutcome.stepLabel(tool: "clone_repo", ok: true).contains("✓"))
     }
+
+    @Test func aQuestionNeverShowsBuilding() {
+        // Looking, searching and reading (the steps for "How far along is Cboy") are not building.
+        #expect(!RunOutcome.changesFiles(tools: ["canvas_search", "list_repos", "search_files", "list_files", "read_file"]))
+        #expect(!RunOutcome.changesFiles(tools: []))
+        #expect(!RunOutcome.changesFiles(tools: ["canvas_add", "milestone_add", "clone_repo"]))
+        #expect(RunOutcome.changesFiles(tools: ["read_file", "write_file"]))
+        #expect(RunOutcome.changesFiles(tools: ["run_command"]))
+        #expect(RunOutcome.stepLabel(tool: "search_files", ok: true) == "Searched the project")
+    }
 }

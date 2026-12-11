@@ -59,7 +59,7 @@ export const CANVAS_TOOLS: ToolSpec[] = [
   { name: 'canvas_list', description: 'List every item on this project\'s Canvas: id, kind, title, summary, group, position, size, versions, who added it.', write: false, input: obj({}) },
   { name: 'canvas_open', description: 'Open one Canvas item and read it. Pictures are shown; PDFs as text and page pictures; videos as still frames; links as the public page; zip, ipa and apk as name, version, permissions and files. Pass version (0 = oldest) to read an older version of a file.', write: false,
     input: obj({ id: str, version: num }, ['id']) },
-  { name: 'canvas_search', description: 'Search this project\'s Canvas by name, summary, notes, group or link. Use this when the index is not enough (only the newest items are listed in the prompt).', write: false,
+  { name: 'canvas_search', description: 'Search this project\'s Canvas by name, summary, notes, group or link. Use this when the index is not enough (only the newest items are listed in the prompt). To find something the owner names, search the project\'s files with search_files first.', write: false,
     input: obj({ query: str }, ['query']) },
   { name: 'canvas_compare', description: 'Compare two versions of a Canvas item and say what changed: version number, permissions, and files added or removed. Defaults to the previous version versus the current one.', write: false,
     input: obj({ id: str, from: num, to: num }, ['id']) },

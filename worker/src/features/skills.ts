@@ -110,9 +110,9 @@ export function openSkill(skills: Skill[], name: string): string {
 /** A skill's allowed-tools can only narrow the tool list, never widen it. */
 export function narrowTools<T extends { name: string }>(tools: T[], allowed?: string[]): T[] {
   if (!allowed?.length) return tools
-  const map: Record<string, string[]> = { Read: ['list_files', 'read_file'], Write: ['write_file'], Edit: ['write_file'], Bash: ['run_command'], Grep: ['list_files', 'read_file'], Glob: ['list_files'] }
+  const map: Record<string, string[]> = { Read: ['list_files', 'read_file'], Write: ['write_file'], Edit: ['write_file'], Bash: ['run_command'], Grep: ['list_files', 'read_file', 'search_files'], Glob: ['list_files'] }
   const ok = new Set(allowed.flatMap((a) => map[a.split('(')[0]] ?? [a]))
-  return tools.filter((t) => ok.has(t.name) || !['list_files', 'read_file', 'write_file', 'delete_file', 'run_command'].includes(t.name))
+  return tools.filter((t) => ok.has(t.name) || !['list_files', 'read_file', 'search_files', 'write_file', 'delete_file', 'run_command'].includes(t.name))
 }
 
 /** Build the "make a skill from this chat" draft prompt. */

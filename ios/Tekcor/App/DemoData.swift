@@ -86,6 +86,7 @@ extension AppModel {
         // Home and the chat show Club Scores building, with its live lines (the screens' building state).
         if ["home", "workspace", "workspace-model-menu"].contains(LaunchOptions.screen ?? "") {
             buildComputer.runningJob["club-scores"] = "demo-job"
+            buildComputer.buildJobs.insert("demo-job")
             buildComputer.events["club-scores"] = [
                 "Read the saved matches", "Worked out goals and assists", "Writing src/PlayerPage.tsx",
             ].map { WorkerEvent(type: "text", text: $0, jobId: "demo-job") }

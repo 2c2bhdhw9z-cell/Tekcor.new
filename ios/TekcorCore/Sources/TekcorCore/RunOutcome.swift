@@ -4,10 +4,19 @@ import Foundation
 public enum RunOutcome {
     /// Tools that only read, or copy something in, and never change the app itself.
     public static let readOnlyTools: Set<String> = [
-        "clone_repo", "list_repos", "list_files", "read_file", "search_old_messages", "milestone_list",
+        "clone_repo", "list_repos", "list_files", "read_file", "search_files", "search_old_messages", "milestone_list",
         "canvas_list", "canvas_open", "canvas_search", "canvas_compare", "skill_open",
         "phone_calendar_events", "phone_reminders_list", "phone_contacts_pick", "phone_location_now",
     ]
+
+    /// Tools that change the app's own files or build it.
+    public static let changingTools: Set<String> = ["write_file", "delete_file", "run_command", "write_migration", "spec_write", "checklist_write"]
+
+    /// True once a run has used a tool that changes the app (write, delete, command, migration…). A question answered with
+    /// looking, searching and reading never counts, so the chat shows no "Building" for it.
+    public static func changesFiles(tools: [String]) -> Bool {
+        tools.contains { changingTools.contains($0) }
+    }
 
     /// True when the run saved a checkpoint and at least one tool changed the project's own files
     /// (wrote, deleted, built, migrated…). A clone, an import or a plain answer is not a new version.
@@ -21,7 +30,7 @@ public enum RunOutcome {
     /// Plain-language label for a finished tool step ("Listed your repos", "Cloned Continuum-").
     public static func stepLabel(tool: String, ok: Bool, detail: String = "") -> String {
         let done: [String: String] = [
-            "list_repos": "Listed your repos", "clone_repo": "Cloned a repo", "list_files": "Looked through the files",
+            "list_repos": "Listed your repos", "clone_repo": "Cloned a repo", "list_files": "Looked through the files", "search_files": "Searched the project",
             "read_file": "Read a file", "write_file": "Wrote a file", "delete_file": "Deleted a file",
             "run_command": "Ran a command", "search_old_messages": "Searched earlier messages",
             "milestone_list": "Checked the roadmap", "milestone_add": "Added a roadmap step",

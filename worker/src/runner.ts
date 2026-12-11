@@ -40,7 +40,7 @@ export interface QuickBuildInput {
 }
 
 /** Plan Mode keeps only tools that look, never ones that change something. */
-export const READ_ONLY_TOOL = /^(list_files|read_file)$|(_list|_read|_get|_search|_find|_view|_status)$|^(list|read|get|search|find|view)_/
+export const READ_ONLY_TOOL = /^(list_files|read_file|search_files)$|(_list|_read|_get|_search|_find|_view|_status)$|^(list|read|get|search|find|view)_/
 export const PLAN_SYSTEM = 'Plan Mode is on: change nothing. Look at whatever you need, then reply with a short numbered plan of exactly what you would change and why, in plain words. End by saying the owner can tap Implement to build it.'
 
 export const QUICK_SYSTEM = 'You are working on the owner\'s app in the project folder. Make the smallest change that does what the owner asked, then reply in one or two plain sentences.'
@@ -74,6 +74,7 @@ export async function quickBuild(i: QuickBuildInput): Promise<QuickBuildResult> 
       if (!allowed.has(name)) throw new Error('Plan Mode is on: nothing changes until the owner taps Implement')
       switch (name) {
         case 'list_files': return files.list(input.dir ?? '.')
+        case 'search_files': return files.search(input.query, input.dir)
         case 'read_file': return files.read(input.path, input.from)
         case 'write_file': return files.write(input.path, input.content)
         case 'delete_file': return files.remove(input.path)
