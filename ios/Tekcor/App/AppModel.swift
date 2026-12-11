@@ -116,7 +116,7 @@ final class AppModel {
     var runTools: [String: [String]] = [:]
 
     func recordRunTools(job: String, tools: [String]) { runTools[job] = tools }
-    /// A file shared to tekcor from another app ("Copy to tekcor"), waiting for a project.
+    /// A file shared to Rocket from another app ("Copy to Rocket"), waiting for a project.
     var incomingFile: IncomingFile? = LaunchOptions.screen == "copy-to-tekcor" ? IncomingFile(name: "match-sheet.pdf", data: Data(count: 182_000)) : nil
     /// A phone read waiting for the owner (On this iPhone).
     var phoneRequest: PhoneRequest? = {
@@ -150,7 +150,7 @@ final class AppModel {
         self.appearance = appearance
         let saved = UserDefaults.standard.string(forKey: "github.clientId") ?? ""
         self.clientIdStorage = saved.isEmpty ? Self.builtInClientId : saved
-        // One fixed accent. Saved themes are only kept for the System/Dark/Light switch; older Soft Matcha
+        // No custom accent colour. Saved themes are only kept for the System/Dark/Light switch; older Soft Matcha
         // or Warm Paper picks fall back to Automatic.
         if let t = ThemeChoice(rawValue: UserDefaults.standard.string(forKey: "theme") ?? "") { appearance.theme = Self.switchTheme(t) }
         buildComputer.projectName = { [weak self] slug in self?.projects.projects.first { $0.slug == slug }?.name }

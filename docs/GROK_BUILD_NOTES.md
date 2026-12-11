@@ -1,6 +1,6 @@
 # grok-build: what's here and how to try it
 
-This branch is an independent build of `docs/PLAN.md` (tekcor.new v14), personal-use scope only.
+This branch is an independent build of `docs/PLAN.md` (tekcor.new v14), personal-use scope only. The app is called Rocket (bundle id `com.tekcor.app` and the TEKCOR_* build names stay as they are).
 
 ## Try it on your iPhone (no Mac needed)
 
@@ -15,10 +15,10 @@ This branch is an independent build of `docs/PLAN.md` (tekcor.new v14), personal
 
 - **GitHub sign-in.** The plan uses a GitHub App with device flow. You haven't registered one yet, so the
   sign-in screen has a "Set up the GitHub App" sheet with tap-by-tap steps, then you paste its Client ID.
-  "Use a GitHub token instead" also works for trying the app, but tekcor never hands a pasted token to the
+  "Use a GitHub token instead" also works for trying the app, but Rocket never hands a pasted token to the
   build computer (it can administer repos), so AI building needs the GitHub App sign-in.
 - **Keys.** OneProvider key, E2B key for the "keys" project, and (optional) E2B key for the "sandboxes" project.
-- **Monthly cap.** No default; you type it.
+- **Spending.** There is no monthly cap; your OneProvider balance is the limit (Settings shows the fuel left).
 
 ## AI building (build computer)
 
@@ -33,16 +33,14 @@ sandboxes key if you added one). No GitHub workflow or repository secret is invo
 
 ## What works / what doesn't yet
 
-See the final report in the PR/branch description. Short version: steps 1-3 (shell, build computer,
-Quick Build) and the manual Roadmap board are built; Guided build, Supabase, Canvas, ZIP import and
-Skills (steps 4-9 beyond the board) are not.
+Home with swipeable live app previews, the chat with the model and effort chip in the composer, Plan Mode, the Roadmap board, Canvas, Skills, Connections (GitHub, Supabase and other tools), ZIP import and export, repo cloning, and the weekly backup are built. The app has one look (System, Dark or Light, with a neutral primary colour) and no colour or theme picker. The model is chosen in the chat box, never in Settings. Still to come: iCloud backup, AI-written Helper checks, and Android.
 
 
 ## GitHub App permissions (fix for "GitHub couldn't create the private repository")
 
 GitHub only lets a GitHub App sign-in create repositories (`POST /user/repos`) when the app has
 **Repository creation: Read and write** (GitHub's narrower alternative to Administration). Without it,
-GitHub answers `403 Resource not accessible by integration`, which is what tekcor showed.
+GitHub answers `403 Resource not accessible by integration`, which is what Rocket showed.
 
 Set the app's **Repository permissions** to:
 

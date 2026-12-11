@@ -28,7 +28,7 @@ extension AppModel {
         else { Notifier.shared.post(.failed(project: name, slug: slug, job: job, text: text)) }
     }
 
-    /// "Needs you" with Approve / Not now on the Lock Screen. Deleting data only gets "Open tekcor".
+    /// "Needs you" with Approve / Not now on the Lock Screen. Deleting data only gets "Open Rocket".
     func askIfAway(slug: String, requestId: String, actionHash: String, action: String, deletesData: Bool) {
         guard !demo, away, notified.insert("ask-\(requestId)").inserted else { return }
         Notifier.shared.post(.needsYou(project: projectName(slug), slug: slug, requestId: requestId, action: action, deletesData: deletesData),

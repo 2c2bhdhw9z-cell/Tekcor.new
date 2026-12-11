@@ -1,7 +1,7 @@
 import SwiftUI
 import TekcorCore
 
-/// "Copy to tekcor" from another app's share sheet: pick which project's Canvas gets the file.
+/// "Copy to Rocket" from another app's share sheet: pick which project's Canvas gets the file.
 struct CopyToTekcorSheet: View {
     let file: IncomingFile
     @Environment(AppModel.self) private var model

@@ -10,18 +10,6 @@ final class AccentTests: XCTestCase {
         XCTAssertNil(RGB(hex: "nope"))
     }
 
-    func testTextOnAccentPassesAAWhenPossible() {
-        for (_, c) in Accent.presets {
-            let t = Accent.textColor(on: c)
-            let other: RGB = t == .white ? .black : .white
-            XCTAssertGreaterThanOrEqual(c.contrast(with: t), c.contrast(with: other) - 0.0001 > 4.5 ? 4.5 : 0)
-        }
-        XCTAssertEqual(Accent.textColor(on: .black), .white)
-        XCTAssertEqual(Accent.textColor(on: .white), .black)
-        XCTAssertEqual(Accent.textColor(on: RGB(hex: "#F5B12E")!), .black)
-    }
-
-    func testPresetCount() { XCTAssertEqual(Accent.presets.count, 8) }
 }
 
 final class SlugTests: XCTestCase {

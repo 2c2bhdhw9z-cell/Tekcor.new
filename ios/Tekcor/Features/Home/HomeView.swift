@@ -296,7 +296,7 @@ extension String {
     var capitalizedFirst: String { prefix(1).uppercased() + dropFirst() }
 }
 
-/// The Home fuel gauge: a flat accent arc with the percent left inside.
+/// The Home fuel gauge: a flat arc with the percent left inside.
 struct FuelHeader: View {
     @Environment(AppModel.self) private var model
     @Environment(Appearance.self) private var appearance

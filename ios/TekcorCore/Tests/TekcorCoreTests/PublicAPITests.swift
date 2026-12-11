@@ -19,7 +19,6 @@ final class PublicAPITests: XCTestCase {
         _ = E2BAPI(apiKey: "k")
         _ = GitHubDeviceFlow(clientId: "c")
         _ = TekcorDataRepo(api: GitHubAPI(token: "t"), owner: "me")
-        _ = Accent.textColor(on: .black)
         XCTAssertTrue(true)
     }
 }
@@ -83,11 +82,3 @@ final class StepFourToNineTests: XCTestCase {
     }
 }
 
-final class ReadableAccentTests: XCTestCase {
-    func testAccentTextAlwaysReadable() {
-        for (_, c) in Accent.presets {
-            XCTAssertGreaterThanOrEqual(Accent.readable(c, on: .white).contrast(with: .white), 4.5)
-            XCTAssertGreaterThanOrEqual(Accent.readable(c, on: .black).contrast(with: .black), 4.5)
-        }
-    }
-}

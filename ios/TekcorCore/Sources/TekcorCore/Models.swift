@@ -33,7 +33,6 @@ public struct Settings: Codable, Equatable, Sendable {
     public var monthlyCapUsd: Double?
     public var timeZone: String = TimeZone.current.identifier
     public var theme: ThemeChoice = .system
-    public var accentHex: String = Accent.defaultAccent.hex
     public var compactionCeiling: Int = 120_000
     public var buildAllLimitUsd: Double = 15
     public var runMode: RunMode = .askFirst
@@ -56,7 +55,7 @@ public struct Settings: Codable, Equatable, Sendable {
     public init() {}
 
     enum CodingKeys: String, CodingKey {
-        case schemaVersion, monthlyCapUsd, timeZone, theme, accentHex, compactionCeiling, buildAllLimitUsd
+        case schemaVersion, monthlyCapUsd, timeZone, theme, compactionCeiling, buildAllLimitUsd
         case runMode, sourceLimitsConfirmed, builderModel, cheapModel, createdAt
         case planningModel, pictureModel, connections, backupConnection, backupModel, planOnlyModels
     }
@@ -69,7 +68,6 @@ public struct Settings: Codable, Equatable, Sendable {
         monthlyCapUsd = try? c.decodeIfPresent(Double.self, forKey: .monthlyCapUsd)
         timeZone = (try? c.decodeIfPresent(String.self, forKey: .timeZone)) ?? d.timeZone
         theme = (try? c.decodeIfPresent(ThemeChoice.self, forKey: .theme)) ?? d.theme
-        accentHex = (try? c.decodeIfPresent(String.self, forKey: .accentHex)) ?? d.accentHex
         compactionCeiling = (try? c.decodeIfPresent(Int.self, forKey: .compactionCeiling)) ?? d.compactionCeiling
         buildAllLimitUsd = (try? c.decodeIfPresent(Double.self, forKey: .buildAllLimitUsd)) ?? d.buildAllLimitUsd
         runMode = (try? c.decodeIfPresent(RunMode.self, forKey: .runMode)) ?? d.runMode

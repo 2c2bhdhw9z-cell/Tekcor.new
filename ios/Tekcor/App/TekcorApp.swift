@@ -130,7 +130,7 @@ struct MainTabs: View {
 }
 
 /// UIKit-presented screens (Files picker, share sheet, alerts, menus) follow the window's tint, not
-/// SwiftUI's, so the window gets the readable accent too; otherwise they fall back to system blue.
+/// SwiftUI's, so the window gets the primary label colour too; otherwise they fall back to system blue.
 @MainActor
 enum WindowTint {
     static func apply(_ appearance: Appearance) {

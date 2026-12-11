@@ -148,7 +148,7 @@ extension AppModel {
         let site = "\(login.lowercased()).github.io"
         do {
             if try await api.repo(owner: login, name: site) == nil {
-                let r = try await api.createPublicRepo(name: site, description: "Apps made with tekcor")
+                let r = try await api.createPublicRepo(name: site, description: "Apps made with Rocket")
                 try? await api.addRepoToInstallations(repoId: r.id)
                 try? await api.enablePages(owner: login, repo: site)
             }
