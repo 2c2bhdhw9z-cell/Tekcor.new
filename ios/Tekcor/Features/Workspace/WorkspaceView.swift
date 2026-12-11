@@ -317,7 +317,6 @@ struct EmptyStateCard: View {
     var body: some View {
         VStack(spacing: 14) {
             IconTile(systemName: icon, size: 64)
-                .shadow(color: appearance.accentColor.opacity(0.4), radius: 18, y: 8)
             Text(title).font(.system(.title2, design: .rounded, weight: .bold))
             Text(text).font(.subheadline).foregroundStyle(.secondary).multilineTextAlignment(.center)
                 .fixedSize(horizontal: false, vertical: true)

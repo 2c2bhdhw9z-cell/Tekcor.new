@@ -412,21 +412,8 @@ final class AppModel {
         Task { await updateSettings("tekcor: theme") { $0.theme = t } }
     }
 
-    func setAccent(_ c: RGB) {
-        appearance.accent = c
-        UserDefaults.standard.set(c.hex, forKey: "accent")
-        accentSaveTask?.cancel()
-        accentSaveTask = Task {
-            try? await Task.sleep(for: .seconds(1.5))
-            guard !Task.isCancelled else { return }
-            await updateSettings("tekcor: colour") { $0.accentHex = c.hex }
-        }
-    }
-    private var accentSaveTask: Task<Void, Never>?
-
     private func applySettingsAppearance() {
         appearance.theme = Self.switchTheme(settings.theme)
-        appearance.accent = Accent.defaultAccent
         UserDefaults.standard.set(appearance.theme.rawValue, forKey: "theme")
         UserDefaults.standard.removeObject(forKey: "accent")
     }

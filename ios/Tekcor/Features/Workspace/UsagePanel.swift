@@ -13,24 +13,41 @@ struct UsagePopover: View {
 
     private var showingDetail: Bool { !path.isEmpty }
 
+    @State private var menuHeight: CGFloat = 0
+    @State private var detailHeight: CGFloat = 0
+    private let width: CGFloat = 320
+    private let maxHeight: CGFloat = 560
+
     var body: some View {
         let t = TK(scheme: scheme, appearance: appearance)
         let fraction = model.contextFraction(slug)
-        // One fixed-size popover. The menu and the Context Window panel slide as one strip inside it,
-        // clipped to the popover, so only one is visible at a time and nothing resizes or jumps.
-        GeometryReader { g in
-            HStack(spacing: 0) {
-                menu(t, fraction: fraction).frame(width: g.size.width, height: g.size.height, alignment: .top)
-                detail.frame(width: g.size.width, height: g.size.height, alignment: .top)
-            }
-            .offset(x: showingDetail ? -g.size.width : 0)
-            .animation(reduceMotion ? .easeInOut(duration: 0.2) : .snappy(duration: 0.32), value: showingDetail)
+        // The menu and the Context Window page slide as one strip, clipped to the popover. The popover is exactly as
+        // tall as the page showing (measured), so there is no empty space under either page.
+        let shown = showingDetail ? detailHeight : menuHeight
+        HStack(alignment: .top, spacing: 0) {
+            page(menu(t, fraction: fraction), height: $menuHeight)
+            page(detail, height: $detailHeight)
         }
-        .frame(width: 320, height: 440)
+        .offset(x: showingDetail ? -width : 0)
+        .frame(width: width, height: shown > 0 ? min(shown, maxHeight) : nil, alignment: .topLeading)
         .clipped()
+        .animation(reduceMotion ? .easeInOut(duration: 0.2) : .snappy(duration: 0.32), value: showingDetail)
         .background(t.sheet)
         .presentationBackground(t.sheet)
         .task { await model.loadKeyBalance() }
+    }
+
+    /// One page of the strip: its natural height is measured; a page taller than the popover's cap scrolls.
+    private func page<Content: View>(_ content: Content, height: Binding<CGFloat>) -> some View {
+        ScrollView {
+            content
+                .frame(width: width)
+                .background(GeometryReader { g in Color.clear.preference(key: PageHeightKey.self, value: g.size.height) })
+        }
+        .scrollBounceBehavior(.basedOnSize)
+        .scrollIndicators(.hidden)
+        .frame(width: width)
+        .onPreferenceChange(PageHeightKey.self) { height.wrappedValue = $0 }
     }
 
     private func menu(_ t: TK, fraction: Double) -> some View {
@@ -42,7 +59,6 @@ struct UsagePopover: View {
                         .fixedSize(horizontal: false, vertical: true)
                 }
             }
-            .tint(appearance.accentColor)
             .accessibilityIdentifier("planModeToggle")
             Divider()
             FuelGauge(fuel: model.prepaidFuel)
@@ -58,7 +74,6 @@ struct UsagePopover: View {
             }
             .buttonStyle(.plain)
             .accessibilityIdentifier("contextWindowRow")
-            Spacer(minLength: 0)
         }
         .padding(18)
     }
@@ -82,6 +97,11 @@ struct UsagePopover: View {
             ContextDetail(slug: slug)
         }
     }
+}
+
+private struct PageHeightKey: PreferenceKey {
+    static let defaultValue: CGFloat = 0
+    static func reduce(value: inout CGFloat, nextValue: () -> CGFloat) { value = max(value, nextValue()) }
 }
 
 /// Context Window, kept small: a little ring, tokens used of the window, when it compacts, what takes the room, Compact Now.
@@ -109,55 +129,52 @@ struct ContextDetail: View {
         let used = model.contextUsed(slug)
         let window = model.contextWindow
         let fraction = ChatContext.fraction(used: used.tokens, window: window)
-        ScrollView {
-            VStack(spacing: 10) {
-                HStack(spacing: 12) {
-                    ZStack {
-                        ContextRing(fraction: fraction, size: 46, lineWidth: 5)
-                        Text("\(model.contextPercent(slug))%").tkFont(12, weight: .semibold).monospacedDigit()
-                    }
-                    .accessibilityElement(children: .ignore)
-                    .accessibilityLabel("\(model.contextPercent(slug)) percent of the context window used")
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text("\(ChatContext.short(used.tokens)) / \(ChatContext.short(window)) tokens").tkFont(14, weight: .semibold).monospacedDigit()
-                        Text("Compacts on its own at \(ChatContext.short(Int(Double(window) * ChatContext.autoCompactAt)))").tkFont(11).foregroundStyle(.secondary)
-                        Text(used.measured ? "Counted by OneProvider on the last reply." : "Estimated until the first reply comes back.").tkFont(10).foregroundStyle(.tertiary)
-                    }
-                    Spacer(minLength: 0)
+        VStack(spacing: 10) {
+            HStack(spacing: 12) {
+                ZStack {
+                    ContextRing(fraction: fraction, size: 46, lineWidth: 5)
+                    Text("\(model.contextPercent(slug))%").tkFont(12, weight: .semibold).monospacedDigit()
                 }
-                Text("Everything the AI reads with each message: this chat, your rules and notes, the Canvas list and its tools. When it fills, older messages get summed up so the chat can go on.")
-                    .tkFont(11).foregroundStyle(.secondary)
-                    .fixedSize(horizontal: false, vertical: true)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                if !groups.isEmpty {
-                    let total = max(1, groups.reduce(0) { $0 + $1.tokens })
-                    VStack(alignment: .leading, spacing: 6) {
-                        ForEach(groups) { g in
-                            VStack(alignment: .leading, spacing: 3) {
-                                HStack {
-                                    Text(g.id).tkFont(12)
-                                    Spacer()
-                                    Text(ChatContext.short(g.tokens)).tkFont(11).foregroundStyle(.secondary).monospacedDigit()
-                                }
-                                FuelBar(fraction: Double(g.tokens) / Double(total), tint: appearance.accentColor, height: 3)
-                            }
-                            .accessibilityElement(children: .combine)
-                        }
-                    }
+                .accessibilityElement(children: .ignore)
+                .accessibilityLabel("\(model.contextPercent(slug)) percent of the context window used")
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("\(ChatContext.short(used.tokens)) / \(ChatContext.short(window)) tokens").tkFont(14, weight: .semibold).monospacedDigit()
+                    Text("Compacts on its own at \(ChatContext.short(Int(Double(window) * ChatContext.autoCompactAt)))").tkFont(11).foregroundStyle(.secondary)
+                    Text(used.measured ? "Counted by OneProvider on the last reply." : "Estimated until the first reply comes back.").tkFont(10).foregroundStyle(.tertiary)
                 }
-                Button { Task { await model.compactChat(slug) } } label: { Text("Compact Now").frame(maxWidth: .infinity) }
-                    .buttonStyle(AccentPillStyle(height: 38))
-                    .disabled(!model.canCompact(slug))
-                    .accessibilityIdentifier("compactButton")
-                if !model.canCompact(slug) {
-                    Text("Compact needs more than \(ChatContext.keepRecent) messages.").tkFont(10).foregroundStyle(.tertiary)
-                }
-                Button("Continue in a new chat") { Task { await model.continueInNewChat(slug) } }
-                    .tkFont(13, weight: .semibold).foregroundStyle(appearance.accentText)
-                    .frame(minHeight: 32)
+                Spacer(minLength: 0)
             }
-            .padding(.horizontal, 16).padding(.vertical, 10)
+            Text("Everything the AI reads with each message: this chat, your rules and notes, the Canvas list and its tools. When it fills, older messages get summed up so the chat can go on.")
+                .tkFont(11).foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
+                .frame(maxWidth: .infinity, alignment: .leading)
+            if !groups.isEmpty {
+                let total = max(1, groups.reduce(0) { $0 + $1.tokens })
+                VStack(alignment: .leading, spacing: 6) {
+                    ForEach(groups) { g in
+                        VStack(alignment: .leading, spacing: 3) {
+                            HStack {
+                                Text(g.id).tkFont(12)
+                                Spacer()
+                                Text(ChatContext.short(g.tokens)).tkFont(11).foregroundStyle(.secondary).monospacedDigit()
+                            }
+                            FuelBar(fraction: Double(g.tokens) / Double(total), tint: appearance.accentColor, height: 3)
+                        }
+                        .accessibilityElement(children: .combine)
+                    }
+                }
+            }
+            Button { Task { await model.compactChat(slug) } } label: { Text("Compact Now").frame(maxWidth: .infinity) }
+                .buttonStyle(AccentPillStyle(height: 38))
+                .disabled(!model.canCompact(slug))
+                .accessibilityIdentifier("compactButton")
+            if !model.canCompact(slug) {
+                Text("Compact needs more than \(ChatContext.keepRecent) messages.").tkFont(10).foregroundStyle(.tertiary)
+            }
+            Button("Continue in a new chat") { Task { await model.continueInNewChat(slug) } }
+                .tkFont(13, weight: .semibold).foregroundStyle(appearance.accentText)
+                .frame(minHeight: 32)
         }
-        .scrollBounceBehavior(.basedOnSize)
+        .padding(.horizontal, 16).padding(.vertical, 10)
     }
 }

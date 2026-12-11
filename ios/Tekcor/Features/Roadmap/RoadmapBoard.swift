@@ -145,7 +145,7 @@ struct RoadmapBoard: View {
                     smallCircle("pencil", "Edit \(m.title)") { editing = m }
                     smallCircle("trash", "Delete \(m.title)") { delete(m) }
                 }
-                ClampedText(text: m.description, expanded: expanded.contains(m.id), accent: Color(Accent.readable(appearance.accent, on: RGB(hex: "#3A3A3C")!))) {
+                ClampedText(text: m.description, expanded: expanded.contains(m.id), accent: .white) {
                     withAnimation(.snappy) { _ = expanded.insert(m.id) }
                 }
                 if m.brokenSinceDone {
@@ -513,7 +513,7 @@ extension MockupImage {
                 (["Lions 3 – 1 Hawks", "Owls 2 – 2 Foxes", "Bears 0 – 4 Lions", "Hawks 1 – 0 Owls", "Foxes 5 – 3 Bears"][i] as NSString)
                     .draw(at: CGPoint(x: 34, y: 136 + CGFloat(i) * 92), withAttributes: [.font: UIFont.systemFont(ofSize: 17, weight: .semibold), .foregroundColor: UIColor.white])
             }
-            UIColor(red: 0.72, green: 0.82, blue: 0.51, alpha: 1).setFill()
+            UIColor(white: 0.92, alpha: 1).setFill()
             UIBezierPath(ovalIn: CGRect(x: 226, y: 556, width: 50, height: 50)).fill()
         }
     }

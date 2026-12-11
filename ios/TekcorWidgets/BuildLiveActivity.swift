@@ -7,8 +7,8 @@ struct TekcorWidgetsBundle: WidgetBundle {
     var body: some Widget { BuildLiveActivity() }
 }
 
-/// tekcor's lime, for the Lock Screen and Dynamic Island (widgets can't read the app's colour choice).
-private let lime = Color(red: 0.722, green: 0.824, blue: 0.510)
+/// The Lock Screen and Dynamic Island use plain white (no custom accent colour).
+private let lime = Color.white
 
 struct BuildLiveActivity: Widget {
     var body: some WidgetConfiguration {

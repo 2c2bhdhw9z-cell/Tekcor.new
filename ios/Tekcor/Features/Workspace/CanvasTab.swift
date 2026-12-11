@@ -63,7 +63,6 @@ struct CanvasTab: View {
                     .foregroundStyle(appearance.onAccent)
                     .frame(width: 60, height: 60)
                     .background(appearance.accentGradient, in: Circle())
-                    .shadow(color: appearance.accentColor.opacity(0.45), radius: 14, y: 6)
             }
             .padding(20)
             .accessibilityLabel("Add to Canvas")

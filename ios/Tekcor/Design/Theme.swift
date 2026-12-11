@@ -42,31 +42,21 @@ struct Palette {
     }
 }
 
-/// Theme and accent are two separate choices (Part 2). Changing either updates the whole app at once.
+/// The theme (System, Dark, Light). There is no custom accent colour: everything that used to be tinted uses
+/// the system's primary label colour (white in dark, black in light), and fills use its inverse for their text.
 @Observable
 final class Appearance {
     var theme: ThemeChoice = .system
-    var accent: RGB = Accent.defaultAccent
 
     var palette: Palette { Palette.of(theme) }
-    var accentColor: Color { Color(accent) }
-    var onAccent: Color { Color(Accent.textColor(on: accent)) }
-    var mutedAccent: Color { Color(Accent.muted(accent)) }
-    var mutedAccentLight: Color { Color(accent.mixed(with: .white, amount: 0.78)) }
-    /// A lit-from-above gradient of the accent: a little lighter at the top, a little deeper at the bottom.
-    var accentGradient: LinearGradient {
-        LinearGradient(colors: [Color(accent.mixed(with: .white, amount: 0.18)), Color(accent), Color(accent.mixed(with: .black, amount: 0.12))],
-                       startPoint: .topLeading, endPoint: .bottomTrailing)
-    }
-    /// Text in the accent colour that stays readable on the page in both light and dark.
-    var accentText: Color {
-        let a = accent
-        let light = Accent.readable(a, on: RGB(hex: "#F2F2F7")!), dark = Accent.readable(a, on: RGB(hex: "#1C1C1E")!)
-        return Color(uiColor: UIColor { traits in
-            let c = traits.userInterfaceStyle == .dark ? dark : light
-            return UIColor(red: c.r, green: c.g, blue: c.b, alpha: 1)
-        })
-    }
+    var accentColor: Color { Color.primary }
+    /// Text on a primary-coloured fill: the page colour (black in dark, white in light).
+    var onAccent: Color { Color(uiColor: UIColor { $0.userInterfaceStyle == .dark ? .black : .white }) }
+    var mutedAccent: Color { Color.primary.opacity(0.14) }
+    var mutedAccentLight: Color { Color.primary.opacity(0.1) }
+    /// Kept as a flat fill (no gradient).
+    var accentGradient: LinearGradient { LinearGradient(colors: [Color.primary], startPoint: .top, endPoint: .bottom) }
+    var accentText: Color { Color.primary }
 }
 
 /// Fingertip-sized round icon button (design rule 6).
@@ -108,7 +98,6 @@ struct AccentButtonStyle: ButtonStyle {
                     .fill(on ? AnyShapeStyle(appearance.accentGradient) : AnyShapeStyle(Color(uiColor: .tertiarySystemFill)))
                     .overlay(RoundedRectangle(cornerRadius: 18, style: .continuous).strokeBorder(.white.opacity(on ? 0.22 : 0), lineWidth: 1))
             }
-            .shadow(color: on ? appearance.accentColor.opacity(configuration.isPressed ? 0.2 : 0.38) : .clear, radius: 14, y: 6)
             .scaleEffect(configuration.isPressed ? 0.97 : 1)
             .animation(.snappy(duration: 0.18), value: configuration.isPressed)
             .sensoryFeedback(.impact(weight: .light), trigger: configuration.isPressed) { _, pressed in pressed && on }

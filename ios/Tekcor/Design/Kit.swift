@@ -201,8 +201,8 @@ struct ContextRing: View {
 
     var body: some View {
         ZStack {
-            Circle().stroke(Color.primary.opacity(0.15), lineWidth: lineWidth)
-            Circle().trim(from: 0, to: min(1, max(0.02, fraction)))
+            Circle().inset(by: lineWidth / 2).stroke(Color.primary.opacity(0.15), lineWidth: lineWidth)
+            Circle().inset(by: lineWidth / 2).trim(from: 0, to: min(1, max(0.02, fraction)))
                 .stroke(fraction >= 0.85 ? Color.orange : appearance.accentColor, style: StrokeStyle(lineWidth: lineWidth, lineCap: .round))
                 .rotationEffect(.degrees(-90))
         }

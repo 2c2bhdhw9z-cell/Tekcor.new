@@ -39,7 +39,7 @@ struct HelpersSheet: View {
                         .swipeActions {
                             Button(role: .destructive) { helpers.removeAll { $0.id == h.id } } label: { Label("Remove", systemImage: "trash") }
                             if helpers == original {
-                                Button { Task { await run(h.id) } } label: { Label("Run", systemImage: "play.fill") }.tint(.accentColor)
+                                Button { Task { await run(h.id) } } label: { Label("Run", systemImage: "play.fill") }.tint(.primary)
                             }
                         }
                     }

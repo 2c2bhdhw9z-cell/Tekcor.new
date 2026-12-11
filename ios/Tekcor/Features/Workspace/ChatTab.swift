@@ -237,7 +237,7 @@ struct ChatTab: View {
                     UIColor(white: 0.1, alpha: 1).setFill(); ctx.fill(CGRect(origin: .zero, size: size))
                     UIColor(white: 0.2, alpha: 1).setFill()
                     for i in 0..<4 { UIBezierPath(roundedRect: CGRect(x: 24, y: 120 + CGFloat(i) * 110, width: 342, height: 90), cornerRadius: 18).fill() }
-                    UIColor(red: 0.72, green: 0.82, blue: 0.51, alpha: 1).setFill()
+                    UIColor(white: 0.92, alpha: 1).setFill()
                     UIBezierPath(roundedRect: CGRect(x: 140, y: 600, width: 110, height: 36), cornerRadius: 18).fill()
                     ("Scores" as NSString).draw(at: CGPoint(x: 24, y: 60), withAttributes: [.font: UIFont.boldSystemFont(ofSize: 30), .foregroundColor: UIColor.white])
                 }

@@ -25,9 +25,8 @@ struct TekcorApp: App {
                 .environment(appearance)
                 .environment(model)
                 .modelContainer(container)
-                .tint(appearance.accentText)
+                .tint(Color.primary)
                 .onAppear { WindowTint.apply(appearance) }
-                .onChange(of: appearance.accent) { WindowTint.apply(appearance) }
                 .preferredColorScheme(forcedScheme ?? appearance.palette.scheme)
                 .onOpenURL { model.handle(url: $0) }
                 .closesKeyboardEverywhere()
@@ -135,7 +134,7 @@ struct MainTabs: View {
 @MainActor
 enum WindowTint {
     static func apply(_ appearance: Appearance) {
-        let c = UIColor(appearance.accentText)
+        let c = UIColor.label
         for case let scene as UIWindowScene in UIApplication.shared.connectedScenes {
             for w in scene.windows { w.tintColor = c }
         }

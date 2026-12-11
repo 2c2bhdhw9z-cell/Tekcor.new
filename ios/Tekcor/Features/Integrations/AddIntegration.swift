@@ -100,7 +100,6 @@ struct AddServiceSheet: View {
                         if model.projects.visible.isEmpty { Text("No projects yet. You can turn it on for a project later.").foregroundStyle(.secondary) }
                         ForEach(model.projects.visible) { p in
                             Toggle(p.name, isOn: Binding(get: { useIn.contains(p.slug) }, set: { if $0 { useIn.insert(p.slug) } else { useIn.remove(p.slug) } }))
-                                .tint(appearance.accentColor)
                         }
                     }
                 }
@@ -252,7 +251,6 @@ struct IntegrationDetailSheet: View {
                         ForEach(model.projects.visible) { p in
                             Toggle(p.name, isOn: Binding(get: { item.projects.contains(p.slug) },
                                                          set: { on in Task { await model.setIntegration(id, project: p.slug, on: on) } }))
-                                .tint(appearance.accentColor)
                         }
                     }
                     Section {
