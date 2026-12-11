@@ -85,7 +85,7 @@ struct HomeView: View {
         .sheet(isPresented: $importing) {
             ImportSheet { p in importing = false; path.append(p) }
         }
-        .sheet(isPresented: $settings) { SettingsSheet() }
+        .sheet(isPresented: $settings) { SettingsSheet().preferredColorScheme(appearance.palette.scheme) }
         .alert("Rename project", isPresented: Binding(get: { renaming != nil }, set: { if !$0 { renaming = nil } })) {
             TextField("Name", text: $newName)
             Button("Save") { if let r = renaming { model.rename(r, to: newName) }; renaming = nil }

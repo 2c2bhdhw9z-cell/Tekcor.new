@@ -409,6 +409,7 @@ final class AppModel {
     func setTheme(_ t: ThemeChoice) {
         appearance.theme = t
         UserDefaults.standard.set(t.rawValue, forKey: "theme")
+        Self.applyWindowStyle(t)
         Task { await updateSettings("tekcor: theme") { $0.theme = t } }
     }
 
@@ -416,6 +417,16 @@ final class AppModel {
         appearance.theme = Self.switchTheme(settings.theme)
         UserDefaults.standard.set(appearance.theme.rawValue, forKey: "theme")
         UserDefaults.standard.removeObject(forKey: "accent")
+        Self.applyWindowStyle(appearance.theme)
+    }
+
+    /// Sets the style on every window so open sheets (like Settings) switch at the same moment as the app behind them.
+    @MainActor static func applyWindowStyle(_ t: ThemeChoice) {
+        let style: UIUserInterfaceStyle = t == .dark ? .dark : (t == .light ? .light : .unspecified)
+        for scene in UIApplication.shared.connectedScenes {
+            guard let ws = scene as? UIWindowScene else { continue }
+            for w in ws.windows { w.overrideUserInterfaceStyle = style }
+        }
     }
 
     /// The appearance switch offers System, Dark and Light; any other saved theme becomes Automatic.
