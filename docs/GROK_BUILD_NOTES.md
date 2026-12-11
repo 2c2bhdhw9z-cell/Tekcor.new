@@ -78,3 +78,14 @@ to each of these pages.
   and never archives tekcor-data.
 - The one thing the GitHub App installation must allow: access to `tekcor-data` (Installed GitHub Apps →
   tekcor-tterb → Configure → tick tekcor-data, or "All repositories"), and accepting any pending permission request.
+
+### Update: Connectors (grok-build-79)
+
+- The Settings row that opens connections is now **Connectors** (puzzle-piece icon) and shows how many are connected.
+- That page is titled **Connectors**. Its top caption now starts fully below the header instead of being cut in half.
+- **Browse connectors…** opens a Connectors directory: a search bar, category chips (All, Dev, Design, Productivity,
+  Payments, Cloud), and rows with a plain icon, name, one-line description and a **Connect** pill (**Connected** once added).
+- The directory lists the 8 earlier ready-made tools plus Figma, Vercel, Supabase, Intercom and Webflow. Asana is left out
+  because its current server needs a pre-registered client.
+- Tapping **Connect** fills in that tool and checks it; you then sign in or add a key and tap **Add** as before.
+- **Add custom connector** at the bottom opens the manual name and address form. **Add a web service…** is unchanged.

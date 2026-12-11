@@ -25,7 +25,7 @@ struct SettingsSheet: View {
                     NavigationLink { BuildComputerPage() } label: { listRow(t, "Build computer", "cpu", buildStatus) }
                         .accessibilityIdentifier("buildComputerRow")
                     listDivider(t)
-                    NavigationLink { IntegrationsView().tkPage() } label: { listRow(t, "GitHub", "chevron.left.forwardslash.chevron.right", model.user == nil ? "Not signed in" : "Connected") }
+                    NavigationLink { IntegrationsView().tkPage() } label: { listRow(t, "Connectors", "puzzlepiece.extension", connectorsStatus) }
                     listDivider(t)
                     Button {
                         if let u = URL(string: UIApplication.openNotificationSettingsURLString) { UIApplication.shared.open(u) }
@@ -127,6 +127,7 @@ struct SettingsSheet: View {
         .scrollIndicators(.hidden)
         .pageHeader("Settings", trailing: .close)
         }
+        .task { await model.loadIntegrations() }
         .presentationDetents([.large])
         .presentationCornerRadius(40)
         .presentationBackground(t.sheet)
@@ -213,6 +214,11 @@ struct SettingsSheet: View {
         .background(RoundedRectangle(cornerRadius: 24, style: .continuous).fill(t.raised))
         .overlay(RoundedRectangle(cornerRadius: 24, style: .continuous).strokeBorder(t.hairline))
         .accessibilityElement(children: .combine)
+    }
+
+    private var connectorsStatus: String {
+        let n = model.integrations.items.count
+        return n == 0 ? "" : "\(n) connected"
     }
 
     private func themeSegments(_ t: TK) -> some View {

@@ -36,8 +36,8 @@ struct IntegrationsView: View {
                 }
                 .padding(.bottom, 6)
 
-                TKCaps("Connected tools")
-                services(t, .mcp, "server.rack", add: "Connect a tool…")
+                TKCaps("Connectors")
+                services(t, .mcp, "server.rack", add: "Browse connectors…")
                 footnote(t, "Services that offer tools for AI, like Linear or Notion. Rocket asks before using anything that changes things.")
 
                 TKCaps("Web services")
@@ -75,12 +75,12 @@ struct IntegrationsView: View {
                 footnote(t, "Rocket's AI can use these only while Rocket is open on this iPhone. Reads show you what's shared first; adding anything asks first.")
                 FloatingBarClearance()
             }
-            .padding(.horizontal, 18)
+            .padding(.horizontal, 18).padding(.top, 16)
         }
         .scrollIndicators(.hidden)
-        .pageHeader("Connections", leading: .back)
+        .pageHeader("Connectors", leading: .back)
         .sheet(isPresented: $showSkills) { SkillsListSheet() }
-        .sheet(item: $adding) { k in AddServiceSheet(kind: k, demoChecked: model.demo && LaunchOptions.screen == "integrations-add-tool") }
+        .sheet(item: $adding) { k in AddServiceSheet(kind: k, demoChecked: model.demo && LaunchOptions.screen == "integrations-add-tool").preferredColorScheme(appearance.palette.scheme) }
         .sheet(isPresented: $addingSkill) { AddSkillSheet(demoReview: model.demo && LaunchOptions.screen == "integrations-add-skill", demoSearch: model.demo && LaunchOptions.screen == "integrations-skill-search") }
         .sheet(item: Binding(get: { opened.map(OpenedID.init) }, set: { opened = $0?.id })) { o in IntegrationDetailSheet(id: o.id) }
         .task { if model.githubRepos == nil { await model.loadGitHubRepos() } }

@@ -18,9 +18,16 @@ struct AddServiceSheet: View {
     @State private var busy = false
     @State private var problem: String?
     @State private var useIn: Set<String> = []
+    /// Connectors directory: search, category, and whether the manual address form is showing.
+    @State private var query = ""
+    @State private var category = "All"
+    @State private var custom = false
+    @State private var chosen: MCPPreset?
+    private let demoChecked: Bool
 
     init(kind: Integration.Kind, demoChecked: Bool = false) {
         self.kind = kind
+        self.demoChecked = demoChecked
         _draft = State(initialValue: Integration(kind: kind, name: demoChecked ? "Linear" : "", url: demoChecked ? "https://mcp.linear.app/mcp" : nil))
         if demoChecked {
             _tools = State(initialValue: [
@@ -38,8 +45,43 @@ struct AddServiceSheet: View {
     }
     private var checked: Bool { kind == .webapi || tools != nil }
 
+    /// The searchable directory shows first for tools; the form shows for a picked connector, a custom one, or web services.
+    private var browsing: Bool { kind == .mcp && !demoChecked && chosen == nil && !custom && tools == nil }
+
     var body: some View {
+        let t = TK(scheme: appearance.palette.scheme ?? scheme, appearance: appearance)
         NavigationStack {
+            Group {
+                if browsing { directory(t) } else { form }
+            }
+            .navigationTitle(browsing ? "Connectors" : (kind == .mcp ? (custom && chosen == nil ? "Custom connector" : (chosen?.name ?? "Connect a tool")) : "Add a web service"))
+            .tkOpaqueSheet()
+            .navigationBarTitleDisplayMode(browsing ? .large : .inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    if kind == .mcp, !browsing, !demoChecked, tools == nil || chosen != nil || custom {
+                        Button {
+                            chosen = nil; custom = false; tools = nil; problem = nil; key = ""
+                            draft.name = ""; draft.url = nil
+                        } label: { Label("Back", systemImage: "chevron.left") }
+                    } else {
+                        Button("Cancel") { dismiss() }
+                    }
+                }
+                ToolbarItem(placement: .confirmationAction) {
+                    if browsing { EmptyView() }
+                    else if busy { ProgressView() }
+                    else if checked { Button("Add") { Task { await add() } }.disabled(draft.name.trimmingCharacters(in: .whitespaces).isEmpty) }
+                    else { Button("Check") { Task { await check() } }.disabled(address.wrappedValue.isEmpty) }
+                }
+            }
+        }
+        .preferredColorScheme(appearance.palette.scheme)
+    }
+
+    @Environment(\.colorScheme) private var scheme
+
+    private var form: some View {
             Form {
                 Section {
                     TextField("Name", text: $draft.name)
@@ -50,24 +92,8 @@ struct AddServiceSheet: View {
                             .keyboardType(.URL).textInputAutocapitalization(.never).autocorrectionDisabled()
                     }
                 } footer: {
-                    Text(kind == .mcp ? "Paste the address the service gives for connecting AI tools, or pick one below. Rocket asks before any tool that changes things." :
+                    Text(kind == .mcp ? "Paste the address the service gives for connecting AI tools. Rocket asks before any tool that changes things." :
                             "Rocket can read from it freely and asks you before anything that changes data.")
-                }
-                if kind == .mcp, tools == nil {
-                    Section("Ready-made") {
-                        ForEach(MCPPreset.readyMade) { p in
-                            Button {
-                                draft.name = p.name
-                                draft.url = p.url
-                                problem = nil
-                            } label: {
-                                VStack(alignment: .leading, spacing: 2) {
-                                    Text(p.name).tkFont(15, weight: .medium).foregroundStyle(.primary)
-                                    Text(p.about).tkFont(12).foregroundStyle(.secondary)
-                                }
-                            }
-                        }
-                    }
                 }
                 Section {
                     if kind == .mcp {
@@ -107,18 +133,141 @@ struct AddServiceSheet: View {
                     Section { Label(problem, systemImage: "exclamationmark.triangle.fill").foregroundStyle(.orange).tkFont(14) }
                 }
             }
-            .navigationTitle(kind == .mcp ? "Connect a tool" : "Add a web service")
-            .tkOpaqueSheet()
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
-                ToolbarItem(placement: .confirmationAction) {
-                    if busy { ProgressView() }
-                    else if checked { Button("Add") { Task { await add() } }.disabled(draft.name.trimmingCharacters(in: .whitespaces).isEmpty) }
-                    else { Button("Check") { Task { await check() } }.disabled(address.wrappedValue.isEmpty) }
+    }
+
+    // MARK: Connectors directory
+
+    private var visiblePresets: [MCPPreset] {
+        let q = query.trimmingCharacters(in: .whitespaces).lowercased()
+        return MCPPreset.readyMade.filter { p in
+            (category == "All" || p.category == category) && (q.isEmpty || p.name.lowercased().contains(q) || p.about.lowercased().contains(q))
+        }
+    }
+
+    private func isConnected(_ p: MCPPreset) -> Bool {
+        let host = URL(string: p.url)?.host
+        return model.integrations.items.contains { $0.kind == .mcp && ($0.url == p.url || ($0.name == p.name && $0.host == host)) }
+    }
+
+    private func directory(_ t: TK) -> some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 14) {
+                HStack(spacing: 8) {
+                    Image(systemName: "magnifyingglass").font(.system(size: 15, weight: .medium)).foregroundStyle(t.secondary)
+                    TextField("Search connectors", text: $query)
+                        .tkFont(16).foregroundStyle(t.text).autocorrectionDisabled().textInputAutocapitalization(.never)
+                    if !query.isEmpty {
+                        Button { query = "" } label: { Image(systemName: "xmark.circle.fill").foregroundStyle(t.tertiary) }
+                            .buttonStyle(.plain).accessibilityLabel("Clear search")
+                    }
+                }
+                .padding(.horizontal, 14).frame(minHeight: 44)
+                .background(RoundedRectangle(cornerRadius: 14, style: .continuous).fill(t.raised))
+                .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).strokeBorder(t.hairline))
+
+                ScrollView(.horizontal) {
+                    HStack(spacing: 8) {
+                        ForEach(MCPPreset.categories, id: \.self) { c in
+                            let on = c == category
+                            Button { withAnimation(.snappy) { category = c } } label: {
+                                Text(c).tkFont(14, weight: on ? .semibold : .medium)
+                                    .foregroundStyle(on ? t.page : t.text)
+                                    .padding(.horizontal, 14).frame(minHeight: 34)
+                                    .background(Capsule().fill(on ? t.text : t.raised))
+                                    .overlay(Capsule().strokeBorder(on ? Color.clear : t.hairline))
+                            }
+                            .buttonStyle(.plain)
+                            .accessibilityAddTraits(on ? .isSelected : [])
+                        }
+                    }
+                    .padding(.horizontal, 16)
+                }
+                .scrollIndicators(.hidden)
+                .padding(.horizontal, -16)
+
+                let list = visiblePresets
+                if list.isEmpty {
+                    Text("No connectors match “\(query)”.")
+                        .tkFont(14).foregroundStyle(t.secondary).frame(maxWidth: .infinity).padding(.vertical, 28)
+                } else {
+                    VStack(spacing: 0) {
+                        ForEach(Array(list.enumerated()), id: \.element.id) { i, p in
+                            connectorRow(t, p)
+                            if i < list.count - 1 { Rectangle().fill(t.hairline).frame(height: 1).padding(.leading, 70) }
+                        }
+                    }
+                    .background(RoundedRectangle(cornerRadius: 22, style: .continuous).fill(t.raised))
+                    .overlay(RoundedRectangle(cornerRadius: 22, style: .continuous).strokeBorder(t.hairline))
+                }
+
+                Button { custom = true; draft.name = ""; draft.url = nil; problem = nil } label: {
+                    HStack(spacing: 14) {
+                        badge(t, "link")
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text("Add custom connector").tkFont(15, weight: .medium).foregroundStyle(t.text)
+                            Text("Use any tool server by its address.").tkFont(12).foregroundStyle(t.secondary)
+                        }
+                        Spacer()
+                        Image(systemName: "chevron.right").tkFont(12, weight: .semibold).foregroundStyle(t.tertiary)
+                    }
+                    .padding(.horizontal, 16).frame(minHeight: 64).contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .background(RoundedRectangle(cornerRadius: 22, style: .continuous).fill(t.raised))
+                .overlay(RoundedRectangle(cornerRadius: 22, style: .continuous).strokeBorder(t.hairline))
+
+                Text("Rocket asks before any tool that changes things.")
+                    .tkFont(12).foregroundStyle(t.secondary).padding(.horizontal, 4)
+            }
+            .padding(.horizontal, 16).padding(.top, 6).padding(.bottom, 24)
+        }
+        .scrollIndicators(.hidden)
+        .scrollDismissesKeyboard(.immediately)
+        .background(Color(uiColor: .systemGroupedBackground).ignoresSafeArea())
+    }
+
+    private func badge(_ t: TK, _ symbol: String) -> some View {
+        Image(systemName: symbol)
+            .font(.system(size: 18, weight: .medium))
+            .foregroundStyle(t.text)
+            .frame(width: 40, height: 40)
+            .background(RoundedRectangle(cornerRadius: 11, style: .continuous).fill(t.text.opacity(t.dark ? 0.08 : 0.05)))
+            .overlay(RoundedRectangle(cornerRadius: 11, style: .continuous).strokeBorder(t.hairline))
+    }
+
+    private func connectorRow(_ t: TK, _ p: MCPPreset) -> some View {
+        let connected = isConnected(p)
+        return Button {
+            guard !connected else { return }
+            draft.name = p.name
+            draft.url = p.url
+            problem = nil
+            chosen = p
+            Task { await check() }
+        } label: {
+            HStack(spacing: 14) {
+                badge(t, p.symbol)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(p.name).tkFont(15, weight: .medium).foregroundStyle(t.text).lineLimit(1)
+                    Text(p.about).tkFont(12).foregroundStyle(t.secondary).lineLimit(1)
+                }
+                Spacer(minLength: 8)
+                if connected {
+                    HStack(spacing: 4) {
+                        Image(systemName: "checkmark").font(.system(size: 11, weight: .bold))
+                        Text("Connected").tkFont(13, weight: .medium)
+                    }
+                    .foregroundStyle(t.secondary)
+                } else {
+                    Text("Connect").tkFont(13, weight: .semibold).foregroundStyle(t.text)
+                        .padding(.horizontal, 13).frame(minHeight: 30)
+                        .background(Capsule().fill(t.text.opacity(t.dark ? 0.12 : 0.07)))
                 }
             }
+            .padding(.horizontal, 16).frame(minHeight: 64).contentShape(Rectangle())
         }
+        .buttonStyle(.plain)
+        .accessibilityLabel(connected ? "\(p.name), connected" : "Connect \(p.name)")
     }
 
     private func check() async {
