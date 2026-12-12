@@ -38,7 +38,7 @@ struct ModelMenu: View {
                 ScrollView {
                     LazyVStack(alignment: .leading, spacing: 4) {
                         ForEach(allModels) { m in
-                            Button { swapToFirst(m.id, current: current) } label: { ModelRow(m: m, current: current) }
+                            Button { withAnimation(.snappy) { showingAll = false }; swapToFirst(m.id, current: current) } label: { ModelRow(m: m, current: current) }
                                 .buttonStyle(.plain)
                                 .accessibilityAddTraits(m.id == current ? .isSelected : [])
                         }
