@@ -1,3 +1,4 @@
+# CI: picks the pinned Xcode (XCODE_VERSION) on the macOS runner.
 #!/bin/bash
 # Pick Xcode 26.6 explicitly (rule 49); fall back to the newest Xcode 26 with a warning.
 set -e
