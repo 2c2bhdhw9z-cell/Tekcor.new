@@ -2,87 +2,87 @@ import SwiftUI
 import TekcorCore
 
 /// The model menu that opens from the chip in the chat box (a glass popover on iOS 26).
-/// Two pages: the shortlist, and "All models" swapped in right there (back chevron on the
-/// left), so any listed model can be picked without leaving the popover.
-/// The effort (thinking level) control is no longer in this picker: it sits next to the
-/// model chip in the composer (see `EffortMenu` in Composer.swift).
+/// Shows the full model list directly. Tapping a model swaps it with the current pick:
+/// the tapped model becomes the current model and takes the current model's spot in the
+/// list. Long-press a row to choose where it goes (top, up, down, bottom). The custom
+/// order is stored locally on the device.
+/// The effort (thinking level) control is not in this picker: it sits next to the model
+/// chip in the composer (see `EffortMenu` in Composer.swift).
 struct ModelMenu: View {
     var slug: String?
     @Environment(AppModel.self) private var model
     @Environment(Appearance.self) private var appearance
     @Environment(\.colorScheme) private var scheme
-    @State private var showingAll = false
+    @State private var order: [String] = ModelMenu.loadOrder()
+
+    private static let orderKey = "tekcor.allModelsOrder.v1"
 
     var body: some View {
         let t = TK(scheme: scheme, appearance: appearance)
         let current = model.settings.builderModel.map(Thinking.base)
         VStack(alignment: .leading, spacing: 4) {
-            if showingAll {
-                HStack(spacing: 6) {
-                    Button { withAnimation(.snappy) { showingAll = false } } label: {
-                        HStack(spacing: 4) {
-                            Image(systemName: "chevron.left").tkFont(13, weight: .semibold)
-                            Text("All models").tkFont(13, weight: .semibold)
-                        }
-                    }
-                    .buttonStyle(.plain)
-                    .foregroundStyle(t.secondary)
-                    .accessibilityIdentifier("allModelsBack")
-                    .accessibilityLabel("Back to shortlist")
-                    Spacer()
-                }
-                .padding(.horizontal, 12).padding(.top, 4)
-                ScrollView {
-                    LazyVStack(alignment: .leading, spacing: 4) {
-                        ForEach(allModels) { m in
-                            Button { pick(m.id) } label: { ModelRow(m: m, current: current) }
-                                .buttonStyle(.plain)
-                                .accessibilityAddTraits(m.id == current ? .isSelected : [])
-                        }
+            Text("Model").tkFont(13, weight: .semibold).foregroundStyle(t.secondary).padding(.horizontal, 12).padding(.top, 4)
+            ScrollView {
+                LazyVStack(alignment: .leading, spacing: 4) {
+                    ForEach(allModels) { m in
+                        Button { swap(m.id, current: current) } label: { ModelRow(m: m, current: current) }
+                            .buttonStyle(.plain)
+                            .contextMenu {
+                                Button("Move to top") { move(m.id, to: 0) }
+                                Button("Move up") { moveUp(m.id) }
+                                Button("Move down") { moveDown(m.id) }
+                                Button("Move to bottom") { move(m.id, to: allModels.count - 1) }
+                            }
+                            .accessibilityAddTraits(m.id == current ? .isSelected : [])
                     }
                 }
-                .frame(maxHeight: 380)
-            } else {
-                Text("Model").tkFont(13, weight: .semibold).foregroundStyle(t.secondary).padding(.horizontal, 12).padding(.top, 4)
-                ForEach(shortlist(current)) { m in
-                    Button { pick(m.id) } label: { ModelRow(m: m, current: current) }
-                        .buttonStyle(.plain)
-                        .accessibilityAddTraits(m.id == current ? .isSelected : [])
-                }
-                Button { withAnimation(.snappy) { showingAll = true } } label: {
-                    HStack {
-                        Text("All models").tkFont(15).foregroundStyle(t.text)
-                        Spacer()
-                        Image(systemName: "chevron.right").tkFont(12, weight: .semibold).foregroundStyle(t.tertiary)
-                    }
-                    .padding(.horizontal, 12).frame(height: 40).contentShape(Rectangle())
-                }
-                .buttonStyle(.plain)
-                .accessibilityIdentifier("allModels")
             }
+            .frame(maxHeight: 380)
         }
         .padding(.vertical, 12).padding(.horizontal, 6)
         .frame(width: 300)
     }
 
-    /// Every model worth picking, in the AI service's order.
+    /// Every pickable model, in the user's custom order first, then the AI service's order.
     private var allModels: [ProviderModel] {
         let listed = Set(Thinking.listed(model.buildComputer.models.map(\.id)))
-        return model.buildComputer.models.filter { $0.supportsTools != false && listed.contains($0.id) }
+        let models = model.buildComputer.models.filter { $0.supportsTools != false && listed.contains($0.id) }
+        let ids = models.map(\.id)
+        let known = order.filter { ids.contains($0) }
+        let rest = ids.filter { !known.contains($0) }
+        return (known + rest).compactMap { id in models.first(where: { $0.id == id }) }
     }
 
-    /// The model in use and the others from the same maker, up to three, in the AI service's order.
-    private func shortlist(_ current: String?) -> [ProviderModel] {
-        let listed = Set(Thinking.listed(model.buildComputer.models.map(\.id)))
-        let all = model.buildComputer.models.filter { $0.supportsTools != false && listed.contains($0.id) }
-        guard let current, let mine = all.first(where: { $0.id == current }) else { return Array(all.prefix(3)) }
-        let maker = ModelName.maker(mine.id, ownedBy: mine.ownedBy)
-        let others = all.filter { $0.id != current && ModelName.maker($0.id, ownedBy: $0.ownedBy) == maker }
-        return [mine] + others.prefix(2)
-    }
-
-    private func pick(_ id: String) {
+    /// Tap: the tapped model becomes current and swaps places with the current model.
+    private func swap(_ id: String, current: String?) {
+        var o = order
+        if let current, let i = o.firstIndex(of: id), let j = o.firstIndex(of: current) {
+            o.swapAt(i, j)
+            save(o)
+        } else if !o.contains(id) {
+            o.insert(id, at: 0)
+            save(o)
+        }
         Task { await model.updateSettings("tekcor: builder model") { $0.builderModel = Thinking.base(id) } }
+    }
+
+    private func move(_ id: String, to index: Int) {
+        var o = order
+        guard let from = o.firstIndex(of: id) else { return }
+        o.remove(at: from)
+        o.insert(id, at: max(0, min(index, o.count)))
+        save(o)
+    }
+    private func moveUp(_ id: String) { if let i = order.firstIndex(of: id) { move(id, to: i - 1) } }
+    private func moveDown(_ id: String) { if let i = order.firstIndex(of: id) { move(id, to: i + 1) } }
+
+    private func save(_ o: [String]) {
+        order = o
+        UserDefaults.standard.set(o, forKey: ModelMenu.orderKey)
+    }
+
+    private static func loadOrder() -> [String] {
+        UserDefaults.standard.stringArray(forKey: orderKey) ?? []
     }
 }
 
