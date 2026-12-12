@@ -303,7 +303,7 @@ struct Composer: View {
 
     static func attachment(jpeg: Data, image: UIImage) -> Attachment {
         let w = max(image.size.width, 1)
-        let thumb = UIGraphicsImageRenderer(size: CGSize(width: 120, height: 120 * image.height / w))
+        let thumb = UIGraphicsImageRenderer(size: CGSize(width: 120, height: 120 * image.size.height / w))
             .image { c in image.draw(in: CGRect(origin: .zero, size: c.format.bounds.size)) }
         return Attachment(jpeg: jpeg, thumb: thumb)
     }
