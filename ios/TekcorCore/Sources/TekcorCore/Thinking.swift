@@ -13,7 +13,7 @@ public struct ThinkingChoice: Equatable, Sendable {
 /// - Claude models that support Anthropic's effort take `output_config.effort` on /v1/messages
 ///   (low, medium, high, then xhigh and max where the model has them, shown as X-High and Max). Source: Anthropic's Effort page.
 /// - Older Claude models without effort think when you ask for their `-thinking` model id (Standard / Thinking).
-/// - Anything else has no switch, so no control is shown.
+/// - Anything else still offers the standard effort levels (Low/Medium/High/Max); the service may ignore them.
 public enum Thinking {
     static let labels = ["low": "Low", "medium": "Medium", "high": "High", "xhigh": "Max"]
     static let claudeLabels = ["low": "Low", "medium": "Medium", "high": "High", "xhigh": "X-High", "max": "Max"]
@@ -46,7 +46,7 @@ public enum Thinking {
         id.hasSuffix("-thinking") ? String(id.dropLast("-thinking".count)) : id
     }
 
-    /// The choices for a model, given every model id the AI service lists. Empty means: don't show a control.
+    /// The choices for a model, given every model id the AI service lists. Never empty for a listed model.
     public static func choices(for id: String, catalog: [String]) -> [ThinkingChoice] {
         let b = base(id)
         let plain = b.split(separator: "/").last.map(String.init) ?? b
@@ -61,7 +61,8 @@ public enum Thinking {
             return [ThinkingChoice(label: "Standard", modelId: b, effort: nil),
                     ThinkingChoice(label: "Thinking", modelId: thinking, effort: nil)]
         }
-        return []
+        // Any other model still gets the standard effort levels (Low/Medium/High/Max); the service may ignore them.
+        return ["low", "medium", "high", "xhigh"].compactMap { e in labels[e].map { ThinkingChoice(label: $0, modelId: b, effort: e) } }
     }
 
     /// The choice in use: the remembered label if this model has it, otherwise the model's own default

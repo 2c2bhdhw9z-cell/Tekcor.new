@@ -3,19 +3,17 @@ import TekcorCore
 
 /// The model menu that opens from the chip in the chat box (a glass popover on iOS 26).
 /// Two pages: the first screen (shortlist) and "All models" swapped in right there
-/// (back chevron on the left).
-/// In the All models list, tapping a model makes it the current pick (it swaps with the
-/// current model). Long-press a row to choose where it goes: move it to the first screen,
-/// or reorder it in the list (top / up / down / bottom). Both orders are stored locally.
+/// (back chevron on the left). No long-press menu.
+/// Tapping a model in the All models list swaps it with the current pick and moves it
+/// onto the first screen. Tapping a model on the first screen just picks it.
 /// The effort (thinking level) control is not in this picker: it sits next to the model
-/// chip in the composer (see `EffortMenu` in Composer.swift).
+/// chip in the composer (see `EffortMenu` in Composer.swift) and works for every model.
 struct ModelMenu: View {
     var slug: String?
     @Environment(AppModel.self) private var model
     @Environment(Appearance.self) private var appearance
     @Environment(\.colorScheme) private var scheme
     @State private var showingAll = false
-    @State private var order: [String] = UserDefaults.standard.stringArray(forKey: "tekcor.allModelsOrder.v1") ?? []
     @State private var pinned: [String] = UserDefaults.standard.stringArray(forKey: "tekcor.shortlist.v1") ?? []
 
     var body: some View {
@@ -40,15 +38,8 @@ struct ModelMenu: View {
                 ScrollView {
                     LazyVStack(alignment: .leading, spacing: 4) {
                         ForEach(allModels) { m in
-                            Button { pick(m.id) } label: { ModelRow(m: m, current: current) }
+                            Button { swapToFirst(m.id, current: current) } label: { ModelRow(m: m, current: current) }
                                 .buttonStyle(.plain)
-                                .contextMenu {
-                                    Button("Move to first screen") { pin(m.id) }
-                                    Button("Move to top") { move(m.id, to: 0) }
-                                    Button("Move up") { moveUp(m.id) }
-                                    Button("Move down") { moveDown(m.id) }
-                                    Button("Move to bottom") { move(m.id, to: allModels.count - 1) }
-                                }
                                 .accessibilityAddTraits(m.id == current ? .isSelected : [])
                         }
                     }
@@ -59,11 +50,6 @@ struct ModelMenu: View {
                 ForEach(shortlist(current)) { m in
                     Button { pick(m.id) } label: { ModelRow(m: m, current: current) }
                         .buttonStyle(.plain)
-                        .contextMenu {
-                            if pinned.contains(m.id) {
-                                Button("Remove from first screen") { unpin(m.id) }
-                            }
-                        }
                         .accessibilityAddTraits(m.id == current ? .isSelected : [])
                 }
                 Button { withAnimation(.snappy) { showingAll = true } } label: {
@@ -82,14 +68,10 @@ struct ModelMenu: View {
         .frame(width: 300)
     }
 
-    /// Every pickable model, in the custom order first, then the AI service's order.
+    /// Every pickable model, in the AI service's order.
     private var allModels: [ProviderModel] {
         let listed = Set(Thinking.listed(model.buildComputer.models.map(\.id)))
-        let models = model.buildComputer.models.filter { $0.supportsTools != false && listed.contains($0.id) }
-        let ids = models.map(\.id)
-        let known = order.filter { ids.contains($0) }
-        let rest = ids.filter { !known.contains($0) }
-        return (known + rest).compactMap { id in models.first(where: { $0.id == id }) }
+        return model.buildComputer.models.filter { $0.supportsTools != false && listed.contains($0.id) }
     }
 
     /// The first screen: the current model, then pinned models, filled up to three with
@@ -111,9 +93,17 @@ struct ModelMenu: View {
         return ids.prefix(3).compactMap { byId[$0] }
     }
 
-    /// Tap: the tapped model becomes the current pick (swaps with the current model).
+    /// Tap on the first screen: make it the current pick.
     private func pick(_ id: String) {
         Task { await model.updateSettings("tekcor: builder model") { $0.builderModel = Thinking.base(id) } }
+    }
+
+    /// Tap in All models: the model becomes the current pick (swapping with the current
+    /// one) and takes its place on the first screen.
+    private func swapToFirst(_ id: String, current: String?) {
+        if let current { unpin(current) }
+        pin(id)
+        pick(id)
     }
 
     private func pin(_ id: String) {
@@ -126,17 +116,6 @@ struct ModelMenu: View {
         pinned.removeAll { $0 == id }
         UserDefaults.standard.set(pinned, forKey: "tekcor.shortlist.v1")
     }
-
-    private func move(_ id: String, to index: Int) {
-        var o = order
-        guard let from = o.firstIndex(of: id) else { return }
-        o.remove(at: from)
-        o.insert(id, at: max(0, min(index, o.count)))
-        order = o
-        UserDefaults.standard.set(o, forKey: "tekcor.allModelsOrder.v1")
-    }
-    private func moveUp(_ id: String) { if let i = order.firstIndex(of: id) { move(id, to: i - 1) } }
-    private func moveDown(_ id: String) { if let i = order.firstIndex(of: id) { move(id, to: i + 1) } }
 }
 
 /// One model row in the menu: name and cost, checkmark when it is the current model.
