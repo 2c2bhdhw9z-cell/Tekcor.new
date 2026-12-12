@@ -17,6 +17,7 @@ struct ModelMenu: View {
     @State private var showingAll = false
     @State private var pinned: [String] = UserDefaults.standard.stringArray(forKey: "tekcor.shortlist.v1") ?? []
     @State private var carried: String? = nil
+    @State private var suppressTap = false
 
     var body: some View {
         let t = TK(scheme: scheme, appearance: appearance)
@@ -40,12 +41,16 @@ struct ModelMenu: View {
                 ScrollView {
                     LazyVStack(alignment: .leading, spacing: 4) {
                         ForEach(allModels) { m in
-                            Button { pick(m.id) } label: { ModelRow(m: m, current: current) }
-                                .buttonStyle(.plain)
-                                .onLongPressGesture(minimumDuration: 0.35) {
+                            ModelRow(m: m, current: current)
+                                .contentShape(Rectangle())
+                                .onTapGesture {
+                                    if suppressTap { suppressTap = false } else { pick(m.id) }
+                                }
+                                .simultaneousGesture(LongPressGesture(minimumDuration: 0.35).onEnded { _ in
+                                    suppressTap = true
                                     carried = m.id
                                     withAnimation(.snappy) { showingAll = false }
-                                }
+                                })
                                 .accessibilityAddTraits(m.id == current ? .isSelected : [])
                         }
                     }
